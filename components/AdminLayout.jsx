@@ -13,6 +13,7 @@ import {
   X,
   ChevronRight,
   ShieldAlert,
+  GalleryHorizontal,
 } from 'lucide-react';
 
 export default function AdminLayout({ children, title = 'Панель Адміністратора' }) {
@@ -59,6 +60,7 @@ export default function AdminLayout({ children, title = 'Панель Адмін
     { name: 'Усі Товари', href: '/admin/products', icon: Package },
     { name: 'Додати товар', href: '/admin/products/editor', icon: PlusCircle },
     { name: 'Категорії', href: '/admin/categories', icon: FolderTree },
+    { name: 'Банер на головній', href: '/admin/banners', icon: GalleryHorizontal },
     { name: 'Налаштування', href: '/admin/settings', icon: Settings },
   ];
 

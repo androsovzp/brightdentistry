@@ -2,6 +2,8 @@ import React, { useState, useEffect, useRef } from 'react';
 import Head from 'next/head';
 import { useRouter } from 'next/router';
 import AdminLayout from '@/components/AdminLayout';
+import { getProductCategories, getDiscountPercent } from '@/lib/productUtils';
+import { compressImageFile } from '@/lib/imageCompress';
 import {
   ArrowLeft,
   Save,
@@ -24,8 +26,9 @@ const EMPTY_FORM = {
   id: '',
   code: '',
   title: '',
-  category: 'Дитячі пасти',
+  categories: [],
   price: '',
+  oldPrice: '',
   description: '',
   image: '',
   images: [],
@@ -99,8 +102,9 @@ export default function ProductEditorPage() {
                 id: found.id,
                 code: found.code,
                 title: found.title,
-                category: found.category,
+                categories: getProductCategories(found),
                 price: found.price,
+                oldPrice: found.oldPrice || '',
                 description: found.description || '',
                 image: found.image || initialImages[0] || '',
                 images: initialImages,
@@ -114,43 +118,6 @@ export default function ProductEditorPage() {
         .catch((e) => console.error('❌ [Product Editor] Error fetching product:', e));
     }
   }, [id]);
-
-  const compressImageFile = (file, maxDimension = 900, quality = 0.85) => {
-    return new Promise((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = (event) => {
-        const img = new Image();
-        img.onload = () => {
-          let width = img.width;
-          let height = img.height;
-
-          if (width > maxDimension || height > maxDimension) {
-            if (width > height) {
-              height = Math.round((height * maxDimension) / width);
-              width = maxDimension;
-            } else {
-              width = Math.round((width * maxDimension) / height);
-              height = maxDimension;
-            }
-          }
-
-          const canvas = document.createElement('canvas');
-          canvas.width = width;
-          canvas.height = height;
-          const ctx = canvas.getContext('2d');
-          ctx.drawImage(img, 0, 0, width, height);
-
-          // Convert to compact webp
-          const dataUrl = canvas.toDataURL('image/webp', quality);
-          resolve(dataUrl);
-        };
-        img.onerror = (err) => reject(err);
-        img.src = event.target.result;
-      };
-      reader.onerror = (err) => reject(err);
-      reader.readAsDataURL(file);
-    });
-  };
 
   const processAndUploadFiles = async (filesList) => {
     const validFiles = Array.from(filesList).filter((f) => f.type.startsWith('image/'));
@@ -312,9 +279,18 @@ export default function ProductEditorPage() {
     setMessage({ type: 'success', text: 'Фото додано за посиланням!' });
   };
 
+  const toggleCategory = (name) => {
+    setFormData((prev) => ({
+      ...prev,
+      categories: prev.categories.includes(name)
+        ? prev.categories.filter((c) => c !== name)
+        : [...prev.categories, name],
+    }));
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!formData.code || !formData.title || !formData.category) {
+    if (!formData.code || !formData.title || formData.categories.length === 0) {
       setMessage({ type: 'error', text: 'Будь ласка, заповніть обов’язкові поля (Код, Назва, Категорія)' });
       return;
     }
@@ -333,7 +309,8 @@ export default function ProductEditorPage() {
     console.log('Code:', payload.code);
     console.log('Title:', payload.title);
     console.log('Price:', payload.price);
-    console.log('Category:', payload.category);
+    console.log('Categories:', payload.categories);
+    console.log('Old Price:', payload.oldPrice);
     console.log('Primary Image:', payload.image);
     console.log('Total Images Count:', payload.images.length);
     console.log('Images List:', payload.images);
@@ -470,26 +447,38 @@ export default function ProductEditorPage() {
                 </span>
               </div>
 
-              {/* Category Selector */}
+              {/* Category Checkboxes (a product can be shown in several categories) */}
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1">
-                  Категорія <span className="text-rose-500">*</span>
+                  Категорії <span className="text-rose-500">*</span>
                 </label>
-                <select
-                  value={formData.category}
-                  onChange={(e) => {
-                    setFormData({ ...formData, category: e.target.value });
-                    console.log('🏷️ [Field: Category]:', e.target.value);
-                  }}
-                  required
-                  className="w-full px-4 py-2.5 bg-rose-50/50 hover:bg-rose-50 focus:bg-white border border-rose-200 rounded-2xl text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-400 cursor-pointer"
-                >
-                  {categories.map((cat) => (
-                    <option key={cat.name} value={cat.name}>
-                      {cat.name}
-                    </option>
-                  ))}
-                </select>
+                <div className="flex flex-wrap gap-2">
+                  {categories.map((cat) => {
+                    const checked = formData.categories.includes(cat.name);
+                    return (
+                      <label
+                        key={cat.name}
+                        className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-semibold cursor-pointer transition-colors ${
+                          checked
+                            ? 'bg-brand-500 border-brand-500 text-white'
+                            : 'bg-rose-50/50 border-rose-200 text-slate-700 hover:bg-rose-50'
+                        }`}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() => toggleCategory(cat.name)}
+                          className="sr-only"
+                        />
+                        {checked && <Check className="w-3.5 h-3.5" />}
+                        <span>{cat.name}</span>
+                      </label>
+                    );
+                  })}
+                </div>
+                <span className="text-[10px] text-slate-400 mt-1 block">
+                  Можна обрати кілька — товар з’явиться в кожній. Перша обрана показується на картці товару.
+                </span>
               </div>
 
               {/* Title Input */}
@@ -527,6 +516,32 @@ export default function ProductEditorPage() {
                   min="0"
                   className="w-full px-4 py-2.5 bg-rose-50/50 hover:bg-rose-50 focus:bg-white border border-rose-200 rounded-2xl text-xs font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-400"
                 />
+              </div>
+
+              {/* Old Price (discount) Input */}
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  Стара ціна до знижки (грн)
+                </label>
+                <input
+                  type="number"
+                  placeholder="Залиште порожнім, якщо знижки немає"
+                  value={formData.oldPrice}
+                  onChange={(e) => setFormData({ ...formData, oldPrice: e.target.value })}
+                  min="0"
+                  className="w-full px-4 py-2.5 bg-rose-50/50 hover:bg-rose-50 focus:bg-white border border-rose-200 rounded-2xl text-xs font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-400"
+                />
+                <span className="text-[10px] mt-1 block">
+                  {getDiscountPercent(formData) > 0 ? (
+                    <span className="text-emerald-600 font-bold">
+                      На сайті: <s className="text-slate-400">{formData.oldPrice} грн</s> → {formData.price} грн (−{getDiscountPercent(formData)}%)
+                    </span>
+                  ) : formData.oldPrice ? (
+                    <span className="text-rose-500 font-semibold">Стара ціна має бути більшою за поточну — інакше знижка не покажеться</span>
+                  ) : (
+                    <span className="text-slate-400">Буде показана перекресленою поруч із поточною ціною</span>
+                  )}
+                </span>
               </div>
 
               {/* In Stock Checkbox */}

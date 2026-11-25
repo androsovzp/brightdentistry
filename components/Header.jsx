@@ -5,6 +5,7 @@ import { useRouter } from 'next/router';
 import { ShoppingBag, Search, Phone, Menu, X, ChevronRight, Sparkles, Instagram, Clock, Wand2, HelpCircle } from 'lucide-react';
 import { useCart } from '@/lib/store';
 import { searchProducts } from '@/lib/data';
+import { getDiscountPercent } from '@/lib/productUtils';
 
 export default function Header() {
   const router = RouterHook();
@@ -136,8 +137,13 @@ export default function Header() {
                           <span>{product.category}</span>
                         </div>
                       </div>
-                      <div className="text-sm font-bold text-brand-600 shrink-0">
-                        {product.priceFormatted}
+                      <div className="text-right shrink-0">
+                        {getDiscountPercent(product) > 0 && (
+                          <div className="text-[10px] text-slate-400 line-through">{product.oldPrice} грн</div>
+                        )}
+                        <div className={`text-sm font-bold ${getDiscountPercent(product) > 0 ? 'text-rose-600' : 'text-brand-600'}`}>
+                          {product.priceFormatted}
+                        </div>
                       </div>
                     </div>
                   ))}
@@ -222,6 +228,16 @@ export default function Header() {
             }`}
           >
             Каталог товарів
+          </Link>
+          <Link
+            href="/price"
+            className={`px-3 py-1.5 rounded-full transition-colors ${
+              router.pathname === '/price'
+                ? 'bg-brand-500 text-white shadow-sm'
+                : 'hover:text-brand-600 hover:bg-rose-50'
+            }`}
+          >
+            💰 Прайс
           </Link>
           <Link
             href="/catalog/Дитячі%20пасти"
@@ -311,6 +327,13 @@ export default function Header() {
               className="p-2.5 bg-rose-50 text-brand-700 rounded-xl text-center"
             >
               Весь Каталог
+            </Link>
+            <Link
+              href="/price"
+              onClick={() => setIsMobileMenuOpen(false)}
+              className="p-2.5 bg-rose-50 text-brand-700 rounded-xl text-center"
+            >
+              💰 Прайс
             </Link>
             <Link
               href="/catalog/Дитячі%20пасти"

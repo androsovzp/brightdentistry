@@ -1,6 +1,5 @@
-import fs from 'fs';
-import path from 'path';
 import { verifyAdminAuth } from '@/lib/adminAuth';
+import { readJsonStore, persistJsonStore, persistErrorMessage } from '@/lib/githubJson';
 
 export const config = {
   api: {
@@ -10,169 +9,39 @@ export const config = {
   },
 };
 
-const PRODUCTS_FILE_ROOT = path.join(process.cwd(), 'products.json');
-const PRODUCTS_FILE_PUBLIC = path.join(process.cwd(), 'public', 'data', 'products.json');
-
-function readLocalProducts() {
-  try {
-    const raw = fs.readFileSync(PRODUCTS_FILE_PUBLIC, 'utf8');
-    return JSON.parse(raw);
-  } catch (err) {
-    console.error('⚠️ [Products API] Error reading local products.json:', err.message);
-    try {
-      const rawRoot = fs.readFileSync(PRODUCTS_FILE_ROOT, 'utf8');
-      return JSON.parse(rawRoot);
-    } catch (e) {
-      return [];
-    }
-  }
-}
-
-function writeLocalProducts(products) {
-  const jsonStr = JSON.stringify(products, null, 2);
-  try {
-    fs.writeFileSync(PRODUCTS_FILE_ROOT, jsonStr, 'utf8');
-  } catch (e) {
-    // Read-only on Vercel
-  }
-  try {
-    fs.writeFileSync(PRODUCTS_FILE_PUBLIC, jsonStr, 'utf8');
-    return true;
-  } catch (e) {
-    // Read-only on Vercel
-    return false;
-  }
-}
-
-// Saves the catalog locally and to GitHub. On Vercel the filesystem is read-only
-// (and ephemeral), so only a successful GitHub commit means the change persisted.
-async function persistProducts(products, sha) {
-  const localSaved = writeLocalProducts(products);
-  const github = await commitToGitHub(products, sha);
-  const persisted = process.env.VERCEL ? github.success : github.success || localSaved;
-  return { persisted, localSaved, github };
-}
-
-function persistErrorMessage(github) {
-  const reason = github.error || github.reason || `HTTP ${github.status || '?'}`;
-  return `Зміни НЕ збережено: не вдалося записати каталог у GitHub (${reason}). Перевірте GITHUB_TOKEN у налаштуваннях Vercel.`;
-}
+const PRODUCTS_STORE = {
+  repoPath: 'public/data/products.json',
+  mirrorPaths: ['products.json'],
+  label: 'Products API',
+  commitMessage: 'admin: update products catalog via Admin Panel',
+};
 
 async function getLiveProducts() {
-  const token = process.env.GITHUB_TOKEN;
-  const repo = process.env.GITHUB_REPOSITORY || 'androsovzp/brightdentistry';
-
-  if (token) {
-    try {
-      const url = `https://api.github.com/repos/${repo}/contents/public/data/products.json?ref=main&t=${Date.now()}`;
-      const res = await fetch(url, {
-        headers: {
-          Authorization: `Bearer ${token}`,
-          Accept: 'application/vnd.github.v3+json',
-          'Cache-Control': 'no-cache, no-store, must-revalidate',
-          Pragma: 'no-cache',
-        },
-        cache: 'no-store',
-      });
-
-      if (res.ok) {
-        const fileData = await res.json();
-        if (fileData && fileData.content) {
-          const raw = Buffer.from(fileData.content, 'base64').toString('utf8');
-          const parsed = JSON.parse(raw);
-          if (Array.isArray(parsed) && parsed.length > 0) {
-            return { products: parsed, sha: fileData.sha, source: 'github-live' };
-          }
-        }
-      } else {
-        console.warn(`⚠️ [Products API] GitHub fetch returned ${res.status}:`, await res.text());
-      }
-    } catch (e) {
-      console.warn('⚠️ [Products API] Failed to fetch live products from GitHub, using local fallback:', e.message);
-    }
-  }
-
-  return { products: readLocalProducts(), sha: null, source: 'local-fs' };
+  const { data, sha, source } = await readJsonStore(PRODUCTS_STORE);
+  return { products: data, sha, source };
 }
 
-async function commitToGitHub(products, currentSha, retries = 3) {
-  const token = process.env.GITHUB_TOKEN;
-  const repo = process.env.GITHUB_REPOSITORY || 'androsovzp/brightdentistry';
-  if (!token) {
-    console.warn('⚠️ [Products API] GITHUB_TOKEN is not configured. Changes saved only locally.');
-    return { success: false, reason: 'GITHUB_TOKEN not configured' };
+function persistProducts(products, sha) {
+  return persistJsonStore(PRODUCTS_STORE, products, sha);
+}
+
+// Categories come as an array (multi-category) or, from older clients, a single `category`.
+function normalizeCategories(categories, category) {
+  const list = Array.isArray(categories) ? categories : category ? [category] : [];
+  const clean = list.map((c) => String(c).trim()).filter(Boolean);
+  return [...new Set(clean)];
+}
+
+// Old (crossed-out) price is kept only when it is higher than the current price.
+function applyOldPrice(product, oldPrice) {
+  const numOld = Number(oldPrice);
+  const result = { ...product };
+  if (numOld && numOld > result.price) {
+    result.oldPrice = numOld;
+  } else {
+    delete result.oldPrice;
   }
-
-  const content = Buffer.from(JSON.stringify(products, null, 2)).toString('base64');
-  const filePath = 'public/data/products.json';
-
-  for (let attempt = 1; attempt <= retries; attempt++) {
-    try {
-      let sha = attempt === 1 ? currentSha : null;
-
-      if (!sha) {
-        const getUrl = `https://api.github.com/repos/${repo}/contents/${filePath}?ref=main&t=${Date.now()}`;
-        const getRes = await fetch(getUrl, {
-          headers: {
-            Authorization: `Bearer ${token}`,
-            Accept: 'application/vnd.github.v3+json',
-            'Cache-Control': 'no-cache, no-store, must-revalidate',
-            Pragma: 'no-cache',
-          },
-          cache: 'no-store',
-        });
-        if (getRes.ok) {
-          const fileData = await getRes.json();
-          sha = fileData.sha;
-        }
-      }
-
-      const putUrl = `https://api.github.com/repos/${repo}/contents/${filePath}`;
-      const payload = {
-        message: 'admin: update products catalog via Admin Panel',
-        content,
-      };
-      if (sha) {
-        payload.sha = sha;
-      }
-
-      const putRes = await fetch(putUrl, {
-        method: 'PUT',
-        headers: {
-          Authorization: `Bearer ${token}`,
-          Accept: 'application/vnd.github.v3+json',
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(payload),
-      });
-
-      const putData = await putRes.json();
-
-      if (putRes.ok) {
-        console.log(`✅ [Products API] GitHub catalog commit success on attempt ${attempt} (Status: ${putRes.status})`);
-        return { success: true, status: putRes.status, data: putData, attempt };
-      }
-
-      // Handle 409 Conflict (stale SHA) with auto-retry
-      if (putRes.status === 409 && attempt < retries) {
-        console.warn(`⚠️ [Products API] 409 Conflict on attempt ${attempt}. Fetching fresh SHA and retrying...`);
-        await new Promise((r) => setTimeout(r, 300 * attempt));
-        continue;
-      }
-
-      console.error(`❌ [Products API] GitHub commit returned error ${putRes.status}:`, putData);
-      return { success: false, status: putRes.status, error: putData.message };
-    } catch (err) {
-      console.error(`❌ [Products API] GitHub commit exception on attempt ${attempt}:`, err.message);
-      if (attempt < retries) {
-        await new Promise((r) => setTimeout(r, 300 * attempt));
-      } else {
-        return { success: false, error: err.message };
-      }
-    }
-  }
-
-  return { success: false, reason: 'Max retries exceeded' };
+  return result;
 }
 
 export default async function handler(req, res) {
@@ -195,11 +64,12 @@ export default async function handler(req, res) {
   const { products, sha } = await getLiveProducts();
 
   if (req.method === 'POST') {
-    const { code, title, category, price, description, image, images, inStock } = req.body || {};
+    const { code, title, category, categories, price, oldPrice, description, image, images, inStock } = req.body || {};
+    const cleanCategories = normalizeCategories(categories, category);
 
-    console.log('➕ [Products API POST] Creating new product:', { code, title, category, price });
+    console.log('➕ [Products API POST] Creating new product:', { code, title, categories: cleanCategories, price, oldPrice });
 
-    if (!code || !title || !category) {
+    if (!code || !title || cleanCategories.length === 0) {
       return res.status(400).json({ message: 'Поля "Код", "Назва" та "Категорія" обов’язкові' });
     }
 
@@ -229,18 +99,22 @@ export default async function handler(req, res) {
       sanitizedImages = [imagePath];
     }
 
-    const newProduct = {
-      id: productId,
-      code: cleanCode,
-      title: title.trim(),
-      category: category.trim(),
-      description: (description || '').trim(),
-      price: numPrice,
-      priceFormatted: `${numPrice} грн`,
-      image: imagePath,
-      images: sanitizedImages,
-      inStock: inStock !== undefined ? Boolean(inStock) : true,
-    };
+    const newProduct = applyOldPrice(
+      {
+        id: productId,
+        code: cleanCode,
+        title: title.trim(),
+        category: cleanCategories[0],
+        categories: cleanCategories,
+        description: (description || '').trim(),
+        price: numPrice,
+        priceFormatted: `${numPrice} грн`,
+        image: imagePath,
+        images: sanitizedImages,
+        inStock: inStock !== undefined ? Boolean(inStock) : true,
+      },
+      oldPrice
+    );
 
     // Never silently overwrite another product with the same code
     const existing = products.find((p) => p.code === cleanCode || p.id === productId);
@@ -268,9 +142,9 @@ export default async function handler(req, res) {
   }
 
   if (req.method === 'PUT') {
-    const { id, code, title, category, price, description, image, images, inStock } = req.body || {};
+    const { id, code, title, category, categories, price, oldPrice, description, image, images, inStock } = req.body || {};
 
-    console.log('✏️ [Products API PUT] Updating product:', { id, code, title, category, price, inStock });
+    console.log('✏️ [Products API PUT] Updating product:', { id, code, title, category, categories, price, oldPrice, inStock });
 
     if (!id && !code) {
       return res.status(400).json({ message: 'Вкажіть ID або Код товару' });
@@ -310,10 +184,14 @@ export default async function handler(req, res) {
       sanitizedImages = [imagePath];
     }
 
-    const updatedProduct = {
+    const cleanCategories = normalizeCategories(categories, category);
+    if ((categories !== undefined || category !== undefined) && cleanCategories.length === 0) {
+      return res.status(400).json({ message: 'Оберіть хоча б одну категорію' });
+    }
+
+    let updatedProduct = {
       ...current,
       title: title !== undefined ? title.trim() : current.title,
-      category: category !== undefined ? category.trim() : current.category,
       description: description !== undefined ? description.trim() : current.description,
       price: numPrice,
       priceFormatted: `${numPrice} грн`,
@@ -321,6 +199,12 @@ export default async function handler(req, res) {
       images: sanitizedImages,
       inStock: inStock !== undefined ? Boolean(inStock) : current.inStock,
     };
+    if (cleanCategories.length > 0) {
+      updatedProduct.category = cleanCategories[0];
+      updatedProduct.categories = cleanCategories;
+    }
+    // Partial updates (e.g. stock toggle) don't send oldPrice — keep the current one
+    updatedProduct = applyOldPrice(updatedProduct, oldPrice !== undefined ? oldPrice : current.oldPrice);
 
     products[index] = updatedProduct;
 
@@ -337,6 +221,39 @@ export default async function handler(req, res) {
         hasGithubToken: Boolean(process.env.GITHUB_TOKEN),
       },
     });
+  }
+
+  // Manual ordering: body is { order: [productId, ...] } — the full catalog order from the admin list
+  if (req.method === 'PATCH') {
+    const { order } = req.body || {};
+    if (!Array.isArray(order) || order.length === 0) {
+      return res.status(400).json({ message: 'Очікується список товарів у новому порядку' });
+    }
+
+    // Queue per id so even accidental duplicate ids keep all their entries
+    const byId = new Map();
+    products.forEach((p) => {
+      if (!byId.has(p.id)) byId.set(p.id, []);
+      byId.get(p.id).push(p);
+    });
+
+    const ordered = [];
+    order.forEach((id) => {
+      const queue = byId.get(id);
+      if (queue && queue.length > 0) ordered.push(queue.shift());
+    });
+    // Products the admin list didn't know about (added meanwhile) stay on top, like new products do
+    const missing = [...byId.values()].flat();
+    const reordered = [...missing, ...ordered];
+
+    console.log(`↕️ [Products API PATCH] Reordering ${ordered.length} products (${missing.length} unknown kept on top)`);
+
+    const { persisted, github: githubResult } = await persistProducts(reordered, sha);
+    if (!persisted) {
+      return res.status(502).json({ message: persistErrorMessage(githubResult), debug: { github: githubResult } });
+    }
+
+    return res.status(200).json({ success: true, count: reordered.length });
   }
 
   if (req.method === 'DELETE') {

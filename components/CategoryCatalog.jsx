@@ -124,7 +124,11 @@ export function CategoryPillsStrip({ selectedCategory, onSelectCategory }) {
  * CategoryCatalog Component
  * Elegant Visual Category Grid Section with Custom WEBP Illustrations
  */
-export default function CategoryCatalog() {
+// counts/totalCount come from the live catalog; the static numbers in CATEGORIES_DATA are a fallback
+export default function CategoryCatalog({ counts, totalCount }) {
+  const countFor = (cat) => (counts ? counts[cat.name] || 0 : cat.count);
+  const total = totalCount ?? CATEGORIES_DATA.reduce((acc, c) => acc + c.count, 0);
+
   return (
     <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
       {/* Header */}
@@ -142,7 +146,7 @@ export default function CategoryCatalog() {
           href="/catalog"
           className="text-xs font-bold text-brand-600 hover:text-brand-700 flex items-center gap-1 group transition-colors"
         >
-          <span>Весь каталог ({CATEGORIES_DATA.reduce((acc, c) => acc + c.count, 0)} товарів)</span>
+          <span>Весь каталог ({total} товарів)</span>
           <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
         </Link>
       </div>
@@ -159,7 +163,7 @@ export default function CategoryCatalog() {
               {/* Large Illustration Box & Count Badge */}
               <div className="w-full h-44 sm:h-48 bg-gradient-to-b from-rose-50/60 to-white rounded-2xl p-4 relative flex items-center justify-center mb-5 overflow-hidden">
                 <span className="absolute top-3 right-3 z-10 text-xs font-bold px-3 py-1 rounded-full bg-white/90 text-brand-700 border border-rose-200 shadow-2xs">
-                  {cat.count} товарів
+                  {countFor(cat)} товарів
                 </span>
                 <img
                   src={cat.image}

@@ -1,24 +1,26 @@
 import React from 'react';
 import Head from 'next/head';
 import Hero from '@/components/Hero';
+import HomeBanner from '@/components/HomeBanner';
 import CategoryCatalog from '@/components/CategoryCatalog';
-import { getProducts, getCategories } from '@/lib/data';
+import { getProducts, getBannerSlides } from '@/lib/data';
+import { countProductsByCategory } from '@/lib/productUtils';
 import { MapPin, Clock, Phone, Stethoscope, ArrowRight } from 'lucide-react';
 import Link from 'next/link';
 
 export async function getStaticProps() {
   const products = getProducts();
-  const categories = getCategories();
 
   return {
     props: {
-      products,
-      categories,
+      bannerSlides: getBannerSlides(),
+      categoryCounts: countProductsByCategory(products),
+      totalCount: products.length,
     },
   };
 }
 
-export default function Home({ products }) {
+export default function Home({ bannerSlides, categoryCounts, totalCount }) {
   return (
     <>
       <Head>
@@ -26,11 +28,14 @@ export default function Home({ products }) {
       </Head>
 
       <div className="space-y-12 pb-16">
+        {/* 0. Owner's promo banner carousel (hidden when there are no slides) */}
+        <HomeBanner slides={bannerSlides} />
+
         {/* 1. Sleek Minimalist Hero */}
         <Hero />
 
         {/* 2. Visual Category Tiles Catalog */}
-        <CategoryCatalog />
+        <CategoryCatalog counts={categoryCounts} totalCount={totalCount} />
 
         {/* 3. Clinic Consultation & Location Banner (Clean, Minimal & High-Contrast) */}
         <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">

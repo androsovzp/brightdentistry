@@ -13,7 +13,16 @@ import {
   XCircle,
   RefreshCw,
   AlertTriangle,
+  GripVertical,
+  ArrowUp,
+  ArrowDown,
+  ArrowUpToLine,
+  ArrowUpDown,
+  Save,
+  X,
+  Percent,
 } from 'lucide-react';
+import { getProductCategories, productInCategory, getDiscountPercent, isOnSale } from '@/lib/productUtils';
 
 export default function AdminProductsPage() {
   const [products, setProducts] = useState([]);
@@ -24,6 +33,13 @@ export default function AdminProductsPage() {
   const [stockFilter, setStockFilter] = useState('all');
   const [deletingId, setDeletingId] = useState(null);
   const [updatingId, setUpdatingId] = useState(null);
+
+  // Manual ordering: products state is reordered in place, savedOrder is the last saved id list
+  const [sortMode, setSortMode] = useState(false);
+  const [savedOrder, setSavedOrder] = useState([]);
+  const [savingOrder, setSavingOrder] = useState(false);
+  const [dragId, setDragId] = useState(null);
+  const [notice, setNotice] = useState(null);
 
   const fetchProducts = async () => {
     setLoading(true);
@@ -60,6 +76,90 @@ export default function AdminProductsPage() {
   useEffect(() => {
     fetchProducts();
   }, []);
+
+  const orderDirty =
+    sortMode &&
+    (products.length !== savedOrder.length || products.some((p, i) => p.id !== savedOrder[i]));
+
+  useEffect(() => {
+    if (!orderDirty) return undefined;
+    const warn = (e) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [orderDirty]);
+
+  const startSortMode = () => {
+    setSavedOrder(products.map((p) => p.id));
+    setSearchQuery('');
+    setStockFilter('all');
+    setNotice(null);
+    setSortMode(true);
+  };
+
+  const cancelSortMode = () => {
+    const position = new Map(savedOrder.map((id, i) => [id, i]));
+    setProducts((prev) => [...prev].sort((a, b) => position.get(a.id) - position.get(b.id)));
+    setSortMode(false);
+  };
+
+  // Puts the visible products (current filter) into a new order, using the same
+  // slots of the full list — so sorting inside one category never moves others.
+  const applyVisibleOrder = (newVisible) => {
+    setProducts((prev) => {
+      const visibleIds = new Set(newVisible.map((p) => p.id));
+      const queue = [...newVisible];
+      return prev.map((p) => (visibleIds.has(p.id) ? queue.shift() : p));
+    });
+  };
+
+  const moveVisible = (fromIndex, toIndex) => {
+    if (toIndex < 0 || toIndex >= filteredProducts.length || fromIndex === toIndex) return;
+    const next = [...filteredProducts];
+    const [item] = next.splice(fromIndex, 1);
+    next.splice(toIndex, 0, item);
+    applyVisibleOrder(next);
+  };
+
+  const handleSaleFirst = () => {
+    applyVisibleOrder([
+      ...filteredProducts.filter(isOnSale),
+      ...filteredProducts.filter((p) => !isOnSale(p)),
+    ]);
+  };
+
+  const handleDrop = (targetId) => {
+    const from = filteredProducts.findIndex((p) => p.id === dragId);
+    const to = filteredProducts.findIndex((p) => p.id === targetId);
+    setDragId(null);
+    if (from >= 0 && to >= 0) moveVisible(from, to);
+  };
+
+  const handleSaveOrder = async () => {
+    setSavingOrder(true);
+    try {
+      const order = products.map((p) => p.id);
+      const res = await fetch('/api/admin/products', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ order }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.success) {
+        setSavedOrder(order);
+        setSortMode(false);
+        setNotice({ type: 'success', text: 'Порядок збережено! На сайті оновиться за 1–2 хвилини.' });
+      } else {
+        setNotice({ type: 'error', text: data.message || 'Не вдалося зберегти порядок' });
+      }
+    } catch (e) {
+      setNotice({ type: 'error', text: 'Помилка зв’язку з сервером' });
+    } finally {
+      setSavingOrder(false);
+    }
+  };
 
   const handleToggleStock = async (product) => {
     setUpdatingId(product.id);
@@ -114,9 +214,7 @@ export default function AdminProductsPage() {
 
     // Category filter
     if (selectedCategory !== 'Всі') {
-      result = result.filter(
-        (p) => p.category.toLowerCase() === selectedCategory.toLowerCase()
-      );
+      result = result.filter((p) => productInCategory(p, selectedCategory));
     }
 
     // Stock filter
@@ -133,7 +231,7 @@ export default function AdminProductsPage() {
       result = result.filter((p) => {
         const title = p.title.toLowerCase();
         const code = p.code.toLowerCase();
-        const category = p.category.toLowerCase();
+        const category = getProductCategories(p).join(' ').toLowerCase();
         const desc = (p.description || '').toLowerCase();
         return (
           title.includes(q) ||
@@ -165,6 +263,7 @@ export default function AdminProductsPage() {
                 placeholder="Пошук за назвою або кодом (0010)..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
+                disabled={sortMode}
                 className="w-full pl-10 pr-4 py-2.5 bg-rose-50/50 hover:bg-rose-50 focus:bg-white border border-rose-200 rounded-full text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-400"
               />
               <Search className="w-4 h-4 text-brand-400 absolute left-3.5 top-3" />
@@ -188,12 +287,24 @@ export default function AdminProductsPage() {
               <select
                 value={stockFilter}
                 onChange={(e) => setStockFilter(e.target.value)}
+                disabled={sortMode}
                 className="bg-rose-50/60 border border-rose-200 rounded-xl px-3 py-2 text-xs font-semibold text-slate-700 focus:outline-none cursor-pointer"
               >
                 <option value="all">Будь-яка наявність</option>
                 <option value="inStock">Тільки В Наявності</option>
                 <option value="outOfStock">Тільки Немає</option>
               </select>
+
+              {!sortMode && (
+                <button
+                  onClick={startSortMode}
+                  disabled={loading || products.length === 0}
+                  className="px-4 py-2.5 bg-white hover:bg-rose-50 text-slate-700 border border-rose-200 rounded-2xl text-xs font-bold transition-all flex items-center gap-1.5 shrink-0"
+                >
+                  <ArrowUpDown className="w-4 h-4" />
+                  <span>Змінити порядок</span>
+                </button>
+              )}
 
               <Link
                 href="/admin/products/editor"
@@ -212,11 +323,59 @@ export default function AdminProductsPage() {
             </span>
             <button
               onClick={fetchProducts}
+              disabled={sortMode}
               className="text-xs text-slate-400 hover:text-brand-600 flex items-center gap-1"
             >
               <RefreshCw className="w-3.5 h-3.5" /> Оновити список
             </button>
           </div>
+
+          {notice && (
+            <div
+              className={`p-3 rounded-2xl text-xs font-semibold border ${
+                notice.type === 'success'
+                  ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                  : 'bg-rose-50 text-rose-800 border-rose-200'
+              }`}
+            >
+              {notice.text}
+            </div>
+          )}
+
+          {sortMode && (
+            <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200 space-y-3">
+              <p className="text-xs text-amber-900 leading-relaxed">
+                <strong>Режим зміни порядку.</strong> Перетягуйте рядки мишкою або використовуйте стрілки. Щоб
+                впорядкувати одну категорію — оберіть її у фільтрі вище: інші товари не зсунуться. Нагорі списку —
+                перші на сайті. Зміни застосуються лише після «Зберегти порядок».
+              </p>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  onClick={handleSaleFirst}
+                  className="px-3.5 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-bold flex items-center gap-1.5"
+                >
+                  <Percent className="w-3.5 h-3.5" />
+                  <span>Акційні — першими</span>
+                </button>
+                <button
+                  onClick={handleSaveOrder}
+                  disabled={!orderDirty || savingOrder}
+                  className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white rounded-xl text-xs font-bold flex items-center gap-1.5"
+                >
+                  <Save className="w-3.5 h-3.5" />
+                  <span>{savingOrder ? 'Збереження...' : 'Зберегти порядок'}</span>
+                </button>
+                <button
+                  onClick={cancelSortMode}
+                  disabled={savingOrder}
+                  className="px-3.5 py-2 bg-white hover:bg-slate-50 text-slate-600 border border-slate-200 rounded-xl text-xs font-bold flex items-center gap-1.5"
+                >
+                  <X className="w-3.5 h-3.5" />
+                  <span>Скасувати</span>
+                </button>
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Products Table */}
@@ -239,17 +398,65 @@ export default function AdminProductsPage() {
               <table className="w-full text-left text-xs border-collapse">
                 <thead>
                   <tr className="border-b border-rose-100 text-slate-400 uppercase font-bold text-[10px]">
+                    {sortMode && <th className="py-3 px-2">Порядок</th>}
                     <th className="py-3 px-2">Фото & Назва</th>
                     <th className="py-3 px-2">Код (Артикул)</th>
                     <th className="py-3 px-2">Категорія</th>
                     <th className="py-3 px-2">Ціна</th>
                     <th className="py-3 px-2">Статус наявності</th>
-                    <th className="py-3 px-2 text-right">Дії</th>
+                    {!sortMode && <th className="py-3 px-2 text-right">Дії</th>}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-rose-50">
-                  {filteredProducts.map((p) => (
-                    <tr key={p.id} className="hover:bg-rose-50/40 transition-colors">
+                  {filteredProducts.map((p, index) => (
+                    <tr
+                      key={p.id}
+                      draggable={sortMode}
+                      onDragStart={(e) => {
+                        // Firefox only starts a drag when some data is set
+                        e.dataTransfer.setData('text/plain', p.id);
+                        e.dataTransfer.effectAllowed = 'move';
+                        setDragId(p.id);
+                      }}
+                      onDragOver={(e) => sortMode && e.preventDefault()}
+                      onDrop={() => sortMode && handleDrop(p.id)}
+                      onDragEnd={() => setDragId(null)}
+                      className={`hover:bg-rose-50/40 transition-colors ${sortMode ? 'cursor-move' : ''} ${
+                        dragId === p.id ? 'opacity-40' : ''
+                      }`}
+                    >
+                      {sortMode && (
+                        <td className="py-3 px-2">
+                          <div className="flex items-center gap-1">
+                            <GripVertical className="w-4 h-4 text-slate-300" />
+                            <span className="w-6 text-center font-bold text-slate-500">{index + 1}</span>
+                            <button
+                              onClick={() => moveVisible(index, 0)}
+                              disabled={index === 0}
+                              title="На самий верх"
+                              className="p-1.5 rounded-lg text-slate-500 hover:text-brand-600 hover:bg-rose-100 disabled:opacity-25"
+                            >
+                              <ArrowUpToLine className="w-4 h-4" />
+                            </button>
+                            <button
+                              onClick={() => moveVisible(index, index - 1)}
+                              disabled={index === 0}
+                              title="Вище"
+                              className="p-1.5 rounded-lg text-slate-500 hover:text-brand-600 hover:bg-rose-100 disabled:opacity-25"
+                            >
+                              <ArrowUp className="w-4 h-4" />
+                            </button>
+                            <button
+                              onClick={() => moveVisible(index, index + 1)}
+                              disabled={index === filteredProducts.length - 1}
+                              title="Нижче"
+                              className="p-1.5 rounded-lg text-slate-500 hover:text-brand-600 hover:bg-rose-100 disabled:opacity-25"
+                            >
+                              <ArrowDown className="w-4 h-4" />
+                            </button>
+                          </div>
+                        </td>
+                      )}
                       <td className="py-3 px-2">
                         <div className="flex items-center gap-3">
                           <div className="relative shrink-0">
@@ -278,8 +485,16 @@ export default function AdminProductsPage() {
                         </div>
                       </td>
                       <td className="py-3 px-2 font-mono font-bold text-brand-700">{p.code}</td>
-                      <td className="py-3 px-2 text-slate-600">{p.category}</td>
-                      <td className="py-3 px-2 font-bold text-slate-900">{p.priceFormatted}</td>
+                      <td className="py-3 px-2 text-slate-600">{getProductCategories(p).join(', ')}</td>
+                      <td className="py-3 px-2 font-bold text-slate-900 whitespace-nowrap">
+                        {getDiscountPercent(p) > 0 && (
+                          <div className="text-[10px] text-slate-400 line-through font-semibold">{p.oldPrice} грн</div>
+                        )}
+                        <span className={getDiscountPercent(p) > 0 ? 'text-rose-600' : ''}>{p.priceFormatted}</span>
+                        {getDiscountPercent(p) > 0 && (
+                          <span className="ml-1 text-[10px] font-extrabold text-rose-600">−{getDiscountPercent(p)}%</span>
+                        )}
+                      </td>
                       <td className="py-3 px-2">
                         <button
                           onClick={() => handleToggleStock(p)}
@@ -303,6 +518,7 @@ export default function AdminProductsPage() {
                           )}
                         </button>
                       </td>
+                      {!sortMode && (
                       <td className="py-3 px-2 text-right">
                         <div className="flex items-center justify-end gap-1">
                           <Link
@@ -322,6 +538,7 @@ export default function AdminProductsPage() {
                           </button>
                         </div>
                       </td>
+                      )}
                     </tr>
                   ))}
                 </tbody>

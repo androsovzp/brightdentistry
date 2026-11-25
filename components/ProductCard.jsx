@@ -1,9 +1,15 @@
 import React from 'react';
 import { ShoppingBag, Eye } from 'lucide-react';
 import { useCart } from '@/lib/store';
+import { getDiscountPercent, productInCategory } from '@/lib/productUtils';
 
-export default function ProductCard({ product }) {
+// categoryContext: the category page/filter the card is shown in, so a product
+// that belongs to several categories is labelled with the one being browsed
+export default function ProductCard({ product, categoryContext }) {
   const { addToCart, setActiveModalProduct } = useCart();
+  const discount = getDiscountPercent(product);
+  const categoryLabel =
+    categoryContext && productInCategory(product, categoryContext) ? categoryContext : product.category;
 
   return (
     <div className="group bg-white rounded-3xl p-4 border border-rose-100/90 hover:border-brand-300 shadow-xs hover:shadow-md hover-lift flex flex-col justify-between relative transition-all duration-300">
@@ -18,7 +24,7 @@ export default function ProductCard({ product }) {
       {/* Category Badge & Code */}
       <div className="flex items-center justify-between gap-2 mb-3 z-10">
         <span className="bg-rose-50 text-brand-700 font-extrabold text-[10px] uppercase tracking-wider px-2.5 py-1 rounded-full border border-rose-100">
-          {product.category}
+          {categoryLabel}
         </span>
         <span className="text-[11px] font-semibold text-slate-400 bg-slate-50 px-2 py-0.5 rounded-md">
           Код: {product.code}
@@ -35,6 +41,12 @@ export default function ProductCard({ product }) {
             e.target.src = '/images/products/placeholder.webp';
           }}
         />
+
+        {discount > 0 && (
+          <div className="absolute top-2 left-2 bg-rose-600 text-white font-extrabold text-xs px-2.5 py-1 rounded-full shadow-sm z-10">
+            −{discount}%
+          </div>
+        )}
 
         {/* Multi-Photo Count Badge */}
         {Array.isArray(product.images) && product.images.length > 1 && (
@@ -74,8 +86,12 @@ export default function ProductCard({ product }) {
         {/* Price & Action Button */}
         <div className="pt-3 border-t border-rose-100 flex items-center justify-between gap-2">
           <div>
-            <div className="text-[10px] text-slate-400 font-medium">Ціна:</div>
-            <div className="font-heading font-extrabold text-lg text-brand-600 tracking-tight">
+            {discount > 0 ? (
+              <div className="text-[11px] text-slate-400 font-semibold line-through">{product.oldPrice} грн</div>
+            ) : (
+              <div className="text-[10px] text-slate-400 font-medium">Ціна:</div>
+            )}
+            <div className={`font-heading font-extrabold text-lg tracking-tight ${discount > 0 ? 'text-rose-600' : 'text-brand-600'}`}>
               {product.priceFormatted}
             </div>
           </div>

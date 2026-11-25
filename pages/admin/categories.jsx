@@ -59,9 +59,10 @@ export default function AdminCategoriesPage() {
       });
 
       if (res.ok) {
-        setMessage({ type: 'success', text: 'Категорії успішно збережено!' });
+        setMessage({ type: 'success', text: 'Категорії успішно збережено! На сайті оновиться за 1–2 хвилини.' });
       } else {
-        setMessage({ type: 'error', text: 'Помилка збереження категорій' });
+        const data = await res.json().catch(() => ({}));
+        setMessage({ type: 'error', text: data.message || 'Помилка збереження категорій' });
       }
     } catch (err) {
       setMessage({ type: 'error', text: 'Помилка зв’язку з сервером' });

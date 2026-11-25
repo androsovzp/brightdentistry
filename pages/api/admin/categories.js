@@ -1,32 +1,18 @@
-import fs from 'fs';
-import path from 'path';
 import { verifyAdminAuth } from '@/lib/adminAuth';
+import { readJsonStore, persistJsonStore, persistErrorMessage } from '@/lib/githubJson';
 
-const CATEGORIES_FILE_ROOT = path.join(process.cwd(), 'categories.json');
-const CATEGORIES_FILE_PUBLIC = path.join(process.cwd(), 'public', 'data', 'categories.json');
+const CATEGORIES_STORE = {
+  repoPath: 'public/data/categories.json',
+  mirrorPaths: ['categories.json'],
+  label: 'Categories API',
+  commitMessage: 'admin: update categories via Admin Panel',
+};
 
-function readCategories() {
-  try {
-    const raw = fs.readFileSync(CATEGORIES_FILE_PUBLIC, 'utf8');
-    return JSON.parse(raw);
-  } catch (err) {
-    return [];
-  }
-}
-
-function writeCategories(categories) {
-  const jsonStr = JSON.stringify(categories, null, 2);
-  try {
-    fs.writeFileSync(CATEGORIES_FILE_ROOT, jsonStr, 'utf8');
-  } catch (e) {}
-  try {
-    fs.writeFileSync(CATEGORIES_FILE_PUBLIC, jsonStr, 'utf8');
-  } catch (e) {}
-}
-
-export default function handler(req, res) {
+export default async function handler(req, res) {
   if (req.method === 'GET') {
-    return res.status(200).json(readCategories());
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
+    const { data } = await readJsonStore(CATEGORIES_STORE);
+    return res.status(200).json(data);
   }
 
   if (!verifyAdminAuth(req)) {
@@ -35,11 +21,19 @@ export default function handler(req, res) {
 
   if (req.method === 'POST' || req.method === 'PUT') {
     const categories = req.body;
-    if (!Array.isArray(categories)) {
-      return res.status(400).json({ message: 'Очікується масив категорій' });
+    if (!Array.isArray(categories) || categories.length === 0) {
+      return res.status(400).json({ message: 'Очікується непорожній список категорій' });
+    }
+    if (categories.some((c) => !c || !String(c.name || '').trim())) {
+      return res.status(400).json({ message: 'У кожної категорії має бути назва' });
     }
 
-    writeCategories(categories);
+    const { sha } = await readJsonStore(CATEGORIES_STORE);
+    const { persisted, github } = await persistJsonStore(CATEGORIES_STORE, categories, sha);
+    if (!persisted) {
+      return res.status(502).json({ message: persistErrorMessage(github), debug: { github } });
+    }
+
     return res.status(200).json({ success: true, categories });
   }
 

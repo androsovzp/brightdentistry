@@ -3,6 +3,7 @@ import { useRouter } from 'next/router';
 import Head from 'next/head';
 import ProductCard from '@/components/ProductCard';
 import { getProducts, getCategories, searchProducts } from '@/lib/data';
+import { productInCategory, countProductsByCategory } from '@/lib/productUtils';
 import { Search, Filter, ArrowUpDown, Sparkles, X } from 'lucide-react';
 
 export async function getStaticProps() {
@@ -31,6 +32,8 @@ export default function CatalogPage({ products, categories }) {
     }
   }, [router.query.search]);
 
+  const categoryCounts = useMemo(() => countProductsByCategory(products), [products]);
+
   const filteredProducts = useMemo(() => {
     let result = [...products];
 
@@ -38,7 +41,7 @@ export default function CatalogPage({ products, categories }) {
       const searched = searchProducts(searchQuery);
       if (selectedCategory !== 'Всі') {
         const catMatches = searched.filter(
-          (p) => p.category.toLowerCase() === selectedCategory.toLowerCase()
+          (p) => productInCategory(p, selectedCategory)
         );
         // If results match in selected category, show them; otherwise search across all categories
         result = catMatches.length > 0 ? catMatches : searched;
@@ -47,7 +50,7 @@ export default function CatalogPage({ products, categories }) {
       }
     } else if (selectedCategory !== 'Всі') {
       result = result.filter(
-        (p) => p.category.toLowerCase() === selectedCategory.toLowerCase()
+        (p) => productInCategory(p, selectedCategory)
       );
     }
 
@@ -148,7 +151,7 @@ export default function CatalogPage({ products, categories }) {
                     : 'bg-rose-50 text-slate-700 hover:bg-rose-100'
                 }`}
               >
-                {cat.name} ({cat.count})
+                {cat.name} ({categoryCounts[cat.name] || 0})
               </button>
             ))}
           </div>
@@ -189,7 +192,11 @@ export default function CatalogPage({ products, categories }) {
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6">
             {filteredProducts.map((product) => (
-              <ProductCard key={product.id} product={product} />
+              <ProductCard
+                key={product.id}
+                product={product}
+                categoryContext={selectedCategory !== 'Всі' ? selectedCategory : undefined}
+              />
             ))}
           </div>
         )}

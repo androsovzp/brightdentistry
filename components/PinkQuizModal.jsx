@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { X, Sparkles, ArrowRight, RefreshCw, ShoppingBag } from 'lucide-react';
 import { useCart } from '@/lib/store';
 import { getProducts } from '@/lib/data';
+import { productInCategory } from '@/lib/productUtils';
 
 const QUIZ_QUESTIONS = [
   {
@@ -109,7 +110,7 @@ export default function PinkQuizModal() {
       description =
         'Ви полюбляєте яскраві моменти та каву! Для вашої усмішки ідеально підійде відбілюючий та захисний догляд від BioRepair та Curaprox.';
       recommendedProducts = products.filter(
-        (p) => p.category === 'Дорослі пасти' || p.category === 'Щітки'
+        (p) => productInCategory(p, 'Дорослі пасти') || productInCategory(p, 'Щітки')
       ).slice(0, 3);
     } else if (sensitiveChoice) {
       title = '💎 Захисник Шовкової Емалі';
@@ -117,7 +118,7 @@ export default function PinkQuizModal() {
       description =
         'Вашій емалі потрібна ніжна турбота та ремінералізація! Гелі Tooth Mousse та пасти BioRepair відновлять емаль і знімуть чутливість.';
       recommendedProducts = products.filter(
-        (p) => p.category === 'Мінералізація' || p.category === 'Дорослі пасти'
+        (p) => productInCategory(p, 'Мінералізація') || productInCategory(p, 'Дорослі пасти')
       ).slice(0, 3);
     } else {
       title = '🍓 Ягідний Fresh Вайб';
@@ -125,7 +126,7 @@ export default function PinkQuizModal() {
       description =
         'Ви цінуєте якісний догляд і легкість! Рекомендуємо ультрам’які щітки Curaprox та смачні пасти для всієї родини.';
       recommendedProducts = products.filter(
-        (p) => p.category === 'Дитячі пасти' || p.category === 'Додаткові засоби' || p.category === 'Щітки'
+        (p) => productInCategory(p, 'Дитячі пасти') || productInCategory(p, 'Додаткові засоби') || productInCategory(p, 'Щітки')
       ).slice(0, 3);
     }
 

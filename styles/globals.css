@@ -107,3 +107,21 @@
   background: #db2777;
 }
 
+/* Horizontally scrollable chip strips without a visible scrollbar */
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* Printing (e.g. the /price page): keep only the page content */
+@media print {
+  header,
+  footer {
+    display: none !important;
+  }
+  body {
+    background: #fff !important;
+  }
+}
