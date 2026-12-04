@@ -1,0 +1,3 @@
+# Бекенд (Telegram-бот, API) розгортається на Render (render.yaml), Vercel його не завантажує
+/backend
+/render.yaml

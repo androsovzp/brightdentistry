@@ -1,0 +1,52 @@
+# Render Blueprint для бекенду Bright Dentistry (код у backend/): Telegram-бот, API для сайту, фонові задачі, Postgres.
+# Сайт-магазин живе на Vercel і цей файл не використовує.
+# Після створення через Blueprint сервіс і базу можна перенести в проєкт Render «Bright Dentistry» → Production
+# (кнопка «Move existing services»); наступні синхронізації Blueprint цю прив'язку не скидають.
+#
+# Секрети (sync: false) Render запитає один раз — під час створення Blueprint.
+# Прапорці пілоту (CLINICCARDS_MODE, AUTO_REMINDERS_ENABLED, SURVEYS_ENABLED, PATIENT_SEND_RESTRICTED…)
+# навмисно НЕ задані тут: безпечні значення за замовчуванням є в коді (demo / вимкнено / лише allowlist),
+# а вмикаються вони в Render → Environment. Значення з `value:` у цьому файлі Render перезаписував би при кожній синхронізації Blueprint.
+services:
+  - type: web
+    name: bright-backend
+    runtime: python
+    rootDir: backend            # коміти поза backend/ (каталог магазину з адмінки) не перезапускають бекенд
+    plan: 0.5c-512mb            # Starter: без засинання — синхронізація й нагадування працюють постійно
+    region: frankfurt
+    numInstances: 1             # планувальник працює всередині процесу
+    buildCommand: pip install -r requirements.txt
+    preDeployCommand: alembic upgrade head
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    autoDeployTrigger: commit
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.13.7
+      - key: DATABASE_URL
+        fromDatabase:
+          name: bright-db
+          property: connectionString
+      - key: WEBHOOK_SECRET
+        generateValue: true     # для Telegram бот бере hex-похідну, тож символи base64 не заважають
+      - key: BRIGHT_BOT_TOKEN
+        sync: false
+      - key: CLINICCARDS_API_KEY
+        sync: false
+      - key: BRIGHT_HEAD_ADMIN_IDS
+        sync: false
+      - key: BRIGHT_ADMIN_IDS
+        sync: false
+      - key: BRIGHT_DUTY_ADMIN_ID
+        sync: false
+      - key: PATIENT_SEND_ALLOWLIST
+        sync: false
+
+databases:
+  - name: bright-db
+    databaseName: bright
+    user: bright
+    plan: 0.1c-256mb
+    region: frankfurt
+    postgresMajorVersion: "17"
+    ipAllowList: []             # лише внутрішня мережа Render, без доступу з інтернету

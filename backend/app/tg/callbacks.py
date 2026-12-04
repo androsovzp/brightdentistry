@@ -1,0 +1,83 @@
+"""Callback-дані кнопок (≤ 64 байти). Префікси короткі навмисно."""
+from __future__ import annotations
+
+from aiogram.filters.callback_data import CallbackData
+
+
+class MenuCb(CallbackData, prefix="m"):
+    a: str  # support | visits | profile | doctors | about | feedback | videos | home
+
+
+class DoctorCb(CallbackData, prefix="doc"):
+    a: str  # list | card | book
+    i: int = 0
+
+
+class ProfileCb(CallbackData, prefix="pf"):
+    a: str  # mkt (перемкнути маркетинг) | unlink_ask | unlink | notme
+    v: str = ""
+
+
+class RemCb(CallbackData, prefix="rm"):
+    r: int
+    a: str  # c | r | x | xy | back | call
+
+
+class SurveyCb(CallbackData, prefix="sv"):
+    s: int
+    a: str  # start | c | n | skip
+    v: int = 0
+
+
+# ---------------- Адмінка
+class AdmCb(CallbackData, prefix="a"):
+    s: str  # home | msgs | patients | calls | reminders | reports | sync | links | stats
+
+
+class QueueCb(CallbackData, prefix="dq"):
+    q: str  # new | unassigned | work | mine | closed
+    p: int = 0
+    st: int = 0  # фільтр за працівником (staff.id)
+
+
+class DlgCb(CallbackData, prefix="dg"):
+    a: str  # open | take | reply | send | edit | cancel | ho | to | close | media | hist
+    d: int
+    x: int = 0
+
+
+class PatCb(CallbackData, prefix="pt"):
+    a: str  # list | card | write | hist | visits | notes | addnote | delnote | tags | tag | pref | prefset
+    #        invite | linkchat | linkto | search | tagf
+    p: str = ""  # patient_id або "t<tg_id>"
+    x: str = ""
+    pg: int = 0
+
+
+class LinkReqCb(CallbackData, prefix="lr"):
+    a: str  # list | open | pick | self | guard | reject | done
+    r: int = 0
+    p: str = ""
+
+
+class VisitAdmCb(CallbackData, prefix="va"):
+    a: str  # day | open | rem | remok | survey | surveyok
+    v: str = ""
+    d: int = 0  # зсув дня від сьогодні
+
+
+class CallCb(CallbackData, prefix="cq"):
+    a: str  # list | open | take | done | dismiss
+    t: int = 0
+    p: int = 0
+    f: str = "open"
+
+
+class RepCb(CallbackData, prefix="rp"):
+    a: str  # home | doc | vd | ad | reset | comments | general
+    v: str = ""
+    p: int = 0
+
+
+class SyncCb(CallbackData, prefix="sy"):
+    a: str  # home | check | run | patients

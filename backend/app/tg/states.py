@@ -1,0 +1,20 @@
+from aiogram.fsm.state import State, StatesGroup
+
+
+class FeedbackSt(StatesGroup):
+    text = State()
+
+
+class SurveySt(StatesGroup):
+    csat_comment = State()
+    nps_comment = State()
+
+
+class AdminSt(StatesGroup):
+    reply_text = State()       # data: dialog_id
+    reply_confirm = State()    # data: dialog_id, draft
+    patient_search = State()
+    note_text = State()        # data: patient_id
+    pref_time = State()        # data: patient_id
+    tag_new = State()          # data: patient_id
+    link_chat = State()        # data: patient_id
