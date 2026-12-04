@@ -1,5 +1,22 @@
 [
   {
+    "id": "p_00023",
+    "code": "00023",
+    "title": "Гель GUM AftaClear",
+    "category": "Додаткові засоби",
+    "categories": [
+      "Додаткові засоби"
+    ],
+    "description": "Гель GUM AftaClear iдеально пiдходить для лiкування гострої виразки в ротi, ортодонтичних саден, подразнень вiд зубних\nпротезiв, незначних опiкiв або iнших дрiбних пошкоджень ротової порожнини.\n\nПереваги:\n\nне пече, не викликає онiмiння або сухостi у ротi;\nне мiстить спирту, не викликає подразнення.\nМожна використовувати дорослим та дiтям (10+ кг / 2+ рокiв) пiд наглядом дорослих.\n\nСпосіб застосування\nЗастосовуйте 2 або 3 рази на день, або частiше, якщо потрiбно, пiсля їжi протягом одного тижня.\n\nСклад\nHydrogeated starch hydrolysate, aqua, propanediol, propylene glycol, polycarbophil, sodium hydroxide, taurine, pvp, xylitol, maltodextrin, gluconolactone, opuntia ficus-indica stem extract, sodium hyaluronate, olea europea leaf extract, sodium benzoate, bisabolol, sucralose, aroma, stevia rebaudiana extract, calcium gluconate, ci 19140, zingiber officinale root extract, СІ.",
+    "price": 450,
+    "priceFormatted": "450 грн",
+    "image": "/images/products/prod_00023_1796407546634_0.webp",
+    "images": [
+      "/images/products/prod_00023_1796407546634_0.webp"
+    ],
+    "inStock": true
+  },
+  {
     "id": "p_0000056",
     "code": "0000056",
     "title": "Електрична зубна щітка Vega Kids VK-500Р звукова, дитяча 3-12 років",
