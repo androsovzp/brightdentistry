@@ -190,3 +190,13 @@ def test_title_fallbacks():
     assert CcVisitIn(**base, note="Visit is created by API").title() == "Прийом"
     assert CcVisitIn(**base, note="Консультація").title() == "Консультація"
     assert CcVisitIn(**base).title() == "Прийом"
+
+
+def test_phone_field_with_several_numbers_takes_first():
+    from app.services.cliniccards.schemas import normalize_phone
+
+    assert normalize_phone("067 123 45 67, 050 765 43 21") == "380671234567"
+    assert normalize_phone("+380671234567; +380507654321") == "380671234567"
+    assert normalize_phone("+38 (067) 123-45-67") == "380671234567"
+    p = CcPatientIn(patient_id=1, phone2="0671234567 0507654321 0931112233")
+    assert p.phone2 == "380671234567" and len(p.phone2) <= 20

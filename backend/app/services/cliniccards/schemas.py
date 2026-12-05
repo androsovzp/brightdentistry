@@ -133,6 +133,9 @@ def normalize_phone(raw: Any) -> str | None:
     digits = re.sub(r"\D", "", str(raw or ""))
     if not digits:
         return None
+    if len(digits) > 15:  # довше за будь-який номер (E.164) — у полі кілька номерів, беремо перший
+        m = re.search(r"380\d{9}|0\d{9}", digits)
+        digits = m.group(0) if m else digits[:15]
     if len(digits) == 10 and digits.startswith("0"):
         return "38" + digits
     if len(digits) == 9:
