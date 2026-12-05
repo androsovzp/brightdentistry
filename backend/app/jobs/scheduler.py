@@ -2,15 +2,16 @@
 from __future__ import annotations
 
 import logging
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from apscheduler.triggers.cron import CronTrigger
+from sqlalchemy import select
 
-from app.clock import now_local, today_local
+from app.clock import now_local, now_utc, today_local
 from app.config import get_settings
 from app.db.helpers import try_advisory_lock
-from app.db.models import DeepLinkToken
+from app.db.models import DeepLinkToken, SyncRun
 from app.db.session import session_scope
 from app.services import reminders, surveys, sync
 from app.services.cliniccards import get_cc
@@ -33,6 +34,29 @@ async def job_sync_horizon() -> None:
 
 async def job_sync_patients() -> None:
     await sync.sync_patients_full()
+
+
+async def _fresh(kind: str, max_age: timedelta) -> bool:
+    """Чи був успішний запуск цього виду синхронізації в поточному режимі (demo/live) нещодавно."""
+    async with session_scope() as session:
+        last = await session.scalar(
+            select(SyncRun.started_at).where(SyncRun.kind == kind, SyncRun.mode == get_cc().mode, SyncRun.ok.is_(True))
+            .order_by(SyncRun.id.desc()).limit(1))
+    return last is not None and now_utc() - last < max_age
+
+
+async def job_catch_up() -> list[str]:
+    """Після запуску чи перемикання demo → live: не чекати ночі, а одразу підтягнути розклад −30…+60 днів і пацієнтів."""
+    done: list[str] = []
+    if not await _fresh("horizon", timedelta(hours=20)):
+        await sync.sync_horizon(get_bot())
+        done.append("horizon")
+    if not await _fresh("patients", timedelta(hours=26)):
+        await sync.sync_patients_full()
+        done.append("patients")
+    if done:
+        log.info("Catch-up sync done: %s", ", ".join(done))
+    return done
 
 
 async def job_auto_reminders() -> None:
@@ -102,4 +126,7 @@ def build_scheduler() -> AsyncIOScheduler:
     sch.add_job(job_not_connected, CronTrigger(hour=18, minute=0, timezone=tz), id="not_connected")
     sch.add_job(job_surveys, CronTrigger(minute="3-59/10", hour="8-21", timezone=tz), id="surveys")
     sch.add_job(job_cleanup, CronTrigger(hour=3, minute=0, timezone=tz), id="cleanup")
+    # Одноразово після старту (за 20 с, щоб webhook і перші апдейти встигли обробитись)
+    sch.add_job(job_catch_up, "date", run_date=datetime.now(tz) + timedelta(seconds=20), id="catch_up",
+                misfire_grace_time=600)
     return sch

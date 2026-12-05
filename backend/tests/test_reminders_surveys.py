@@ -190,3 +190,14 @@ async def test_report_filters_by_doctor(env):
         other = await surveys.build_report(s, "Інший Лікар")
     assert rep.count == 1 and rep.csat == 100.0 and rep.nps == 100.0
     assert other.count == 0
+
+
+async def test_catch_up_sync_runs_once_after_start(env):
+    from app.jobs import scheduler
+    from app.tg import dispatcher
+
+    dispatcher.set_bot(env["bot"])
+    assert await scheduler.job_catch_up() == ["horizon", "patients"]  # після старту / зміни режиму — одразу
+    async with session_scope() as s:
+        assert await s.get(CcVisit, "demo-v1") is not None
+    assert await scheduler.job_catch_up() == []  # свіжі запуски вже є — нічого не повторює
