@@ -1,0 +1,105 @@
+"""Фонові задачі. Усі надсилання — «спершу унікальний рядок, потім надсилання», тож повтори безпечні."""
+from __future__ import annotations
+
+import logging
+from datetime import timedelta
+
+from apscheduler.schedulers.asyncio import AsyncIOScheduler
+from apscheduler.triggers.cron import CronTrigger
+
+from app.clock import now_local, today_local
+from app.config import get_settings
+from app.db.helpers import try_advisory_lock
+from app.db.models import DeepLinkToken
+from app.db.session import session_scope
+from app.services import reminders, surveys, sync
+from app.services.cliniccards import get_cc
+from app.services.visits import on_day
+from app.tg.dispatcher import get_bot
+from app.tg.fsm_storage import cleanup_fsm
+
+log = logging.getLogger("jobs")
+
+LOCK_REMINDERS, LOCK_SURVEYS, LOCK_DEADLINES = 7201, 7202, 7203
+
+
+async def job_sync_short() -> None:
+    await sync.sync_short(get_bot())
+
+
+async def job_sync_horizon() -> None:
+    await sync.sync_horizon(get_bot())
+
+
+async def job_sync_patients() -> None:
+    await sync.sync_patients_full()
+
+
+async def job_auto_reminders() -> None:
+    s = get_settings()
+    if not s.auto_reminders_enabled:
+        return
+    start, end = s.reminder_window
+    if not start <= now_local().time() < end:
+        return
+    bot, cc = get_bot(), get_cc()
+    async with session_scope() as session:
+        if not await try_advisory_lock(session, LOCK_REMINDERS):
+            return
+        for visit in await reminders.due_auto(session):
+            report = await reminders.send_reminder(session, bot, cc, visit, kind="auto")
+            if report.errors:
+                log.info("Auto reminder %s: %s", visit.visit_id, "; ".join(report.errors))
+
+
+async def job_deadlines() -> None:
+    async with session_scope() as session:
+        if await try_advisory_lock(session, LOCK_DEADLINES):
+            await reminders.process_deadlines(session, get_bot())
+
+
+async def job_not_connected() -> None:
+    if not get_settings().call_queue_autofill_enabled:
+        return
+    async with session_scope() as session:
+        created = await reminders.not_connected_tomorrow(session, await on_day(session, today_local() + timedelta(days=1)))
+        log.info("Not-connected call tasks created: %d", created)
+
+
+async def job_surveys() -> None:
+    if not get_settings().surveys_enabled:
+        return
+    bot = get_bot()
+    async with session_scope() as session:
+        if not await try_advisory_lock(session, LOCK_SURVEYS):
+            return
+        for visit in await surveys.due(session):
+            _survey, error = await surveys.invite(session, bot, visit)
+            if error:
+                log.info("Survey invite %s: %s", visit.visit_id, error)
+
+
+async def job_cleanup() -> None:
+    from sqlalchemy import delete
+
+    from app.clock import now_utc
+
+    removed = await cleanup_fsm()
+    async with session_scope() as session:
+        await session.execute(delete(DeepLinkToken).where(DeepLinkToken.expires_at < now_utc() - timedelta(days=30)))
+    log.info("Cleanup: %d stale FSM states", removed)
+
+
+def build_scheduler() -> AsyncIOScheduler:
+    tz = get_settings().tz
+    sch = AsyncIOScheduler(timezone=tz, job_defaults={"max_instances": 1, "coalesce": True, "misfire_grace_time": 120})
+    sch.add_job(job_sync_short, CronTrigger(minute="*/5", hour="7-21", timezone=tz), id="sync_day")
+    sch.add_job(job_sync_short, CronTrigger(minute="2,32", hour="0-6,22-23", timezone=tz), id="sync_night")
+    sch.add_job(job_sync_horizon, CronTrigger(hour=5, minute=30, timezone=tz), id="sync_horizon")
+    sch.add_job(job_sync_patients, CronTrigger(hour=3, minute=15, timezone=tz), id="sync_patients")
+    sch.add_job(job_auto_reminders, CronTrigger(minute="1-59/5", timezone=tz), id="auto_reminders")
+    sch.add_job(job_deadlines, CronTrigger(minute="*/10", timezone=tz), id="deadlines")
+    sch.add_job(job_not_connected, CronTrigger(hour=18, minute=0, timezone=tz), id="not_connected")
+    sch.add_job(job_surveys, CronTrigger(minute="3-59/10", hour="8-21", timezone=tz), id="surveys")
+    sch.add_job(job_cleanup, CronTrigger(hour=3, minute=0, timezone=tz), id="cleanup")
+    return sch

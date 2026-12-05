@@ -1,0 +1,51 @@
+# Джерело: https://bright-dentistry.com/about (перевірено 2026-12-04).
+# Перед запуском звірити актуальність складу з Bright. Порядок — як на сайті.
+# group: doctor | anesthesiologist
+- name: Окружко Анна Сергіївна
+  specialty: Лікар-ортодонт
+  group: doctor
+- name: Сидорук Микола Миколайович
+  specialty: Хірург-стоматолог
+  group: doctor
+- name: Мосейчук Максим Сергійович
+  specialty: Терапевтична стоматологія, ортопедія, лазерне відбілювання
+  group: doctor
+- name: Гаврилюк Марія Анатоліївна
+  specialty: Дитячий стоматолог
+  group: doctor
+- name: Мороз Ольга Володимирівна
+  specialty: Дитячий стоматолог
+  group: doctor
+- name: Гломозда Роман Ігорович
+  specialty: Дитячий лікар-стоматолог
+  group: doctor
+- name: Рибакова Тетяна Валеріївна
+  specialty: Дитячий стоматолог
+  group: doctor
+- name: Побірча Христина Євгенівна
+  specialty: Лікар-стоматолог дитячий і дорослий
+  group: doctor
+- name: Попова Валерія Максимівна
+  specialty: Стоматолог-терапевт
+  group: doctor
+- name: Шаргало Вікторія Вікторівна
+  specialty: Стоматолог-ортодонт
+  group: doctor
+- name: Кондратюк Євгеній Вікторович
+  specialty: Лікар-мікроскопіст. Терапевтична стоматологія, ендодонтія, ортопедія
+  group: doctor
+- name: Дунаєвська Анастасія Олександрівна
+  specialty: Дитячий стоматолог
+  group: doctor
+- name: Токан Надія Едуардівна
+  specialty: Дитячий стоматолог
+  group: doctor
+- name: Присяжнюк Діана Русланівна
+  specialty: Лікар-пародонтолог
+  group: doctor
+- name: Павліченко Олексій Васильович
+  specialty: Лікар анестезіолог-реаніматолог
+  group: anesthesiologist
+- name: Муртазаєв Микола Сергійович
+  specialty: Лікар анестезіолог-реаніматолог
+  group: anesthesiologist

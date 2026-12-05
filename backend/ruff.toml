@@ -1,0 +1,7 @@
+line-length = 150
+target-version = "py311"
+extend-exclude = ["migrations/versions"]  # автогенеровані Alembic
+
+[lint]
+select = ["E", "F", "W", "I", "UP", "B"]
+ignore = ["B008", "E501"]

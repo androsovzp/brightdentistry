@@ -1,0 +1,82 @@
+"""Start, /menu, «🏠 Головне меню», /myid, deep link із запрошенням, блокування бота."""
+from __future__ import annotations
+
+from aiogram import F, Router
+from aiogram.filters import KICKED, MEMBER, ChatMemberUpdatedFilter, Command, CommandObject, CommandStart
+from aiogram.fsm.context import FSMContext
+from aiogram.types import CallbackQuery, ChatMemberUpdated, InlineKeyboardButton, InlineKeyboardMarkup, Message
+from sqlalchemy import update
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.clock import now_utc
+from app.db.models import CcPatient, Staff, TgUser
+from app.services import linking
+from app.services.notify import notify_staff
+from app.services.staff import active_staff
+from app.services.support import esc
+from app.tg import keyboards, texts
+from app.tg.callbacks import MenuCb, ProfileCb
+from app.tg.ui import send_main_menu
+
+router = Router(name="start")
+router.message.filter(F.chat.type == "private")
+
+
+@router.message(CommandStart(deep_link=True))
+async def start_deep_link(message: Message, command: CommandObject, session: AsyncSession, state: FSMContext,
+                          staff: Staff | None, tg_user: TgUser) -> None:
+    payload = command.args or ""
+    if payload.startswith(linking.INVITE_PREFIX):
+        await message.answer(texts.GREETING, reply_markup=keyboards.reply_main())
+        link = await linking.consume_invite(session, payload, message.from_user.id)
+        if link is None:
+            await message.answer(texts.INVITE_INVALID)
+        else:
+            patient = await session.get(CcPatient, link.patient_id)
+            name = patient.short_name if patient else "ваша картка"
+            kb = InlineKeyboardMarkup(inline_keyboard=[[
+                InlineKeyboardButton(text=texts.BTN_NOT_ME, callback_data=ProfileCb(a="notme", v=link.patient_id).pack())]])
+            await message.answer(texts.LINK_CONFIRMED.format(name=esc(name)), reply_markup=kb)
+            heads = [s.tg_user_id for s in await active_staff(session) if s.is_head]
+            if link.confirmed_by:
+                heads.append(link.confirmed_by)
+            await notify_staff(message.bot, session, f"invite_used:{link.id}:{int(link.confirmed_at.timestamp())}", heads,
+                               f"🔗 Пацієнт відкрив запрошення й підключив бота: <b>{esc(name)}</b> ({esc(tg_user.display_name)})")
+        await send_main_menu(message, session, state, staff, edit=False)
+        return
+    await start(message, session, state, staff)
+
+
+@router.message(CommandStart())
+async def start(message: Message, session: AsyncSession, state: FSMContext, staff: Staff | None) -> None:
+    await state.clear()
+    await message.answer(texts.GREETING, reply_markup=keyboards.reply_main())
+    await send_main_menu(message, session, state, staff, edit=False)
+
+
+@router.message(Command("menu"))
+@router.message(F.text == texts.MENU_BUTTON)
+async def menu(message: Message, session: AsyncSession, state: FSMContext, staff: Staff | None) -> None:
+    """Повернення в меню закриває поточне введення без надсилання."""
+    await send_main_menu(message, session, state, staff, edit=False)
+
+
+@router.message(Command("myid"))
+async def my_id(message: Message) -> None:
+    await message.answer(f"Ваш Telegram ID: <code>{message.from_user.id}</code>")
+
+
+@router.callback_query(MenuCb.filter(F.a == "home"))
+async def menu_cb(cb: CallbackQuery, session: AsyncSession, state: FSMContext, staff: Staff | None) -> None:
+    await cb.answer()
+    await send_main_menu(cb, session, state, staff)
+
+
+@router.my_chat_member(ChatMemberUpdatedFilter(member_status_changed=KICKED))
+async def blocked(event: ChatMemberUpdated, session: AsyncSession) -> None:
+    await session.execute(update(TgUser).where(TgUser.tg_user_id == event.from_user.id).values(blocked_at=now_utc()))
+
+
+@router.my_chat_member(ChatMemberUpdatedFilter(member_status_changed=MEMBER))
+async def unblocked(event: ChatMemberUpdated, session: AsyncSession) -> None:
+    await session.execute(update(TgUser).where(TgUser.tg_user_id == event.from_user.id).values(blocked_at=None))
