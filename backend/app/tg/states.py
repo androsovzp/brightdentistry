@@ -1,6 +1,10 @@
 from aiogram.fsm.state import State, StatesGroup
 
 
+class BookSt(StatesGroup):
+    phone = State()  # data: book={i, k}
+
+
 class FeedbackSt(StatesGroup):
     text = State()
 

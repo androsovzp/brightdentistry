@@ -100,6 +100,7 @@ class Report:
     nps: float | None = None
     by_doctor: list[tuple[str, int, float | None, float | None]] = field(default_factory=list)
     comments: list[Survey] = field(default_factory=list)
+    items: list[Survey] = field(default_factory=list)  # усі заповнені анкети (нові зверху)
 
 
 async def build_report(session: AsyncSession, doctor: str = "", visit_period: str = "all", answer_period: str = "all") -> Report:
@@ -112,7 +113,7 @@ async def build_report(session: AsyncSession, doctor: str = "", visit_period: st
     if as_:
         conds.append(Survey.completed_at >= as_)
     rows = list(await session.scalars(select(Survey).where(*conds).order_by(Survey.completed_at.desc())))
-    rep = Report(count=len(rows))
+    rep = Report(count=len(rows), items=rows)
     cs = [r.csat for r in rows if r.csat is not None]
     ns = [r.nps for r in rows if r.nps is not None]
     rep.csat, rep.nps = csat_pct(cs), nps(ns)

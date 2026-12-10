@@ -1,4 +1,4 @@
-"""Нагадування з 4 кнопками, черга дзвінків, анкета після прийому."""
+"""Нагадування («Підтверджую» / «Потрібно перенести»), статуси в ClinicCards, черга дзвінків, анкета після прийому."""
 from __future__ import annotations
 
 from datetime import timedelta
@@ -25,15 +25,15 @@ async def _reminder() -> Reminder:
         return await s.scalar(select(Reminder))
 
 
-async def test_reminder_shows_visit_and_four_buttons(env):
+async def test_reminder_shows_date_time_doctor_and_two_buttons(env):
     await link_demo_patient()
     report = await _send_manual(env)
     assert report.sent == 1 and not report.errors
     msg = env["tg"].sent(PATIENT)[-1]
-    assert "Ортодонтична консультація" in msg.text and "Окружко Анна Сергіївна" in msg.text
+    assert "Окружко Анна Сергіївна" in msg.text
     assert "8 грудня, вівторок" in msg.text and "10:00" in msg.text
     labels = [b.text for row in msg.reply_markup.inline_keyboard for b in row]
-    assert labels == [texts.RM_CONFIRM, texts.RM_RESCHEDULE, texts.RM_CANCEL, texts.RM_CALL]
+    assert labels == [texts.RM_CONFIRM, texts.RM_RESCHEDULE]
     again = await _send_manual(env)  # повторне надсилання не дублює
     assert again.sent == 0 and again.skipped == 1
 
@@ -201,3 +201,145 @@ async def test_catch_up_sync_runs_once_after_start(env):
     async with session_scope() as s:
         assert await s.get(CcVisit, "demo-v1") is not None
     assert await scheduler.job_catch_up() == []  # свіжі запуски вже є — нічого не повторює
+
+
+# ---------------------------------------------------------------- ТЗ v2: 48/24 год і статуси в ClinicCards
+def _enable_cc_writes(monkeypatch) -> None:
+    from app.config import get_settings
+
+    monkeypatch.setenv("CLINICCARDS_WRITE_ENABLED", "true")
+    get_settings.cache_clear()
+
+
+async def _visit_status(visit_id: str = "demo-v1") -> str:
+    async with session_scope() as s:
+        return (await s.get(CcVisit, visit_id)).status
+
+
+def _move_demo_visit(env, day: int, hour: int) -> None:
+    from datetime import datetime
+
+    start = datetime(2026, 12, day, hour, 0)
+    env["cc"].overrides["demo-v1"] = {"visit_start": start, "visit_end": start + timedelta(minutes=45)}
+
+
+async def test_auto_reminder_window_is_48h(env):
+    # Зараз понеділок 11:00 за Києвом
+    _move_demo_visit(env, 9, 12)  # середа 12:00 — за 49 год: ще рано
+    await link_demo_patient()
+    async with session_scope() as s:
+        assert await reminders.due_auto(s) == []
+    _move_demo_visit(env, 9, 10)  # середа 10:00 — за 47 год: час нагадати
+    await sync.sync_short(env["bot"])
+    async with session_scope() as s:
+        assert [v.visit_id for v in await reminders.due_auto(s)] == ["demo-v1"]
+
+
+async def test_deadline_is_24h_before_visit(env):
+    _move_demo_visit(env, 9, 10)
+    await link_demo_patient()
+    await _send_manual(env)
+    async with session_scope() as s:
+        visit = await s.get(CcVisit, "demo-v1")
+        rem = await s.scalar(select(Reminder))
+        assert rem.deadline_at == visit.start_at - timedelta(hours=24)
+
+
+async def test_confirm_sets_confirmed_in_cliniccards(env, monkeypatch):
+    _enable_cc_writes(monkeypatch)
+    await link_demo_patient()
+    await _send_manual(env)
+    r = await _reminder()
+    await feed(env, cb_update(PATIENT, RemCb(r=r.id, a="c").pack()))
+    assert env["cc"].status_writes == [("demo-v1", "CONFIRMED")]
+    assert await _visit_status() == "CONFIRMED"
+
+
+async def test_no_cc_writes_when_disabled(env):
+    await link_demo_patient()
+    await _send_manual(env)
+    r = await _reminder()
+    await feed(env, cb_update(PATIENT, RemCb(r=r.id, a="c").pack()))
+    assert env["cc"].status_writes == []
+
+
+async def test_no_answer_sets_not_confirmed_then_late_confirm_leaves_queue(env, frozen_time, monkeypatch):
+    _enable_cc_writes(monkeypatch)
+    await link_demo_patient()
+    await _send_manual(env)
+    r = await _reminder()
+    frozen_time.shift(timedelta(hours=5))
+    async with session_scope() as s:
+        assert await reminders.process_deadlines(s, env["bot"]) == 1
+    assert env["cc"].status_writes == [("demo-v1", "NOT_CONFIRMED")]
+    # Пацієнт підтвердив після дедлайну, але до дзвінка → виходить із черги, статус «Підтверджено»
+    await feed(env, cb_update(PATIENT, RemCb(r=r.id, a="c").pack()))
+    async with session_scope() as s:
+        task = await s.scalar(select(CallTask))
+    assert task.reason == "no_response" and task.status == "done"
+    assert env["cc"].status_writes[-1] == ("demo-v1", "CONFIRMED")
+
+
+async def test_reschedule_goes_to_care_and_skips_no_answer_calls(env, frozen_time, monkeypatch):
+    _enable_cc_writes(monkeypatch)
+    await link_demo_patient()
+    await _send_manual(env)
+    r = await _reminder()
+    await feed(env, cb_update(PATIENT, RemCb(r=r.id, a="r").pack()))
+    frozen_time.shift(timedelta(hours=5))
+    async with session_scope() as s:
+        assert await reminders.process_deadlines(s, env["bot"]) == 0
+        reasons = list(await s.scalars(select(CallTask.reason)))
+        notes = (await s.scalars(select(StaffNotification).where(StaffNotification.idem_key.like("call:%")))).all()
+    assert reasons == ["reschedule"] and notes  # відділ турботи отримав запит на перенесення
+    assert env["cc"].status_writes == []  # статус у CC не змінюється
+    assert texts.RM_RESCHEDULE_DONE in "\n".join(env["tg"].texts(PATIENT))
+
+
+async def test_no_answer_does_not_override_status_set_by_reception(env, frozen_time, monkeypatch):
+    _enable_cc_writes(monkeypatch)
+    await link_demo_patient()
+    await _send_manual(env)
+    env["cc"].overrides["demo-v1"] = {"status": "IN_CLINIC"}  # рецепція вже щось змінила
+    frozen_time.shift(timedelta(hours=5))
+    async with session_scope() as s:
+        await reminders.process_deadlines(s, env["bot"])
+    assert env["cc"].status_writes == []
+
+
+async def test_cc_write_error_is_reported_to_staff(env, monkeypatch):
+    from app.services.cliniccards import VisitNoteRequired
+
+    _enable_cc_writes(monkeypatch)
+    await link_demo_patient()
+    await _send_manual(env)
+    r = await _reminder()
+
+    async def fail(*a, **k):
+        raise VisitNoteRequired("У візиті порожній коментар")
+
+    monkeypatch.setattr(env["cc"], "set_visit_status", fail)
+    await feed(env, cb_update(PATIENT, RemCb(r=r.id, a="c").pack()))
+    async with session_scope() as s:
+        rem = await s.get(Reminder, r.id)
+        alerts = (await s.scalars(select(StaffNotification).where(StaffNotification.idem_key.like("ccstatus:%")))).all()
+    assert rem.response == "confirm"  # відповідь пацієнта не губиться
+    assert alerts
+
+
+async def test_admin_sees_each_survey_with_visit_doctor_and_patient(env):
+    from app.clock import now_utc
+    from app.tg.callbacks import RepCb
+    from tests.conftest import HEAD
+
+    await link_demo_patient()
+    async with session_scope() as s:
+        visit = await s.get(CcVisit, "demo-v2")
+        s.add(Survey(visit_id=visit.visit_id, patient_id=visit.patient_id, doctor_id=visit.doctor_id,
+                     doctor_name=visit.doctor_name, visit_start_at=visit.start_at, tg_user_id=PATIENT,
+                     csat=5, nps=9, completed_at=now_utc()))  # без коментарів — теж видно
+    await feed(env, cb_update(HEAD, RepCb(a="comments").pack()))
+    text = env["tg"].texts(HEAD)[-1]
+    assert "Анкети після прийому</b>: 1" in text
+    assert "Окружко Анна Сергіївна" in text and "Демо Пацієнт" in text
+    assert "CSAT: <b>5</b>" in text and "NPS: <b>9</b>" in text

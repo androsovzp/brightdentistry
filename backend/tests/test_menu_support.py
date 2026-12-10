@@ -24,9 +24,23 @@ async def test_start_shows_greeting_and_menu(env):
     assert sent[0].reply_markup.keyboard[0][0].text == texts.MENU_BUTTON  # нижня кнопка «🏠 Головне меню»
     menu = sent[-1]
     assert menu.text == texts.MENU_TITLE
+    rows = [[b.text for b in row] for row in menu.reply_markup.inline_keyboard]
+    # ТЗ: перша кнопка на всю ширину — запис, одразу під нею — «Мої візити»
+    assert rows[0] == [texts.BTN_BOOK] and rows[1] == [texts.BTN_VISITS]
     buttons = _buttons(menu)
-    assert texts.BTN_SUPPORT in buttons and texts.BTN_FEEDBACK in buttons and texts.BTN_DOCTORS in buttons
+    assert texts.BTN_CARE in buttons and texts.BTN_PRICES in buttons and texts.BTN_DOCTORS in buttons
+    assert texts.BTN_FEEDBACK not in buttons and texts.BTN_SUPPORT not in buttons  # тепер — у «Відділі турботи»
+    prices = next(b for row in menu.reply_markup.inline_keyboard for b in row if b.text == texts.BTN_PRICES)
+    assert prices.url == "https://bright-dentistry.com/price"
     assert texts.BTN_ADMIN not in buttons  # пацієнт не бачить адмінку
+
+
+async def test_care_department_has_question_and_feedback(env):
+    await feed(env, cb_update(PATIENT, MenuCb(a="care").pack()))
+    edit = [r for r in env["tg"].requests if type(r).__name__ == "EditMessageText"][-1]
+    labels = [b.text for row in edit.reply_markup.inline_keyboard for b in row]
+    assert edit.text == texts.CARE_INTRO
+    assert labels[:2] == [texts.BTN_SUPPORT, texts.BTN_FEEDBACK]
 
 
 async def test_staff_sees_admin_button(env):
@@ -136,15 +150,3 @@ async def test_offhours_notice(env, frozen_time):
     frozen_time.move_to(datetime(2026, 12, 7, 20, 30, tzinfo=UTC))  # 22:30 за Києвом
     await feed(env, msg_update(PATIENT, "Пишу ввечері", message_id=60))
     assert any("Відповімо завтра після 09:00" in t for t in env["tg"].texts(PATIENT))
-
-
-async def test_doctor_booking_goes_to_support_once(env):
-    from app.tg.callbacks import DoctorCb
-
-    await feed(env, cb_update(PATIENT, DoctorCb(a="book", i=0).pack()))
-    await feed(env, cb_update(PATIENT, DoctorCb(a="book", i=0).pack()))
-    async with session_scope() as s:
-        msgs = (await s.scalars(select(SupportMessage))).all()
-        dialog = await s.scalar(select(SupportDialog))
-    assert len(msgs) == 1 and "Окружко Анна Сергіївна" in msgs[0].text
-    assert dialog.topic.startswith("Запис до лікаря")

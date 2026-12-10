@@ -7,9 +7,9 @@ from aiogram.types import CallbackQuery
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.clock import fmt_dt_short
+from app.clock import fmt_date, fmt_dt_short, fmt_time
 from app.config import get_settings
-from app.db.models import GeneralFeedback, Staff, SyncRun, TgUser
+from app.db.models import CcPatient, GeneralFeedback, Staff, SyncRun, TgUser
 from app.services import surveys, sync
 from app.services.cliniccards import get_cc
 from app.services.support import esc, preview
@@ -60,7 +60,7 @@ async def report(cb: CallbackQuery, callback_data: RepCb, session: AsyncSession,
     rows = [
         [btn(f"👩‍⚕️ Лікар: {f['doc'].split(' ')[0] if f['doc'] else 'усі'}", RepCb(a="doc"))],
         [btn(f"📅 Прийом: {surveys.PERIODS[f['vd']]}", RepCb(a="vd")), btn(f"🕐 Відповідь: {surveys.PERIODS[f['ad']]}", RepCb(a="ad"))],
-        [btn(f"💬 Коментарі ({len(rep.comments)})", RepCb(a="comments")), btn("🔄 Скинути фільтри", RepCb(a="reset"))],
+        [btn(f"📋 Усі анкети ({rep.count})", RepCb(a="comments")), btn("🔄 Скинути фільтри", RepCb(a="reset"))],
         [btn("📝 Загальні відгуки", RepCb(a="general"))],
     ]
     await show(cb, text, nav(*rows))
@@ -71,21 +71,25 @@ async def comments(cb: CallbackQuery, callback_data: RepCb, session: AsyncSessio
     await cb.answer()
     f = (await state.get_data()).get("rep", {"doc": "", "vd": "all", "ad": "all"})
     rep = await surveys.build_report(session, f["doc"], f["vd"], f["ad"])
-    chunk = rep.comments[callback_data.p * PAGE:(callback_data.p + 1) * PAGE]
+    chunk = rep.items[callback_data.p * PAGE:(callback_data.p + 1) * PAGE]
+    names = {p.patient_id: p.full_name for p in await session.scalars(
+        select(CcPatient).where(CcPatient.patient_id.in_({s.patient_id for s in chunk})))}
     blocks = []
     for s in chunk:
-        lines = [f"<b>{surveys.visit_day(s)} · {esc(s.doctor_name)}</b> — CSAT {s.csat}, NPS {s.nps if s.nps is not None else '—'}"]
+        lines = [f"<b>Візит {fmt_date(s.visit_start_at)}, {fmt_time(s.visit_start_at)} · {esc(s.doctor_name) or '—'}</b>",
+                 f"👤 {esc(names.get(s.patient_id, 'картка ' + s.patient_id))}",
+                 f"CSAT: <b>{s.csat if s.csat is not None else '—'}</b> · NPS: <b>{s.nps if s.nps is not None else '—'}</b>"]
         if s.csat_comment:
             lines.append(f"Що вплинуло: «{esc(preview(s.csat_comment, 400))}»")
         if s.nps_comment:
             lines.append(f"Чому така оцінка: «{esc(preview(s.nps_comment, 400))}»")
         blocks.append("\n".join(lines))
     rows = []
-    page_row = pager(lambda p: RepCb(a="comments", p=p), callback_data.p, len(rep.comments), PAGE)
+    page_row = pager(lambda p: RepCb(a="comments", p=p), callback_data.p, len(rep.items), PAGE)
     if page_row:
         rows.append(page_row)
     rows.append([btn("↩️ До звіту", RepCb(a="home"))])
-    await show(cb, "💬 <b>Коментарі з анкет</b>\n\n" + ("\n\n".join(blocks) or "Коментарів немає."), nav(*rows))
+    await show(cb, f"📋 <b>Анкети після прийому</b>: {rep.count}\n\n" + ("\n\n".join(blocks) or "Поки немає."), nav(*rows))
 
 
 @router.callback_query(RepCb.filter(F.a == "general"))

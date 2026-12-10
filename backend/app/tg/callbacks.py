@@ -5,7 +5,14 @@ from aiogram.filters.callback_data import CallbackData
 
 
 class MenuCb(CallbackData, prefix="m"):
-    a: str  # support | visits | profile | doctors | about | feedback | videos | home
+    a: str  # book | care | support | visits | profile | doctors | about | feedback | videos | home
+
+
+class BookCb(CallbackData, prefix="bk"):
+    a: str  # home | docs | doc | kind | how
+    i: int = -1  # індекс лікаря в doctors.yaml; -1 — без лікаря (консультація «допоможемо обрати»)
+    k: str = ""  # c — консультація | v — запис до лікаря
+    m: str = ""  # call | chat
 
 
 class DoctorCb(CallbackData, prefix="doc"):

@@ -180,6 +180,51 @@ async def test_client_is_read_only():
     for method in ("POST", "PUT", "DELETE"):
         with pytest.raises(ReadOnlyViolation):
             await client._request(method, "visits")
+    with pytest.raises(ReadOnlyViolation):  # без дозволу на запис — навіть зміна статусу
+        await client._request("PUT", "visits", json={})
+    await client.aclose()
+
+
+async def test_client_with_writes_allows_only_visit_status_update():
+    client = ClinicCardsClient(BASE, "t", allow_writes=True)
+    for method, path in (("POST", "visits"), ("DELETE", "visits"), ("PUT", "patients/1"), ("POST", "stages/1")):
+        with pytest.raises(ReadOnlyViolation):
+            await client._request(method, path)
+    await client.aclose()
+
+
+@respx.mock
+async def test_set_visit_status_keeps_all_other_fields():
+    raw = {**VISIT, "cabinet_id": "15000", "note": "Пацієнт просить ранковий час"}
+    respx.get(f"{BASE}/visits").mock(return_value=httpx.Response(200, json={"data": [raw], "result": "success", "error": None}))
+    put = respx.put(f"{BASE}/visits").mock(return_value=httpx.Response(
+        200, json={"data": {**raw, "status": "CONFIRMED"}, "result": "success", "error": None}))
+    client = ClinicCardsClient(BASE, "t", allow_writes=True)
+    updated = await client.set_visit_status(str(VISIT["visit_id"]), date(2026, 12, 8), "CONFIRMED")
+    import json
+    body = json.loads(put.calls.last.request.content)
+    assert body == {"visit_id": str(VISIT["visit_id"]), "status": "CONFIRMED", "patient_id": str(VISIT["patient_id"]),
+                    "cabinet_id": "15000", "doctor_id": str(VISIT["doctor_id"]), "note": "Пацієнт просить ранковий час",
+                    "date": "2026-12-08", "time_start": "10:00", "time_end": "10:45"}
+    assert "price_items_ids" not in body  # послуги візиту не чіпаємо
+    assert updated.status == "CONFIRMED"
+    await client.aclose()
+
+
+@respx.mock
+async def test_set_visit_status_refuses_empty_note_without_placeholder():
+    from app.services.cliniccards import VisitNoteRequired
+
+    raw = {**VISIT, "cabinet_id": "15000", "note": ""}
+    respx.get(f"{BASE}/visits").mock(return_value=httpx.Response(200, json={"data": [raw], "result": "success", "error": None}))
+    put = respx.put(f"{BASE}/visits").mock(return_value=httpx.Response(200, json={"data": raw, "result": "success", "error": None}))
+    client = ClinicCardsClient(BASE, "t", allow_writes=True)
+    with pytest.raises(VisitNoteRequired):
+        await client.set_visit_status(str(VISIT["visit_id"]), date(2026, 12, 8), "CONFIRMED")
+    assert not put.called
+    await client.set_visit_status(str(VISIT["visit_id"]), date(2026, 12, 8), "CONFIRMED", empty_note_text="Bright Bot")
+    import json
+    assert json.loads(put.calls.last.request.content)["note"] == "Bright Bot"
     await client.aclose()
 
 
