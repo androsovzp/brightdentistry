@@ -1,4 +1,4 @@
-"""🩷🦷 Підтримка (бік пацієнта). Підключається ОСТАННІМ: будь-яке повідомлення поза сценаріями йде рецепції."""
+"""🩷 Відділ турботи Bright (бік пацієнта). Підключається ОСТАННІМ: будь-яке повідомлення поза сценаріями йде в діалог."""
 from __future__ import annotations
 
 from aiogram import F, Router
@@ -18,11 +18,18 @@ router.message.filter(F.chat.type == "private")
 MEDIA_TYPES = ("photo", "document", "voice", "video", "video_note", "audio", "sticker")
 
 
+@router.callback_query(MenuCb.filter(F.a == "care"))
+async def care(cb: CallbackQuery, state: FSMContext) -> None:
+    await cb.answer()
+    await state.set_state(None)
+    await show(cb, texts.CARE_INTRO, keyboards.care_menu())
+
+
 @router.callback_query(MenuCb.filter(F.a == "support"))
 async def intro(cb: CallbackQuery, state: FSMContext) -> None:
     await cb.answer()
     await state.set_state(None)
-    await show(cb, texts.SUPPORT_INTRO, keyboards.back_to_menu())
+    await show(cb, texts.SUPPORT_INTRO, keyboards.back_to(MenuCb(a="care").pack()))
 
 
 def _media_type(message: Message) -> str | None:

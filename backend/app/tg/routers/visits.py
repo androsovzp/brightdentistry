@@ -32,7 +32,9 @@ async def my_visits(cb: CallbackQuery, session: AsyncSession) -> None:
         return
     names = {link.patient_id: (p.short_name if p else None) for link, p in links}
     items = await visits.upcoming_for_patients(session, list(names))
-    kb.row(InlineKeyboardButton(text=texts.BTN_SUPPORT, callback_data=MenuCb(a="support").pack()))
+    if not items:
+        kb.row(InlineKeyboardButton(text=texts.BTN_BOOK, callback_data=MenuCb(a="book").pack()))
+    kb.row(InlineKeyboardButton(text=texts.BTN_CARE, callback_data=MenuCb(a="care").pack()))
     kb.row(InlineKeyboardButton(text=texts.BTN_BACK_MENU, callback_data=MenuCb(a="home").pack()))
     if not items:
         await show(cb, texts.VISITS_EMPTY, kb.as_markup())

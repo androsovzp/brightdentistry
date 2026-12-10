@@ -10,6 +10,7 @@ from datetime import date, datetime, timedelta
 from typing import Any
 
 from app.clock import now_local
+from app.services.cliniccards.client import ClinicCardsError
 from app.services.cliniccards.schemas import CcPatientIn, CcStaffIn, CcVisitIn
 
 DEMO_PATIENT_ID = "demo-1"
@@ -23,6 +24,7 @@ class DemoClinicCards:
 
     def __init__(self) -> None:
         self.overrides: dict[str, dict[str, Any]] = {}  # visit_id → змінені поля (для тестів)
+        self.status_writes: list[tuple[str, str]] = []  # які статуси бот записав (для тестів)
 
     async def aclose(self) -> None:
         return None
@@ -72,6 +74,14 @@ class DemoClinicCards:
 
     async def get_staff(self) -> list[CcStaffIn]:
         return [CcStaffIn(doctor_id=DEMO_DOCTOR_ID, lastname="Окружко", firstname="Анна", role="DOCTOR")]
+
+    async def set_visit_status(self, visit_id: str, day: date, status: str, *, empty_note_text: str = "") -> CcVisitIn:
+        for v in self._visits():
+            if v.visit_id == visit_id:
+                self.overrides.setdefault(visit_id, {})["status"] = status
+                self.status_writes.append((visit_id, status))
+                return v.model_copy(update={"status": status})
+        raise ClinicCardsError(f"Візит {visit_id} не знайдено")
 
     async def get_clinic_profile(self) -> dict[str, Any]:
         return {"name": "Bright Dentistry (демо)", "checked_at": datetime.now().isoformat()}

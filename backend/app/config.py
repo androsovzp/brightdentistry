@@ -48,6 +48,13 @@ class Settings(BaseSettings):
     cliniccards_base_url: str = "https://cliniccards.com/api"
     cliniccards_timeout: float = 20.0
     visit_title_source: Literal["auto", "price_items", "note"] = "auto"
+    # Запис статусу візиту в ClinicCards (PUT /visits). Вимкнено, доки клініка не погодить.
+    cliniccards_write_enabled: bool = False
+    cc_status_confirmed: str = "CONFIRMED"  # пацієнт підтвердив у боті
+    cc_status_no_answer: str = "NOT_CONFIRMED"  # «Не дозвонились» — немає відповіді за 24 год
+    # PUT /visits вимагає непорожній коментар (1–400). Якщо в CC коментар порожній — підставляємо цей текст;
+    # порожнє значення = не чіпати такі візити (рецепція змінить статус вручну).
+    cc_empty_note_text: str = ""
 
     # Клініка
     clinic_tz: str = "Europe/Kyiv"
@@ -69,11 +76,12 @@ class Settings(BaseSettings):
     scheduler_enabled: bool = True
 
     # Час
-    reminder_lead_hours: int = 24
+    reminder_lead_hours: int = 48  # нагадування за 48 год до прийому
+    reminder_no_answer_hours: int = 24  # без відповіді за 24 год до прийому → «Не дозвонились» і черга дзвінків
     reminder_min_lead_hours: int = 2
     reminder_send_from: str = "09:00"
     reminder_send_to: str = "20:00"
-    reminder_deadline_hours: int = 4
+    reminder_deadline_hours: int = 2  # мінімальний час на відповідь, якщо візит записали пізно
     survey_delay_min: int = 120
     survey_send_until: str = "21:00"
     invite_ttl_hours: int = 72
@@ -81,6 +89,7 @@ class Settings(BaseSettings):
     # Посилання
     shop_url: str = "https://bright-dentistry.vercel.app"
     site_url: str = "https://bright-dentistry.com"
+    price_url: str = "https://bright-dentistry.com/price"
 
     # ---- похідні значення ----
     @property

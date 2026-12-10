@@ -20,7 +20,7 @@ router = Router(name="feedback")
 async def ask(cb: CallbackQuery, state: FSMContext) -> None:
     await cb.answer()
     await state.set_state(FeedbackSt.text)
-    await show(cb, texts.FEEDBACK_PROMPT, keyboards.back_to_menu())
+    await show(cb, texts.FEEDBACK_PROMPT, keyboards.back_to(MenuCb(a="care").pack()))
 
 
 @router.message(FeedbackSt.text, F.text, ~F.text.startswith("/"), F.text != texts.MENU_BUTTON)
