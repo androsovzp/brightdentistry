@@ -22,3 +22,4 @@ class AdminSt(StatesGroup):
     pref_time = State()        # data: patient_id
     tag_new = State()          # data: patient_id
     link_chat = State()        # data: patient_id
+    source_label = State()     # data: category

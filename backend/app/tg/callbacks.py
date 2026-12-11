@@ -38,7 +38,7 @@ class SurveyCb(CallbackData, prefix="sv"):
 
 # ---------------- Адмінка
 class AdmCb(CallbackData, prefix="a"):
-    s: str  # home | msgs | patients | calls | reminders | reports | sync | links | stats
+    s: str  # home | msgs | patients | calls | reminders | reports | sync | links | stats | traffic
 
 
 class QueueCb(CallbackData, prefix="dq"):
@@ -88,3 +88,11 @@ class RepCb(CallbackData, prefix="rp"):
 
 class SyncCb(CallbackData, prefix="sy"):
     a: str  # home | check | run | patients
+
+
+class TrCb(CallbackData, prefix="tr"):
+    a: str  # home | links | new | cat | pick | set
+    p: int = 30  # період звіту в днях; 0 — увесь час
+    c: str = ""  # категорія
+    i: int = 0  # traffic_sources.id
+    d: int = 0  # support_dialogs.id (ручне уточнення джерела з діалогу)

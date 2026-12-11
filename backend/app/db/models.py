@@ -58,6 +58,11 @@ class TgUser(Base):
     started_at: Mapped[datetime] = mapped_column(default=_now)
     last_seen_at: Mapped[datetime] = mapped_column(default=_now)
     blocked_at: Mapped[datetime | None]
+    # Джерело залучення (атрибуція): перше відоме з міченого посилання або вручну від адміністратора; None — «Невідомо»
+    source_id: Mapped[int | None] = mapped_column(ForeignKey("traffic_sources.id"))
+    source_set_by: Mapped[str | None] = mapped_column(String(8))  # link | staff
+    source_set_at: Mapped[datetime | None]
+    source_actor_tg_id: Mapped[int | None] = mapped_column(BigInteger)
 
     @property
     def display_name(self) -> str:
@@ -65,6 +70,34 @@ class TgUser(Base):
         if not name and self.username:
             name = f"@{self.username}"
         return name or f"ID {self.tg_user_id}"
+
+
+class TrafficSource(Base):
+    """Довідник джерел трафіку. Мічене посилання: t.me/<bot>?start=s_<code>."""
+
+    __tablename__ = "traffic_sources"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    code: Mapped[str] = mapped_column(String(40), unique=True)
+    # organic | paid | partner | recommendation | doctor — джерело залучення; entry — лише спосіб входу (QR, база…)
+    category: Mapped[str] = mapped_column(String(16))
+    label: Mapped[str] = mapped_column(String(96))
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_by: Mapped[int | None] = mapped_column(BigInteger)
+    created_at: Mapped[datetime] = mapped_column(default=_now)
+
+
+class BotEntry(Base):
+    """Журнал входів у бот (/start): за міткою або без неї. Лише додаємо записи."""
+
+    __tablename__ = "bot_entries"
+    __table_args__ = (Index("ix_bot_entries_created", "created_at"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    tg_user_id: Mapped[int] = mapped_column(BigInteger, index=True)
+    source_id: Mapped[int | None] = mapped_column(ForeignKey("traffic_sources.id"))
+    payload: Mapped[str] = mapped_column(String(64), default="")
+    created_at: Mapped[datetime] = mapped_column(default=_now)
 
 
 class Staff(Base):

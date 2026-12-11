@@ -12,12 +12,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.clock import fmt_dt_short
 from app.db.models import PatientLink, Staff, SupportDialog, SupportMessage, TgUser
-from app.services import support
+from app.services import support, traffic
 from app.services.notify import describe_error
 from app.services.staff import active_staff, duty_staff
 from app.services.support import QUEUES, esc
 from app.services.users import patient_label_for_user
-from app.tg.callbacks import AdmCb, DlgCb, PatCb, QueueCb
+from app.tg.callbacks import AdmCb, DlgCb, PatCb, QueueCb, TrCb
 from app.tg.routers.admin.common import btn, nav, pager
 from app.tg.states import AdminSt
 from app.tg.ui import show
@@ -95,7 +95,8 @@ async def render_dialog(event: CallbackQuery | Message, session: AsyncSession, d
         f"💬 <b>Діалог #{dialog.id}</b>\n👤 {esc(label)}{username}{blocked}\n"
         f"Статус: {STATUS.get(dialog.status, dialog.status)}{' · ⏳ Очікує відповіді' if dialog.awaiting_reply else ''}\n"
         f"Відповідальний: {esc(assignee.signature) if assignee else 'немає'}\n"
-        f"Тема: {esc(dialog.topic) or '—'}\n\n<b>Історія</b>\n{history}"
+        f"Тема: {esc(dialog.topic) or '—'}\n"
+        f"Джерело: {esc(await traffic.source_label(session, user))}\n\n<b>Історія</b>\n{history}"
     )
     rows = []
     first = []
@@ -113,6 +114,7 @@ async def render_dialog(event: CallbackQuery | Message, session: AsyncSession, d
         PatientLink.tg_user_id == dialog.tg_user_id, PatientLink.status == "confirmed").limit(1))
     if pid:
         rows.append([btn("👤 Картка пацієнта", PatCb(a="card", p=pid))])
+    rows.append([btn("🧭 Уточнити джерело", TrCb(a="pick", d=dialog.id))])
     await show(event, text, nav(*rows, back="msgs"))
 
 

@@ -14,6 +14,7 @@ from app.config import get_settings
 from app.db.session import create_all, dispose_engine, session_scope
 from app.services.cliniccards import close_cc, get_cc
 from app.services.staff import seed_staff
+from app.services.traffic import seed_sources
 from app.tg import dispatcher
 from app.tg.profile import setup_bot_profile
 
@@ -27,6 +28,7 @@ async def startup() -> None:
         await create_all()  # локально; на Render схему створює `alembic upgrade head`
     async with session_scope() as session:
         staff = await seed_staff(session)
+        await seed_sources(session)
     bot = dispatcher.get_bot()
     dispatcher.get_dispatcher()
     await setup_bot_profile(bot, staff)

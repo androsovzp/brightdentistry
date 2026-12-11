@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.clock import now_utc
 from app.db.models import CcPatient, Staff, TgUser
-from app.services import linking
+from app.services import linking, traffic
 from app.services.notify import notify_staff
 from app.services.staff import active_staff
 from app.services.support import esc
@@ -27,6 +27,7 @@ async def start_deep_link(message: Message, command: CommandObject, session: Asy
                           staff: Staff | None, tg_user: TgUser) -> None:
     payload = command.args or ""
     if payload.startswith(linking.INVITE_PREFIX):
+        await traffic.record_entry(session, tg_user, code="invite")  # сам токен у журнал не пишемо
         await message.answer(texts.GREETING, reply_markup=keyboards.reply_main())
         link = await linking.consume_invite(session, payload, message.from_user.id)
         if link is None:
@@ -44,11 +45,17 @@ async def start_deep_link(message: Message, command: CommandObject, session: Asy
                                f"🔗 Пацієнт відкрив запрошення й підключив бота: <b>{esc(name)}</b> ({esc(tg_user.display_name)})")
         await send_main_menu(message, session, state, staff, edit=False)
         return
-    await start(message, session, state, staff)
+    await traffic.record_entry(session, tg_user, payload)
+    await _greet(message, session, state, staff)
 
 
 @router.message(CommandStart())
-async def start(message: Message, session: AsyncSession, state: FSMContext, staff: Staff | None) -> None:
+async def start(message: Message, session: AsyncSession, state: FSMContext, staff: Staff | None, tg_user: TgUser) -> None:
+    await traffic.record_entry(session, tg_user)  # старт без мітки — «Невідомо», не «Прямий перехід»
+    await _greet(message, session, state, staff)
+
+
+async def _greet(message: Message, session: AsyncSession, state: FSMContext, staff: Staff | None) -> None:
     await state.clear()
     await message.answer(texts.GREETING, reply_markup=keyboards.reply_main())
     await send_main_menu(message, session, state, staff, edit=False)
