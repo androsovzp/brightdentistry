@@ -127,6 +127,9 @@ async def env(tmp_path, monkeypatch, frozen_time) -> AsyncGenerator[dict, None]:
     await create_all()
     async with session_scope() as s:
         await seed_staff(s)
+        from app.services.traffic import seed_sources
+
+        await seed_sources(s)
     cc = DemoClinicCards()
     set_cc(cc)
     session = MockedSession()

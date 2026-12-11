@@ -38,6 +38,7 @@ async def render_home(event: Message | CallbackQuery, session: AsyncSession, sta
         [btn("👥 Пацієнти", AdmCb(s="patients")), btn("🔔 Нагадування", VisitAdmCb(a="day", d=1))],
         [btn(f"📞 Черга дзвінків ({calls})", CallCb(a="list")), btn(f"🔗 Прив'язки ({links})", LinkReqCb(a="list"))],
         [btn("⭐ Відгуки й анкети", RepCb(a="home")), btn("🔄 Синхронізація", SyncCb(a="home"))],
+        [btn("📈 Джерела трафіку", AdmCb(s="traffic"))],
     ]
     if staff.is_head:
         rows.append([btn("📊 Статистика підтримки", AdmCb(s="stats"))])
