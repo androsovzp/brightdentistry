@@ -169,6 +169,21 @@ async def test_survey_full_flow_and_single_invite(env):
     assert texts.SURVEY_ALREADY in env["tg"].texts(PATIENT)
 
 
+async def test_stale_survey_comment_state_expires_and_text_goes_to_care(env, frozen_time):
+    from app.db.models import SupportDialog
+
+    await link_demo_patient()
+    survey = await _invite(env)
+    await feed(env, cb_update(PATIENT, SurveyCb(s=survey.id, a="start").pack()))
+    await feed(env, cb_update(PATIENT, SurveyCb(s=survey.id, a="c", v=4).pack()))  # бот питає коментар
+    frozen_time.shift(timedelta(hours=3))
+    await feed(env, msg_update(PATIENT, "Хочу записати дитину"))
+    async with session_scope() as s:
+        done = await s.get(Survey, survey.id)
+        dialog = await s.scalar(select(SupportDialog).where(SupportDialog.tg_user_id == PATIENT))
+    assert done.csat_comment is None and dialog is not None  # питання потрапило у відділ турботи
+
+
 async def test_report_csat_nps():
     assert surveys.csat_pct([5, 4, 3, 1]) == 50.0
     assert surveys.nps([10, 9, 8, 6, 0]) == 0.0
@@ -263,7 +278,8 @@ async def test_no_cc_writes_when_disabled(env):
     assert env["cc"].status_writes == []
 
 
-async def test_no_answer_sets_not_confirmed_then_late_confirm_leaves_queue(env, frozen_time, monkeypatch):
+async def test_no_answer_keeps_cc_status_then_late_confirm_leaves_queue(env, frozen_time, monkeypatch):
+    """Рішення клініки: без відповіді статус у CC не чіпаємо — «Не додзвонилися» ставить адміністратор після дзвінка."""
     _enable_cc_writes(monkeypatch)
     await link_demo_patient()
     await _send_manual(env)
@@ -271,13 +287,24 @@ async def test_no_answer_sets_not_confirmed_then_late_confirm_leaves_queue(env, 
     frozen_time.shift(timedelta(hours=5))
     async with session_scope() as s:
         assert await reminders.process_deadlines(s, env["bot"]) == 1
-    assert env["cc"].status_writes == [("demo-v1", "NOT_CONFIRMED")]
+    assert env["cc"].status_writes == []
     # Пацієнт підтвердив після дедлайну, але до дзвінка → виходить із черги, статус «Підтверджено»
     await feed(env, cb_update(PATIENT, RemCb(r=r.id, a="c").pack()))
     async with session_scope() as s:
         task = await s.scalar(select(CallTask))
     assert task.reason == "no_response" and task.status == "done"
     assert env["cc"].status_writes[-1] == ("demo-v1", "CONFIRMED")
+
+
+async def test_no_answer_status_can_be_enabled(env, frozen_time, monkeypatch):
+    monkeypatch.setenv("CC_STATUS_NO_ANSWER", "NOT_CONFIRMED")
+    _enable_cc_writes(monkeypatch)
+    await link_demo_patient()
+    await _send_manual(env)
+    frozen_time.shift(timedelta(hours=5))
+    async with session_scope() as s:
+        assert await reminders.process_deadlines(s, env["bot"]) == 1
+    assert env["cc"].status_writes == [("demo-v1", "NOT_CONFIRMED")]
 
 
 async def test_reschedule_goes_to_care_and_skips_no_answer_calls(env, frozen_time, monkeypatch):

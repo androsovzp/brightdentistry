@@ -35,6 +35,7 @@ async def my_visits(cb: CallbackQuery, session: AsyncSession) -> None:
     if not items:
         kb.row(InlineKeyboardButton(text=texts.BTN_BOOK, callback_data=MenuCb(a="book").pack()))
     kb.row(InlineKeyboardButton(text=texts.BTN_CARE, callback_data=MenuCb(a="care").pack()))
+    kb.row(InlineKeyboardButton(text=texts.BTN_PROFILE, callback_data=MenuCb(a="profile").pack()))
     kb.row(InlineKeyboardButton(text=texts.BTN_BACK_MENU, callback_data=MenuCb(a="home").pack()))
     if not items:
         await show(cb, texts.VISITS_EMPTY, kb.as_markup())

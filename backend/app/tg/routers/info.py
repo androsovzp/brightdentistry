@@ -28,13 +28,13 @@ async def about(cb: CallbackQuery) -> None:
         f"🦷 <b>Напрями лікування</b>\n{directions}"
     )
     kb = InlineKeyboardBuilder()
+    kb.row(InlineKeyboardButton(text=texts.BTN_BOOK, callback_data=MenuCb(a="book").pack()))
     kb.row(InlineKeyboardButton(text="📍 Маршрут", url=c["route_url"]),
            InlineKeyboardButton(text="🌐 Сайт", url=get_settings().site_url))
     kb.row(InlineKeyboardButton(text=texts.BTN_DOCTORS, callback_data=DoctorCb(a="list").pack()),
            InlineKeyboardButton(text="📸 Instagram", url=c["instagram"]))
-    kb.row(InlineKeyboardButton(text=texts.BTN_BOOK, callback_data=MenuCb(a="book").pack()),
-           InlineKeyboardButton(text=texts.BTN_PRICES, url=get_settings().price_url))
-    kb.row(InlineKeyboardButton(text=texts.BTN_CARE, callback_data=MenuCb(a="care").pack()))
+    kb.row(InlineKeyboardButton(text=texts.BTN_PRICES, url=get_settings().price_url),
+           InlineKeyboardButton(text=texts.BTN_CARE, callback_data=MenuCb(a="care").pack()))
     kb.row(InlineKeyboardButton(text=texts.BTN_BACK_MENU, callback_data=MenuCb(a="home").pack()))
     await show(cb, text, kb.as_markup())
 
