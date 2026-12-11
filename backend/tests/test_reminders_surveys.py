@@ -169,6 +169,21 @@ async def test_survey_full_flow_and_single_invite(env):
     assert texts.SURVEY_ALREADY in env["tg"].texts(PATIENT)
 
 
+async def test_stale_survey_comment_state_expires_and_text_goes_to_care(env, frozen_time):
+    from app.db.models import SupportDialog
+
+    await link_demo_patient()
+    survey = await _invite(env)
+    await feed(env, cb_update(PATIENT, SurveyCb(s=survey.id, a="start").pack()))
+    await feed(env, cb_update(PATIENT, SurveyCb(s=survey.id, a="c", v=4).pack()))  # бот питає коментар
+    frozen_time.shift(timedelta(hours=3))
+    await feed(env, msg_update(PATIENT, "Хочу записати дитину"))
+    async with session_scope() as s:
+        done = await s.get(Survey, survey.id)
+        dialog = await s.scalar(select(SupportDialog).where(SupportDialog.tg_user_id == PATIENT))
+    assert done.csat_comment is None and dialog is not None  # питання потрапило у відділ турботи
+
+
 async def test_report_csat_nps():
     assert surveys.csat_pct([5, 4, 3, 1]) == 50.0
     assert surveys.nps([10, 9, 8, 6, 0]) == 0.0

@@ -16,6 +16,7 @@ from sqlalchemy import delete
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.clock import now_utc
+from app.config import get_settings
 from app.db.models import FsmState
 from app.db.session import current_session, get_sessionmaker
 
@@ -42,7 +43,12 @@ class SqlStorage(BaseStorage):
     async def _load(self, key: str) -> tuple[str | None, dict[str, Any]]:
         async with _session() as session:
             row = await self._row(session, key)
-            return (row.state, dict(row.data or {})) if row else (None, {})
+            if row is None:
+                return None, {}
+            # Незавершене введення «протухає»: інакше питання, написане через день, стало б коментарем до анкети
+            ttl = timedelta(minutes=get_settings().fsm_state_ttl_minutes)
+            state = row.state if row.updated_at >= now_utc() - ttl else None
+            return state, dict(row.data or {})
 
     async def _save(self, key: str, state: str | None, data: dict[str, Any]) -> None:
         async with _session() as session:

@@ -90,6 +90,7 @@ class Settings(BaseSettings):
     shop_url: str = "https://bright-dentistry.vercel.app"
     site_url: str = "https://bright-dentistry.com"
     price_url: str = "https://bright-dentistry.com/price"
+    fsm_state_ttl_minutes: int = 120  # незавершене введення (коментар, відгук, номер) скасовується через 2 год
 
     # ---- похідні значення ----
     @property
