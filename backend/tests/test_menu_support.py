@@ -33,6 +33,14 @@ async def test_start_shows_greeting_and_menu(env):
     prices = next(b for row in menu.reply_markup.inline_keyboard for b in row if b.text == texts.BTN_PRICES)
     assert prices.url == "https://bright-dentistry.com/price"
     assert texts.BTN_ADMIN not in buttons  # пацієнт не бачить адмінку
+    assert texts.BTN_PROFILE not in buttons and texts.BTN_CONNECT not in buttons  # «Мій профіль» прибрали (11.12)
+
+
+async def test_about_starts_with_booking_and_has_no_anesthesia_line(env):
+    await feed(env, cb_update(PATIENT, MenuCb(a="about").pack()))
+    edit = [r for r in env["tg"].requests if type(r).__name__ == "EditMessageText"][-1]
+    assert [b.text for b in edit.reply_markup.inline_keyboard[0]] == [texts.BTN_BOOK]
+    assert "наркозі та із звеселяючим газом" in edit.text and "Лікування під анестезією" not in edit.text
 
 
 async def test_care_department_has_question_and_feedback(env):

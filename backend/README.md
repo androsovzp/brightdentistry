@@ -110,8 +110,9 @@ rm gen.db
 | `CLINICCARDS_MODE` | `demo` | `live` — читати справжній ClinicCards |
 | `PATIENT_SEND_RESTRICTED` | `true` | бот пише першим лише акаунтам з allowlist; відповіді рецепції йдуть усім |
 | `AUTO_REMINDERS_ENABLED` | `false` | автоматичні нагадування за `REMINDER_LEAD_HOURS` (48 год) до візиту |
-| `CLINICCARDS_WRITE_ENABLED` | `false` | «Підтверджую» → `CONFIRMED` у ClinicCards; без відповіді за `REMINDER_NO_ANSWER_HOURS` (24 год) → `CC_STATUS_NO_ANSWER` (`NOT_CONFIRMED`) |
-| `CC_EMPTY_NOTE_TEXT` | порожньо | ClinicCards не міняє статус візиту з порожнім коментарем. Якщо задати текст, бот підставить його в такий коментар; без нього рецепція отримає сповіщення змінити статус вручну |
+| `CLINICCARDS_WRITE_ENABLED` | `false` | «Підтверджую» → `CONFIRMED` у ClinicCards |
+| `CC_STATUS_NO_ANSWER` | порожньо | Статус, якщо пацієнт не відповів за `REMINDER_NO_ANSWER_HOURS` (24 год). Порожньо — статус не змінюємо: «Не додзвонилися» (`NOT_CONFIRMED`) ставить адміністратор після дзвінка |
+| `CC_EMPTY_NOTE_TEXT` | `Bright Bot` | ClinicCards не міняє статус візиту з порожнім коментарем. Бот підставляє цей текст лише в зовсім порожній коментар, наявний не змінює. Порожнє значення — рецепція отримає сповіщення змінити статус вручну |
 | `SURVEYS_ENABLED` | `false` | автоматичні анкети після статусу VISITED |
 | `CALL_QUEUE_AUTOFILL_ENABLED` | `false` | о 18:00 у чергу дзвінків потрапляють завтрашні пацієнти без бота |
 | `PHONE_AUTOCONFIRM_SINGLE` | `false` | автопідтвердження прив'язки, якщо за номером знайдено одну картку |

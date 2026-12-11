@@ -252,7 +252,8 @@ async def due_auto(session: AsyncSession) -> list[CcVisit]:
 
 
 async def process_deadlines(session: AsyncSession, bot: Bot, cc: ClinicCardsPort | None = None) -> int:
-    """Немає відповіді за 24 год до прийому → «Не дозвонились» у ClinicCards і черга дзвінків."""
+    """Немає відповіді за 24 год до прийому → черга дзвінків. Статус у CC змінюємо, лише якщо задано CC_STATUS_NO_ANSWER
+    (клініка вирішила не чіпати: «Не додзвонилися» ставить адміністратор після власного дзвінка)."""
     cc = cc or get_cc()
     no_answer_status = get_settings().cc_status_no_answer
     now = now_utc()
@@ -273,7 +274,8 @@ async def process_deadlines(session: AsyncSession, bot: Bot, cc: ClinicCardsPort
             continue
         if await _call_task(session, bot, visit, "no_response", reminder.tg_user_id, reminder.id, notify=False):
             created += 1
-            await push_status(session, bot, cc, visit, no_answer_status, NO_ANSWER_FROM)
+            if no_answer_status:
+                await push_status(session, bot, cc, visit, no_answer_status, NO_ANSWER_FROM)
     if created:
         body = f"📞 У черзі дзвінків нових завдань: {created} (не відповіли на нагадування)."
         kb = InlineKeyboardBuilder()

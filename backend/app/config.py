@@ -51,10 +51,10 @@ class Settings(BaseSettings):
     # Запис статусу візиту в ClinicCards (PUT /visits). Вимкнено, доки клініка не погодить.
     cliniccards_write_enabled: bool = False
     cc_status_confirmed: str = "CONFIRMED"  # пацієнт підтвердив у боті
-    cc_status_no_answer: str = "NOT_CONFIRMED"  # «Не дозвонились» — немає відповіді за 24 год
+    cc_status_no_answer: str = ""  # порожньо — без відповіді статус не змінюємо (рішення клініки 11.12); «Не додзвонилися» = NOT_CONFIRMED
     # PUT /visits вимагає непорожній коментар (1–400). Якщо в CC коментар порожній — підставляємо цей текст;
     # порожнє значення = не чіпати такі візити (рецепція змінить статус вручну).
-    cc_empty_note_text: str = ""
+    cc_empty_note_text: str = "Bright Bot"  # лише в зовсім порожній коментар; наявний не змінюємо
 
     # Клініка
     clinic_tz: str = "Europe/Kyiv"
@@ -77,7 +77,7 @@ class Settings(BaseSettings):
 
     # Час
     reminder_lead_hours: int = 48  # нагадування за 48 год до прийому
-    reminder_no_answer_hours: int = 24  # без відповіді за 24 год до прийому → «Не дозвонились» і черга дзвінків
+    reminder_no_answer_hours: int = 24  # без відповіді за 24 год до прийому → черга дзвінків
     reminder_min_lead_hours: int = 2
     reminder_send_from: str = "09:00"
     reminder_send_to: str = "20:00"

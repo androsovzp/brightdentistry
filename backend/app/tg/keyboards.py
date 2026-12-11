@@ -32,15 +32,15 @@ def main_menu(*, is_staff: bool, linked: bool) -> InlineKeyboardMarkup:
     kb.row(InlineKeyboardButton(text=texts.BTN_BOOK, callback_data=MenuCb(a="book").pack()))
     kb.row(InlineKeyboardButton(text=texts.BTN_VISITS, callback_data=MenuCb(a="visits").pack()))
     kb.row(InlineKeyboardButton(text=texts.BTN_CARE, callback_data=MenuCb(a="care").pack()))
-    kb.row(
-        InlineKeyboardButton(text=texts.BTN_PRICES, url=s.price_url),
-        InlineKeyboardButton(text=texts.BTN_PROFILE if linked else texts.BTN_CONNECT, callback_data=MenuCb(a="profile").pack()),
-    )
+    # «Мій профіль» прибрали з меню (рішення 11.12): підключення картки й налаштування — з «Мої візити»
     kb.row(
         InlineKeyboardButton(text=texts.BTN_DOCTORS, callback_data=MenuCb(a="doctors").pack()),
-        InlineKeyboardButton(text=texts.BTN_ABOUT, callback_data=MenuCb(a="about").pack()),
+        InlineKeyboardButton(text=texts.BTN_PRICES, url=s.price_url),
     )
-    kb.row(InlineKeyboardButton(text=texts.BTN_SHOP, url=s.shop_url))
+    kb.row(
+        InlineKeyboardButton(text=texts.BTN_ABOUT, callback_data=MenuCb(a="about").pack()),
+        InlineKeyboardButton(text=texts.BTN_SHOP, url=s.shop_url),
+    )
     if s.videos_enabled:
         kb.row(InlineKeyboardButton(text=texts.BTN_VIDEOS, callback_data=MenuCb(a="videos").pack()))
     if is_staff:
