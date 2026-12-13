@@ -158,3 +158,18 @@ async def test_offhours_notice(env, frozen_time):
     frozen_time.move_to(datetime(2026, 12, 7, 20, 30, tzinfo=UTC))  # 22:30 за Києвом
     await feed(env, msg_update(PATIENT, "Пишу ввечері", message_id=60))
     assert any("Відповімо завтра після 09:00" in t for t in env["tg"].texts(PATIENT))
+
+
+def test_patient_texts_do_not_mention_reception():
+    """Рішення клініки 11.12: для пацієнта є «відділ турботи», слова «рецепція» немає."""
+    values = [v for k, v in vars(texts).items() if k.isupper() and isinstance(v, str)]
+    assert values and not [v for v in values if "рецепц" in v.lower()]
+
+
+async def test_connect_card_has_back_to_visits(env):
+    await feed(env, cb_update(PATIENT, MenuCb(a="profile").pack()))
+    edit = [r for r in env["tg"].requests if type(r).__name__ == "EditMessageText"][-1]
+    back = edit.reply_markup.inline_keyboard[0][0]
+    assert back.text == texts.BTN_BACK and back.callback_data == MenuCb(a="visits").pack()
+    await feed(env, cb_update(PATIENT, back.callback_data))
+    assert env["tg"].sent(PATIENT)[-1].reply_markup.keyboard[0][0].text == texts.MENU_BUTTON

@@ -36,4 +36,4 @@ async def save(message: Message, session: AsyncSession, state: FSMContext, staff
 
 @router.message(FeedbackSt.text)
 async def not_text(message: Message) -> None:
-    await message.answer("Будь ласка, напишіть відгук текстом 🩷", reply_markup=keyboards.back_to_menu())
+    await message.answer("Будь ласка, напишіть відгук текстом 🩷", reply_markup=keyboards.back_to(MenuCb(a="care").pack()))

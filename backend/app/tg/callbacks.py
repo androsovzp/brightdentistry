@@ -27,12 +27,12 @@ class ProfileCb(CallbackData, prefix="pf"):
 
 class RemCb(CallbackData, prefix="rm"):
     r: int
-    a: str  # c | r | x | xy | back | call
+    a: str  # c | r | x | xy | back | call | menu
 
 
 class SurveyCb(CallbackData, prefix="sv"):
     s: int
-    a: str  # start | c | n | skip
+    a: str  # start | c | n | skip | back (v — куди: 1 — CSAT, 2 — коментар до CSAT, 3 — NPS)
     v: int = 0
 
 

@@ -53,10 +53,11 @@ async def doctors_list(cb: CallbackQuery) -> None:
 
 @router.callback_query(DoctorCb.filter(F.a == "card"))
 async def doctor_card(cb: CallbackQuery, callback_data: DoctorCb) -> None:
-    await cb.answer()
     docs = catalog.doctors()
-    if not 0 <= callback_data.i < len(docs):
+    if not 0 <= callback_data.i < len(docs):  # кнопка зі старого повідомлення, каталог уже змінився
+        await doctors_list(cb)
         return
+    await cb.answer()
     d = docs[callback_data.i]
     kb = InlineKeyboardBuilder()
     if d.group != "anesthesiologist":

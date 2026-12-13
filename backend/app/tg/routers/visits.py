@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from aiogram import F, Router
+from aiogram.fsm.context import FSMContext
 from aiogram.types import CallbackQuery, InlineKeyboardButton
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 from sqlalchemy import func, select
@@ -15,14 +16,15 @@ from app.services.support import esc
 from app.services.users import confirmed_links
 from app.tg import texts
 from app.tg.callbacks import MenuCb
-from app.tg.ui import show
+from app.tg.ui import restore_reply_kb, show
 
 router = Router(name="visits")
 
 
 @router.callback_query(MenuCb.filter(F.a == "visits"))
-async def my_visits(cb: CallbackQuery, session: AsyncSession) -> None:
+async def my_visits(cb: CallbackQuery, session: AsyncSession, state: FSMContext) -> None:
     await cb.answer()
+    await restore_reply_kb(cb.bot, cb.from_user.id, state)  # «Назад» із підключення картки
     links = await confirmed_links(session, cb.from_user.id)
     kb = InlineKeyboardBuilder()
     if not links:

@@ -25,7 +25,7 @@ from app.db.models import CallTask, CcPatient, CcVisit, PatientLink, Reminder
 from app.services.cc_status import CONFIRM_FROM, NO_ANSWER_FROM, push_status
 from app.services.cliniccards import ClinicCardsError, ClinicCardsPort, get_cc
 from app.services.cliniccards.schemas import ACTIVE_STATUSES
-from app.services.notify import notify_staff, send_to_patient
+from app.services.notify import notify_staff, pilot_blocked, pilot_links, send_to_patient
 from app.services.staff import fallback_recipients
 from app.services.support import esc
 from app.services.users import chats_for_patient
@@ -71,6 +71,11 @@ def support_kb() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text=texts.BTN_CARE, callback_data=MenuCb(a="care").pack())]])
 
 
+def answered_kb(rid: int) -> InlineKeyboardMarkup:
+    """Меню відкривається новим повідомленням — дата й час візиту лишаються в чаті."""
+    return InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text=texts.MENU_BUTTON, callback_data=RemCb(r=rid, a="menu").pack())]])
+
+
 def _deadline(visit_start, sent_at):
     """Відповідь чекаємо до «за 24 год до прийому». Якщо візит записали пізніше — даємо хоча б кілька годин."""
     s = get_settings()
@@ -105,6 +110,9 @@ async def send_reminder(session: AsyncSession, bot: Bot, cc: ClinicCardsPort, vi
         return report
     text = reminder_text(visit)
     for tg_id in chats:
+        if blocked := pilot_blocked(tg_id):  # без рядка в БД: після пілоту цей візит ще отримає нагадування
+            report.errors.append(blocked)
+            continue
         rid = await insert_ignore(session, Reminder, {
             "visit_id": visit.visit_id, "patient_id": visit.patient_id, "tg_user_id": tg_id, "kind": kind,
             "fingerprint": visit.fingerprint, "visit_start_at": visit.start_at, "sent_by": sent_by,
@@ -163,7 +171,7 @@ async def handle_press(session: AsyncSession, bot: Bot, cc: ClinicCardsPort, rid
         return PressResult("Нагадування недоступне", None)
     visit = await session.get(CcVisit, reminder.visit_id)
     if reminder.response:
-        return PressResult(texts.RM_ALREADY, _final_text(reminder, visit))
+        return PressResult(texts.RM_ALREADY, _final_text(reminder, visit), answered_kb(rid))
     if reminder.status in ("stale",) or visit is None:
         return PressResult(None, texts.RM_STALE, support_kb())
     if action == "back":
@@ -188,7 +196,7 @@ async def handle_press(session: AsyncSession, bot: Bot, cc: ClinicCardsPort, rid
                                    .values(response=response, responded_at=now))
     if result.rowcount != 1:
         await session.refresh(reminder)
-        return PressResult(texts.RM_ALREADY, _final_text(reminder, visit))
+        return PressResult(texts.RM_ALREADY, _final_text(reminder, visit), answered_kb(rid))
     reminder.response = response
     # Будь-яка відповідь пацієнта прибирає візит з обдзвону «без відповіді» (якщо до дзвінка ще не дійшло)
     outcome = "Пацієнт підтвердив у боті" if response == "confirm" else f"Пацієнт відповів у боті: {RESPONSE_LABELS[response]}"
@@ -199,7 +207,7 @@ async def handle_press(session: AsyncSession, bot: Bot, cc: ClinicCardsPort, rid
         await push_status(session, bot, cc, visit, get_settings().cc_status_confirmed, CONFIRM_FROM)
     else:
         await _call_task(session, bot, visit, response, tg_user_id, rid)
-    return PressResult(None, _final_text(reminder, visit))
+    return PressResult(None, _final_text(reminder, visit), answered_kb(rid))
 
 
 def _final_text(reminder: Reminder, visit: CcVisit | None) -> str:
@@ -242,7 +250,7 @@ async def due_auto(session: AsyncSession) -> list[CcVisit]:
     now = now_utc()
     already = exists().where(and_(Reminder.visit_id == CcVisit.visit_id, Reminder.kind == "auto",
                                   Reminder.fingerprint == CcVisit.fingerprint))
-    linked = exists().where(and_(PatientLink.patient_id == CcVisit.patient_id, PatientLink.status == "confirmed"))
+    linked = exists().where(and_(PatientLink.patient_id == CcVisit.patient_id, PatientLink.status == "confirmed", pilot_links()))
     rows = await session.scalars(select(CcVisit).where(
         CcVisit.start_at >= now + timedelta(hours=s.reminder_min_lead_hours),
         CcVisit.start_at <= now + timedelta(hours=s.reminder_lead_hours),

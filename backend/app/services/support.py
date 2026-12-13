@@ -219,7 +219,7 @@ async def start_outgoing(session: AsyncSession, tg_user_id: int, staff: Staff) -
         await _event(session, dialog, "taken", actor_staff_id=staff.id, to_staff_id=staff.id)
     dialog.status = "in_work"
     if not dialog.topic:
-        dialog.topic = "Повідомлення від рецепції"
+        dialog.topic = "Повідомлення від відділу турботи"
     await session.flush()
     return dialog
 

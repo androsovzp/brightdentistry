@@ -117,4 +117,4 @@ async def patient_request_state(session: AsyncSession, visit_id: str) -> str | N
                                                             CallTask.reason == reminder.response)))
     if task and task.status in ("done", "dismissed"):
         return None
-    return "🩷 Ваш запит прийнято. Найближчим часом команда Bright зв'яжеться з вами."
+    return "🩷 Ваш запит прийнято. Найближчим часом відділ турботи Bright зв'яжеться з вами."

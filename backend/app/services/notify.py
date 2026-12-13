@@ -8,13 +8,13 @@ from typing import Literal
 from aiogram import Bot
 from aiogram.exceptions import TelegramAPIError, TelegramForbiddenError
 from aiogram.types import InlineKeyboardMarkup
-from sqlalchemy import update
+from sqlalchemy import true, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.clock import now_utc
 from app.config import get_settings
 from app.db.helpers import insert_ignore
-from app.db.models import StaffNotification, TgUser
+from app.db.models import PatientLink, StaffNotification, TgUser
 from app.services import consents
 
 log = logging.getLogger("notify")
@@ -36,13 +36,26 @@ def describe_error(exc: Exception) -> str:
     return f"Telegram: {msg}"[:250]
 
 
+def pilot_blocked(tg_user_id: int) -> str | None:
+    """Поки бот у тестовому режимі, з власної ініціативи він пише лише акаунтам з allowlist."""
+    s = get_settings()
+    if s.patient_send_restricted and tg_user_id not in s.allowlist_ids:
+        return "Пілот: акаунт не в PATIENT_SEND_ALLOWLIST"
+    return None
+
+
+def pilot_links():
+    """Умова для вибірок розсилки: у тестовому режимі — лише прив'язки акаунтів з allowlist."""
+    s = get_settings()
+    return PatientLink.tg_user_id.in_(s.allowlist_ids) if s.patient_send_restricted else true()
+
+
 async def may_message(session: AsyncSession, tg_user_id: int, purpose: Purpose) -> str | None:
     """None — можна; інакше — причина, чому не можна."""
     if purpose == "reply":
         return None
-    s = get_settings()
-    if s.patient_send_restricted and tg_user_id not in s.allowlist_ids:
-        return "Пілот: акаунт не в PATIENT_SEND_ALLOWLIST"
+    if blocked := pilot_blocked(tg_user_id):
+        return blocked
     kind = "marketing" if purpose == "marketing" else "service"
     if not await consents.has(session, tg_user_id, kind):
         return "Немає згоди на сервісні повідомлення" if kind == "service" else "Немає згоди на новини та акції"

@@ -92,3 +92,21 @@ async def test_old_doctor_book_button_opens_new_flow(env):
     await feed(env, cb_update(PATIENT, DoctorCb(a="book", i=0).pack()))
     assert await _messages() == []
     assert texts.BTN_BOOK_TO_DOCTOR in _labels(_last_edit(env))
+
+
+async def test_phone_step_has_back_and_chat_and_back_leaves_input(env):
+    await feed(env, cb_update(PATIENT, BookCb(a="how", i=0, k="v", m="call").pack()))
+    assert _labels(_last_edit(env)) == [texts.BTN_CONTACT_CHAT, texts.BTN_BACK, texts.BTN_BACK_MENU]
+    await feed(env, cb_update(PATIENT, BookCb(a="kind", i=0, k="v").pack()))
+    assert texts.BOOK_CONTACT_ASK in _last_edit(env).text
+    assert env["tg"].sent(PATIENT)[-1].reply_markup.keyboard[0][0].text == texts.MENU_BUTTON  # кнопку номера прибрано
+    await feed(env, msg_update(PATIENT, "Скажіть, чи є паркінг?"))
+    assert texts.BOOK_PHONE_BAD not in env["tg"].texts(PATIENT)
+    assert [m.text for m in await _messages()] == ["Скажіть, чи є паркінг?"]
+
+
+async def test_chat_after_phone_prompt_sends_request(env):
+    await feed(env, cb_update(PATIENT, BookCb(a="how", k="c", m="call").pack()))
+    await feed(env, cb_update(PATIENT, BookCb(a="how", k="c", m="chat").pack()))
+    msgs = await _messages()
+    assert len(msgs) == 1 and "Написати в цьому чаті" in msgs[0].text
