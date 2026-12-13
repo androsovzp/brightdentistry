@@ -122,7 +122,35 @@ async def test_pilot_allowlist_blocks_other_accounts(env):
     report = await _send_manual(env)
     assert report.sent == 0 and any("PATIENT_SEND_ALLOWLIST" in e for e in report.errors)
     async with session_scope() as s:
-        assert await s.scalar(select(CallTask.reason)) == "undelivered"  # резервна черга дзвінків
+        # Тест на своїх не лишає слідів: ні рядка нагадування (інакше після пілоту воно б не пішло), ні завдання в черзі
+        assert await s.scalar(select(Reminder)) is None and await s.scalar(select(CallTask)) is None
+        assert await reminders.due_auto(s) == [] and await surveys.due(s) == []
+        _, error = await surveys.invite(s, env["bot"], await s.get(CcVisit, "demo-v2"))
+        assert "PATIENT_SEND_ALLOWLIST" in error and await s.scalar(select(Survey)) is None
+
+
+async def test_reminder_goes_out_after_pilot_ends(env, monkeypatch):
+    from app.config import get_settings
+
+    await link_demo_patient(OUTSIDER)
+    await _send_manual(env)
+    monkeypatch.setenv("PATIENT_SEND_RESTRICTED", "false")
+    get_settings.cache_clear()
+    assert (await _send_manual(env)).sent == 1
+
+
+async def test_menu_after_answer_keeps_visit_details_in_chat(env):
+    await link_demo_patient()
+    await _send_manual(env)
+    r = await _reminder()
+    await feed(env, cb_update(PATIENT, RemCb(r=r.id, a="c").pack()))
+    edit = [q for q in env["tg"].requests if type(q).__name__ == "EditMessageText"][-1]
+    button = edit.reply_markup.inline_keyboard[0][0]
+    assert button.text == texts.MENU_BUTTON
+    edits = sum(type(q).__name__ == "EditMessageText" for q in env["tg"].requests)
+    await feed(env, cb_update(PATIENT, button.callback_data))
+    assert sum(type(q).__name__ == "EditMessageText" for q in env["tg"].requests) == edits  # текст візиту не затерто
+    assert env["tg"].sent(PATIENT)[-1].text == texts.MENU_TITLE
 
 
 async def test_auto_reminders_pick_linked_visits_in_window(env):
@@ -182,6 +210,35 @@ async def test_stale_survey_comment_state_expires_and_text_goes_to_care(env, fro
         done = await s.get(Survey, survey.id)
         dialog = await s.scalar(select(SupportDialog).where(SupportDialog.tg_user_id == PATIENT))
     assert done.csat_comment is None and dialog is not None  # питання потрапило у відділ турботи
+
+
+async def test_survey_back_lets_patient_change_rating(env):
+    await link_demo_patient()
+    sid = (await _invite(env)).id
+
+    async def press(a: str, v: int = 0):
+        await feed(env, cb_update(PATIENT, SurveyCb(s=sid, a=a, v=v).pack()))
+        return [q for q in env["tg"].requests if type(q).__name__ == "EditMessageText"][-1]
+
+    def back(screen) -> str:
+        return next(b.callback_data for row in screen.reply_markup.inline_keyboard for b in row if b.text == texts.BTN_BACK)
+
+    await press("start")
+    screen = await press("c", 2)
+    assert back(screen) == SurveyCb(s=sid, a="back", v=1).pack()
+    assert (await press("back", 1)).text == texts.SURVEY_Q1
+    await press("c", 5)
+    screen = await press("skip", 1)
+    assert back(screen) == SurveyCb(s=sid, a="back", v=2).pack()
+    assert texts.SURVEY_Q1_COMMENT in (await press("back", 2)).text
+    await press("skip", 1)
+    await press("n", 3)
+    assert (await press("back", 3)).text == texts.SURVEY_Q2
+    await press("n", 10)
+    await press("skip", 2)
+    async with session_scope() as s:
+        done = await s.get(Survey, sid)
+    assert (done.csat, done.nps) == (5, 10) and done.completed_at is not None
 
 
 async def test_report_csat_nps():

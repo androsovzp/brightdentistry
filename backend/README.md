@@ -79,6 +79,16 @@ DATABASE_URL=sqlite+aiosqlite:///./gen.db .venv/Scripts/python -m alembic revisi
 rm gen.db
 ```
 
+## Тест на своїх
+Поки `PATIENT_SEND_RESTRICTED=true` (за замовчуванням), нагадування й анкети отримують лише акаунти з `PATIENT_SEND_ALLOWLIST`. Інших пацієнтів бот пропускає, нічого не записуючи в базу, тому після тесту вони отримають нагадування як звичайно.
+
+1. Кожен тестувальник надсилає боту `/myid`. Ці ID через кому додати в `PATIENT_SEND_ALLOWLIST`.
+2. У Render → Environment: `AUTO_REMINDERS_ENABLED=true`, `SURVEYS_ENABLED=true`, `CLINICCARDS_WRITE_ENABLED=true`.
+3. У ClinicCards кожному потрібна картка з його номером і візит у найближчі 48 год. Картку підключають у боті через «Мої візити», а адміністратор підтверджує запит в адмінці.
+4. Анкета приходить того ж дня, через `SURVEY_DELAY_MIN` (120 хв) після кінця візиту зі статусом «Виконано».
+
+Працівники з адмінкою можуть записуватися й отримувати нагадування, але їхній вільний текст у відділ турботи не йде. «Поставити запитання» перевіряйте з акаунта без адмінки.
+
 ## Розгортання на Render
 
 Файл [../render.yaml](../render.yaml) описує web-сервіс `bright-backend` (Starter, Франкфурт) і Postgres `bright-db`. Скільки це коштує, дивіться на render.com/pricing.

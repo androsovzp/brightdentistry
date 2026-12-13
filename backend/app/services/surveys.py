@@ -13,7 +13,7 @@ from app.clock import fmt_date, now_local, now_utc, to_local
 from app.config import get_settings
 from app.db.helpers import insert_ignore
 from app.db.models import CcVisit, PatientLink, Survey
-from app.services.notify import send_to_patient
+from app.services.notify import pilot_blocked, pilot_links, send_to_patient
 from app.tg import texts
 from app.tg.callbacks import SurveyCb
 
@@ -35,6 +35,8 @@ async def invite(session: AsyncSession, bot: Bot, visit: CcVisit) -> tuple[Surve
     tg_id = await _recipient(session, visit.patient_id)
     if tg_id is None:
         return None, "Пацієнт не підключив бота"
+    if blocked := pilot_blocked(tg_id):  # без рядка в БД, щоб не зіпсувати статистику й не заблокувати анкету після пілоту
+        return None, blocked
     sid = await insert_ignore(session, Survey, {
         "visit_id": visit.visit_id, "patient_id": visit.patient_id, "doctor_id": visit.doctor_id,
         "doctor_name": visit.doctor_name, "visit_start_at": visit.start_at, "tg_user_id": tg_id,
@@ -58,7 +60,7 @@ async def due(session: AsyncSession) -> list[CcVisit]:
         return []
     day_start = local_now.replace(hour=0, minute=0, second=0, microsecond=0)
     has_survey = exists().where(Survey.visit_id == CcVisit.visit_id)
-    linked = exists().where(and_(PatientLink.patient_id == CcVisit.patient_id, PatientLink.status == "confirmed"))
+    linked = exists().where(and_(PatientLink.patient_id == CcVisit.patient_id, PatientLink.status == "confirmed", pilot_links()))
     rows = await session.scalars(select(CcVisit).where(
         CcVisit.status == "VISITED", CcVisit.end_at <= now - timedelta(minutes=s.survey_delay_min),
         CcVisit.start_at >= day_start, ~has_survey, linked))

@@ -21,7 +21,7 @@ from app.services.support import esc
 from app.services.users import confirmed_links
 from app.tg import keyboards, texts
 from app.tg.callbacks import LinkReqCb, MenuCb, ProfileCb
-from app.tg.ui import send_main_menu, show
+from app.tg.ui import restore_reply_kb, send_main_menu, show
 
 log = logging.getLogger("profile")
 router = Router(name="profile")
@@ -43,20 +43,21 @@ async def _profile_screen(cb: CallbackQuery, session: AsyncSession, state: FSMCo
                                     callback_data=ProfileCb(a="mkt").pack()))
         kb.row(InlineKeyboardButton(text="➕ Підключити ще картку", callback_data=ProfileCb(a="add").pack()))
         kb.row(InlineKeyboardButton(text="🔌 Від'єднати картку", callback_data=ProfileCb(a="unlink_ask").pack()))
-        kb.row(InlineKeyboardButton(text=texts.BTN_VISITS, callback_data=MenuCb(a="visits").pack()))
+        kb.row(InlineKeyboardButton(text=texts.BTN_BACK, callback_data=MenuCb(a="visits").pack()))
         kb.row(InlineKeyboardButton(text=texts.BTN_BACK_MENU, callback_data=MenuCb(a="home").pack()))
         text = ("👤 <b>Мій профіль</b>\n\nПідключені картки:\n" + "\n".join(lines) +
                 "\n\n<i>Новини та акції — окремо від сервісних повідомлень про візити. Їх можна ввімкнути чи вимкнути будь-коли.</i>")
         await show(cb, text, kb.as_markup())
+        await restore_reply_kb(cb.bot, user_id, state)
         return
     if await linking.open_request(session, user_id):
-        await show(cb, texts.CONNECT_PENDING, keyboards.back_to_menu())
+        await show(cb, texts.CONNECT_PENDING, keyboards.back_to(MenuCb(a="visits").pack()))
         return
-    await _ask_phone(cb, state)
+    await _ask_phone(cb, state, back="visits")
 
 
-async def _ask_phone(cb: CallbackQuery, state: FSMContext) -> None:
-    await show(cb, texts.CONNECT_INTRO, keyboards.back_to_menu())
+async def _ask_phone(cb: CallbackQuery, state: FSMContext, *, back: str) -> None:
+    await show(cb, texts.CONNECT_INTRO, keyboards.back_to(MenuCb(a=back).pack()))
     await state.update_data(phone_kb=True)
     await cb.bot.send_message(cb.from_user.id, "Натисніть кнопку нижче 👇", reply_markup=keyboards.reply_share_phone())
 
@@ -70,7 +71,7 @@ async def profile(cb: CallbackQuery, session: AsyncSession, state: FSMContext) -
 @router.callback_query(ProfileCb.filter(F.a == "add"))
 async def add_card(cb: CallbackQuery, state: FSMContext) -> None:
     await cb.answer()
-    await _ask_phone(cb, state)
+    await _ask_phone(cb, state, back="profile")
 
 
 @router.message(F.contact)

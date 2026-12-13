@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from aiogram import F, Router
 from aiogram.fsm.context import FSMContext
-from aiogram.types import CallbackQuery, InlineKeyboardButton, Message
+from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -20,7 +20,7 @@ from app.services.support import esc
 from app.tg import keyboards, texts
 from app.tg.callbacks import BookCb, DoctorCb, MenuCb
 from app.tg.states import BookSt
-from app.tg.ui import send_main_menu, show
+from app.tg.ui import restore_reply_kb, send_main_menu, show
 
 router = Router(name="booking")
 
@@ -49,6 +49,7 @@ async def book_home(cb: CallbackQuery, state: FSMContext) -> None:
     kb.row(InlineKeyboardButton(text=texts.BTN_BOOK_CONSULT, callback_data=BookCb(a="kind", k="c").pack()))
     kb.row(InlineKeyboardButton(text=texts.BTN_BACK_MENU, callback_data=MenuCb(a="home").pack()))
     await show(cb, texts.BOOK_INTRO, kb.as_markup())
+    await restore_reply_kb(cb.bot, cb.from_user.id, state)
 
 
 @router.callback_query(BookCb.filter(F.a == "docs"))
@@ -85,16 +86,28 @@ async def book_doctor(cb: CallbackQuery, callback_data: BookCb | DoctorCb) -> No
 
 
 @router.callback_query(BookCb.filter(F.a == "kind"))
-async def book_contact_way(cb: CallbackQuery, callback_data: BookCb) -> None:
-    """«Як вам зручніше продовжити спілкування?»"""
+async def book_contact_way(cb: CallbackQuery, callback_data: BookCb, state: FSMContext) -> None:
+    """«Як вам зручніше продовжити спілкування?» Сюди ж повертає «Назад» із введення номера."""
     await cb.answer()
+    await state.set_state(None)
     i, k = callback_data.i, callback_data.k if callback_data.k in ("c", "v") else "c"
     kb = InlineKeyboardBuilder()
     kb.row(InlineKeyboardButton(text=texts.BTN_CONTACT_CALL, callback_data=BookCb(a="how", i=i, k=k, m="call").pack()))
     kb.row(InlineKeyboardButton(text=texts.BTN_CONTACT_CHAT, callback_data=BookCb(a="how", i=i, k=k, m="chat").pack()))
     back = BookCb(a="doc", i=i) if _doctor(i) else BookCb(a="home")
     kb.row(InlineKeyboardButton(text=texts.BTN_BACK, callback_data=back.pack()))
+    kb.row(InlineKeyboardButton(text=texts.BTN_BACK_MENU, callback_data=MenuCb(a="home").pack()))
     await show(cb, f"{_request_title(i, k)}\n\n{texts.BOOK_CONTACT_ASK}", kb.as_markup())
+    await restore_reply_kb(cb.bot, cb.from_user.id, state)
+
+
+def _phone_kb(i: int, k: str) -> InlineKeyboardMarkup:
+    """Під проханням про номер: передумати й обрати чат або повернутися на крок назад."""
+    kb = InlineKeyboardBuilder()
+    kb.row(InlineKeyboardButton(text=texts.BTN_CONTACT_CHAT, callback_data=BookCb(a="how", i=i, k=k, m="chat").pack()))
+    kb.row(InlineKeyboardButton(text=texts.BTN_BACK, callback_data=BookCb(a="kind", i=i, k=k).pack()))
+    kb.row(InlineKeyboardButton(text=texts.BTN_BACK_MENU, callback_data=MenuCb(a="home").pack()))
+    return kb.as_markup()
 
 
 def _request_title(i: int, k: str) -> str:
@@ -124,14 +137,16 @@ async def book_how(cb: CallbackQuery, callback_data: BookCb, session: AsyncSessi
             await cb.answer()
             await state.set_state(BookSt.phone)
             await state.update_data(book={"i": i, "k": k}, phone_kb=True)
-            await show(cb, texts.BOOK_PHONE_ASK, None)
+            await show(cb, texts.BOOK_PHONE_ASK, _phone_kb(i, k))
             await cb.bot.send_message(cb.from_user.id, "👇", reply_markup=keyboards.reply_share_phone())
             return
     else:
         phone = None
     sent = await _submit(session, cb.bot, tg_user, i, k, m, phone)
     await cb.answer(None if sent[0] else "Запит уже передано 🩷")
+    await state.set_state(None)
     await show(cb, sent[1], keyboards.back_to_menu())
+    await restore_reply_kb(cb.bot, cb.from_user.id, state)
 
 
 @router.message(BookSt.phone, F.contact)
@@ -149,7 +164,8 @@ async def book_phone_text(message: Message, session: AsyncSession, state: FSMCon
                           staff: Staff | None) -> None:
     phone = normalize_phone(message.text)
     if not phone or not 11 <= len(phone) <= 13:
-        await message.answer(texts.BOOK_PHONE_BAD, reply_markup=keyboards.reply_share_phone())
+        data = (await state.get_data()).get("book") or {}
+        await message.answer(texts.BOOK_PHONE_BAD, reply_markup=_phone_kb(int(data.get("i", -1)), str(data.get("k", "c"))))
         return
     await _finish_with_phone(message, session, state, tg_user, staff, phone)
 

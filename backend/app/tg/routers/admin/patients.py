@@ -234,7 +234,7 @@ async def notes(cb: CallbackQuery, callback_data: PatCb, session: AsyncSession, 
     rows = [[btn("➕ Додати нотатку", PatCb(a="addnote", p=pid))]]
     rows += [[btn(f"🗑 Видалити від {fmt_dt_short(n.created_at)}", PatCb(a="delnote", p=pid, x=str(n.id)))] for n, _ in rows_db]
     rows.append([btn("↩️ До картки", PatCb(a="card", p=pid))])
-    text = ("📝 <b>Нотатки рецепції</b>\n<i>Лише комунікація (зручний час, домовленості). Клінічні дані — у ClinicCards.</i>\n\n"
+    text = ("📝 <b>Нотатки адміністраторів</b>\n<i>Лише комунікація (зручний час, домовленості). Клінічні дані — у ClinicCards.</i>\n\n"
             + ("\n".join(lines) or "Нотаток ще немає."))
     await show(cb, text, nav(*rows, back="patients"))
 
