@@ -28,6 +28,10 @@ async def job_sync_short() -> None:
     await sync.sync_short(get_bot())
 
 
+async def job_sync_ahead() -> None:
+    await sync.sync_ahead(get_bot())
+
+
 async def job_sync_horizon() -> None:
     await sync.sync_horizon(get_bot())
 
@@ -46,7 +50,7 @@ async def _fresh(kind: str, max_age: timedelta) -> bool:
 
 
 async def job_catch_up() -> list[str]:
-    """Після запуску чи перемикання demo → live: не чекати ночі, а одразу підтягнути розклад −30…+60 днів і пацієнтів."""
+    """Після запуску чи перемикання demo → live: не чекати ночі, а одразу підтягнути розклад (−30 днів…+рік) і пацієнтів."""
     done: list[str] = []
     if not await _fresh("horizon", timedelta(hours=20)):
         await sync.sync_horizon(get_bot())
@@ -54,6 +58,10 @@ async def job_catch_up() -> list[str]:
     if not await _fresh("patients", timedelta(hours=26)):
         await sync.sync_patients_full()
         done.append("patients")
+    recent = timedelta(minutes=15)  # горизонт уже покриває «наперед», тож двічі поспіль не тягнемо
+    if not await _fresh("horizon", recent) and not await _fresh("ahead", recent):
+        await sync.sync_ahead(get_bot())  # після деплою — одразу свіжий розклад наперед
+        done.append("ahead")
     if done:
         log.info("Catch-up sync done: %s", ", ".join(done))
     return done
@@ -128,6 +136,7 @@ def build_scheduler() -> AsyncIOScheduler:
     sch = AsyncIOScheduler(timezone=tz, job_defaults={"max_instances": 1, "coalesce": True, "misfire_grace_time": 120})
     sch.add_job(job_sync_short, CronTrigger(minute="*/5", hour="7-21", timezone=tz), id="sync_day")
     sch.add_job(job_sync_short, CronTrigger(minute="2,32", hour="0-6,22-23", timezone=tz), id="sync_night")
+    sch.add_job(job_sync_ahead, CronTrigger(minute="4-59/10", hour="7-21", timezone=tz), id="sync_ahead")
     sch.add_job(job_sync_horizon, CronTrigger(hour=5, minute=30, timezone=tz), id="sync_horizon")
     sch.add_job(job_sync_patients, CronTrigger(hour=3, minute=15, timezone=tz), id="sync_patients")
     sch.add_job(job_auto_reminders, CronTrigger(minute="1-59/5", timezone=tz), id="auto_reminders")
