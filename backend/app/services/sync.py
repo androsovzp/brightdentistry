@@ -38,8 +38,8 @@ async def sync_visits(bot: Bot, d_from: date, d_to: date, kind: str = "visits") 
             fetched = matched = 0
             changed: list[str] = []
             day = d_from
-            while day <= d_to:  # шматками по 7 днів, щоб не тягнути великі відповіді
-                chunk_end = min(day + timedelta(days=6), d_to)
+            while day <= d_to:  # шматками по місяцю: рік наперед — ~13 запитів і ~2,5 тис. візитів
+                chunk_end = min(day + timedelta(days=CHUNK_DAYS - 1), d_to)
                 stats = await visits.sync_range(session, cc, day, chunk_end)
                 fetched += stats.fetched
                 matched += stats.matched
@@ -61,9 +61,20 @@ async def sync_short(bot: Bot) -> SyncRun | None:
     return await sync_visits(bot, today, today + timedelta(days=2), "visits")
 
 
+CHUNK_DAYS = 31
+AHEAD_DAYS = 365  # записи бувають і за кілька місяців; рік наперед у CC — ~2,5 тис. візитів, це дешево
+PAST_DAYS = 30
+
+
+async def sync_ahead(bot: Bot) -> SyncRun | None:
+    """Увесь розклад на рік наперед — щоб новий запис на будь-яку дату з'являвся в «Мої візити» за хвилини, а не наступного ранку."""
+    today = today_local()
+    return await sync_visits(bot, today, today + timedelta(days=AHEAD_DAYS), "ahead")
+
+
 async def sync_horizon(bot: Bot) -> SyncRun | None:
     today = today_local()
-    return await sync_visits(bot, today - timedelta(days=30), today + timedelta(days=60), "horizon")
+    return await sync_visits(bot, today - timedelta(days=PAST_DAYS), today + timedelta(days=AHEAD_DAYS), "horizon")
 
 
 async def sync_patients_full(page_size: int = 500) -> SyncRun | None:
@@ -118,7 +129,7 @@ async def check_connection(session: AsyncSession) -> SyncRun:
 
 async def last_runs(session: AsyncSession) -> dict[str, dict[str, SyncRun | None]]:
     out: dict[str, dict[str, SyncRun | None]] = {}
-    for kind in ("visits", "horizon", "patients", "check"):
+    for kind in ("visits", "ahead", "horizon", "patients", "check"):
         last = await session.scalar(select(SyncRun).where(SyncRun.kind == kind).order_by(SyncRun.id.desc()).limit(1))
         last_ok = await session.scalar(select(SyncRun).where(SyncRun.kind == kind, SyncRun.ok.is_(True))
                                        .order_by(SyncRun.id.desc()).limit(1))

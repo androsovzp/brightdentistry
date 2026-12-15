@@ -1,7 +1,7 @@
 """Нагадування («Підтверджую» / «Потрібно перенести»), статуси в ClinicCards, черга дзвінків, анкета після прийому."""
 from __future__ import annotations
 
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 from sqlalchemy import func, select
 
@@ -289,7 +289,6 @@ async def _visit_status(visit_id: str = "demo-v1") -> str:
 
 
 def _move_demo_visit(env, day: int, hour: int) -> None:
-    from datetime import datetime
 
     start = datetime(2026, 12, day, hour, 0)
     env["cc"].overrides["demo-v1"] = {"visit_start": start, "visit_end": start + timedelta(minutes=45)}
@@ -427,3 +426,18 @@ async def test_admin_sees_each_survey_with_visit_doctor_and_patient(env):
     assert "Анкети після прийому</b>: 1" in text
     assert "Окружко Анна Сергіївна" in text and "Демо Пацієнт" in text
     assert "CSAT: <b>5</b>" in text and "NPS: <b>9</b>" in text
+
+
+async def test_visit_days_ahead_shows_in_my_visits_after_ahead_sync(env):
+    """Запис за кілька місяців з'являється в «Мої візити» за 10 хв, а не після нічної синхронізації."""
+    from app.tg.callbacks import MenuCb
+
+    start = datetime(2027, 3, 10, 15, 0)  # ~3 місяці наперед — поза «сьогодні…+2»
+    env["cc"].overrides["demo-v1"] = {"visit_start": start, "visit_end": start + timedelta(minutes=45)}
+    await link_demo_patient()  # тут працює лише коротка синхронізація
+    async with session_scope() as s:
+        assert await s.get(CcVisit, "demo-v1") is None
+    assert await sync.sync_ahead(env["bot"])
+    await feed(env, cb_update(PATIENT, MenuCb(a="visits").pack()))
+    shown = [q.text for q in env["tg"].requests if type(q).__name__ == "EditMessageText"][-1]
+    assert "10 березня" in shown and "15:00" in shown
