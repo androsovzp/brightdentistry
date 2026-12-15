@@ -117,6 +117,10 @@ async def env(tmp_path, monkeypatch, frozen_time) -> AsyncGenerator[dict, None]:
     pg_url = os.environ.get("TEST_DATABASE_URL")
     monkeypatch.setenv("DATABASE_URL", pg_url or f"sqlite+aiosqlite:///{(tmp_path / 'test.db').as_posix()}")
     get_settings.cache_clear()
+    from app.services import runtime, texts_store
+
+    runtime.reset()
+    texts_store.reset_all()
     init_engine()
     if pg_url:
         from app.db.models import Base

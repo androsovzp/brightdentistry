@@ -12,10 +12,9 @@ from sqlalchemy import true, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.clock import now_utc
-from app.config import get_settings
 from app.db.helpers import insert_ignore
 from app.db.models import PatientLink, StaffNotification, TgUser
-from app.services import consents
+from app.services import consents, runtime
 
 log = logging.getLogger("notify")
 
@@ -38,16 +37,14 @@ def describe_error(exc: Exception) -> str:
 
 def pilot_blocked(tg_user_id: int) -> str | None:
     """Поки бот у тестовому режимі, з власної ініціативи він пише лише акаунтам з allowlist."""
-    s = get_settings()
-    if s.patient_send_restricted and tg_user_id not in s.allowlist_ids:
+    if runtime.flag("patient_send_restricted") and tg_user_id not in runtime.testers():
         return "Пілот: акаунт не в PATIENT_SEND_ALLOWLIST"
     return None
 
 
 def pilot_links():
     """Умова для вибірок розсилки: у тестовому режимі — лише прив'язки акаунтів з allowlist."""
-    s = get_settings()
-    return PatientLink.tg_user_id.in_(s.allowlist_ids) if s.patient_send_restricted else true()
+    return PatientLink.tg_user_id.in_(runtime.testers()) if runtime.flag("patient_send_restricted") else true()
 
 
 async def may_message(session: AsyncSession, tg_user_id: int, purpose: Purpose) -> str | None:

@@ -6,7 +6,7 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from datetime import date
 from typing import Any, Protocol
 
@@ -50,8 +50,8 @@ class ClinicCardsClient:
     mode = "live"
 
     def __init__(self, base_url: str, token: str, timeout: float = 20.0, transport: httpx.AsyncBaseTransport | None = None,
-                 *, allow_writes: bool = False):
-        self.allow_writes = allow_writes
+                 *, allow_writes: bool | Callable[[], bool] = False):
+        self.allow_writes = allow_writes  # bool або функція: прапорець можна змінити в боті без перезапуску
         if not token:
             raise ClinicCardsError("CLINICCARDS_API_KEY не задано")
         self._http = httpx.AsyncClient(
@@ -67,7 +67,8 @@ class ClinicCardsClient:
     async def _request(self, method: str, path: str, params: dict[str, Any] | None = None,
                        json: dict[str, Any] | None = None) -> Any:
         method = method.upper()
-        if method != "GET" and not (self.allow_writes and (method, path.strip("/")) in WRITE_ALLOWED):
+        writes = self.allow_writes() if callable(self.allow_writes) else self.allow_writes
+        if method != "GET" and not (writes and (method, path.strip("/")) in WRITE_ALLOWED):
             raise ReadOnlyViolation(f"{method} {path}: бот не змінює ClinicCards (крім статусу візиту, якщо ввімкнено)")
         try:
             resp = await self._http.request(method, path.lstrip("/"), params=params, json=json)

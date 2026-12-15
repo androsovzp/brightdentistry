@@ -23,3 +23,6 @@ class AdminSt(StatesGroup):
     tag_new = State()          # data: patient_id
     link_chat = State()        # data: patient_id
     source_label = State()     # data: category
+    tester_id = State()
+    staff_signature = State()  # data: staff_id
+    text_edit = State()        # data: tx_key; потім tx_draft

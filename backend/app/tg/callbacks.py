@@ -38,7 +38,7 @@ class SurveyCb(CallbackData, prefix="sv"):
 
 # ---------------- Адмінка
 class AdmCb(CallbackData, prefix="a"):
-    s: str  # home | msgs | patients | calls | reminders | reports | sync | links | stats | traffic
+    s: str  # home | msgs | patients | calls | reminders | reports | sync | links | stats | traffic | settings
 
 
 class QueueCb(CallbackData, prefix="dq"):
@@ -96,3 +96,15 @@ class TrCb(CallbackData, prefix="tr"):
     c: str = ""  # категорія
     i: int = 0  # traffic_sources.id
     d: int = 0  # support_dialogs.id (ручне уточнення джерела з діалогу)
+
+
+class SetCb(CallbackData, prefix="st"):
+    a: str  # home | flag | flagok | launch | testers | tdel | tadd | staff | sm | inv | invr | sig | role | duty | off | offok | txt
+    x: str = ""
+    i: int = 0
+
+
+class TxCb(CallbackData, prefix="tx"):
+    a: str  # home | grp | key | edit | save | reset | resetok | noop
+    g: str = ""
+    k: str = ""

@@ -10,9 +10,8 @@ from aiogram.utils.keyboard import InlineKeyboardBuilder
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.config import get_settings
 from app.db.models import CcPatient, PatientLink, Staff, TgUser
-from app.services import consents, linking
+from app.services import consents, linking, runtime
 from app.services.cliniccards import ClinicCardsError, get_cc
 from app.services.cliniccards.schemas import normalize_phone
 from app.services.notify import notify_staff
@@ -90,9 +89,8 @@ async def got_contact(message: Message, session: AsyncSession, state: FSMContext
         log.warning("Phone lookup in ClinicCards failed: %s", exc)
         req = await linking.request_by_phone(session, _NoCc(), tg_user.tg_user_id, phone)
     cands = await linking.candidates(session, req)
-    s = get_settings()
     already = {link.patient_id for link, _ in await confirmed_links(session, tg_user.tg_user_id)}
-    if s.phone_autoconfirm_single and len(cands) == 1 and not already:
+    if runtime.flag("phone_autoconfirm_single") and len(cands) == 1 and not already:
         await linking.confirm_link(session, cands[0].patient_id, tg_user.tg_user_id, relation="self",
                                           source="phone", staff_tg_id=None, request_id=req.id)
         req.status = "done"

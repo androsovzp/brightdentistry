@@ -8,9 +8,8 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.clock import fmt_date, fmt_dt_short, fmt_time
-from app.config import get_settings
 from app.db.models import CcPatient, GeneralFeedback, Staff, SyncRun, TgUser
-from app.services import surveys, sync
+from app.services import runtime, surveys, sync
 from app.services.cliniccards import get_cc
 from app.services.support import esc, preview
 from app.tg.callbacks import RepCb, SyncCb
@@ -129,7 +128,6 @@ async def sync_screen(cb: CallbackQuery, callback_data: SyncCb, session: AsyncSe
         run = await (sync.sync_short(cb.bot) if callback_data.a == "run" else sync.sync_patients_full())
         note = ("✅ Синхронізацію виконано." if run and run.ok else f"❌ Помилка: {esc(run.error) if run else 'вже виконується'}")
     await cb.answer()
-    s = get_settings()
     runs = await sync.last_runs(session)
     err = await sync.last_error(session)
     mode = "🟢 підключено (live)" if get_cc().mode == "live" else "🟡 демо (ClinicCards не підключено)"
@@ -142,9 +140,9 @@ async def sync_screen(cb: CallbackQuery, callback_data: SyncCb, session: AsyncSe
         f"<b>Перевірка зв'язку:</b> {_run_line(runs['check']['last'])}"
         f"{' ✅' if runs['check']['last'] and runs['check']['last'].ok else ''}\n\n"
         f"<b>Остання помилка:</b> {(fmt_dt_short(err.finished_at) + ' — ' + esc(preview(err.error or '', 200))) if err else 'немає'}\n\n"
-        f"Автонагадування: {'увімк.' if s.auto_reminders_enabled else 'вимк.'} · "
-        f"Анкети: {'увімк.' if s.surveys_enabled else 'вимк.'}\n"
-        f"Пілот: {'повідомлення з ініціативи бота — лише ' + str(len(s.allowlist_ids)) + ' погоджених акаунтів' if s.patient_send_restricted else 'без обмежень'}\n"
+        f"Автонагадування: {'увімк.' if runtime.flag('auto_reminders_enabled') else 'вимк.'} · "
+        f"Анкети: {'увімк.' if runtime.flag('surveys_enabled') else 'вимк.'}\n"
+        f"Пілот: {'повідомлення з ініціативи бота — лише ' + str(len(runtime.testers())) + ' тестувальникам' if runtime.flag('patient_send_restricted') else 'без обмежень'}\n"
         "<i>«Перевірити зв'язок» лише читає API: нічого не змінює в ClinicCards і не пише пацієнтам.</i>"
     )
     rows = [[btn("🔌 Перевірити зв'язок", SyncCb(a="check"))]]
