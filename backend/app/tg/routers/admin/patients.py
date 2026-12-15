@@ -21,10 +21,11 @@ from app.db.models import (
     Tag,
     TgUser,
 )
-from app.services import consents, linking, patients, support, visits
+from app.services import consents, linking, patients, runtime, support, visits
 from app.services.cliniccards.schemas import STATUS_LABELS
 from app.services.notify import send_to_patient
 from app.services.reminders import reminder_summary
+from app.services.staff import get_staff_by_tg
 from app.services.support import esc
 from app.tg import texts
 from app.tg.callbacks import AdmCb, DlgCb, LinkReqCb, PatCb, VisitAdmCb
@@ -103,9 +104,11 @@ async def tag_filter(cb: CallbackQuery, session: AsyncSession) -> None:
 
 
 # ---------------------------------------------------------------- картка
-async def render_card(event: CallbackQuery | Message, session: AsyncSession, pid: str, note: str = "") -> None:
+async def render_card(event: CallbackQuery | Message, session: AsyncSession, pid: str, note: str = "",
+                      staff: Staff | None = None) -> None:
+    staff = staff or await get_staff_by_tg(session, event.from_user.id)
     if pid.startswith("t"):
-        await _render_tg_card(event, session, int(pid[1:]), note)
+        await _render_tg_card(event, session, int(pid[1:]), note, staff)
         return
     p = await session.get(CcPatient, pid)
     if p is None:
@@ -140,10 +143,12 @@ async def render_card(event: CallbackQuery | Message, session: AsyncSession, pid
          btn("☎️ Зв'язок", PatCb(a="pref", p=pid))],
         [btn("🔗 Запросити в бот", PatCb(a="invite", p=pid)), btn("🔗 Прив'язати чат", PatCb(a="linkchat", p=pid))],
     ]
+    if tester := _tester_button(pid, f.tg_ids, staff):
+        rows.append([tester])
     await show(event, text, nav(*rows, back="patients"))
 
 
-async def _render_tg_card(event, session: AsyncSession, tg_id: int, note: str = "") -> None:
+async def _render_tg_card(event, session: AsyncSession, tg_id: int, note: str = "", staff: Staff | None = None) -> None:
     u = await session.get(TgUser, tg_id)
     if u is None:
         await show(event, "Користувача не знайдено.", nav(back="patients"))
@@ -153,7 +158,40 @@ async def _render_tg_card(event, session: AsyncSession, tg_id: int, note: str = 
             f"Telegram ID: <code>{u.tg_user_id}</code>\n📞 {('+' + u.phone_verified) if u.phone_verified else '—'}\n"
             f"Картку ClinicCards не прив'язано.\n✉️ Можна написати: {'ні (заблокував бота)' if u.blocked_at else 'так'}")
     rows = [[btn("✍️ Написати", PatCb(a="write", p=f"t{tg_id}")), btn("🗂 Історія", PatCb(a="hist", p=f"t{tg_id}"))]]
+    if tester := _tester_button(f"t{tg_id}", [tg_id], staff):
+        rows.append([tester])
     await show(event, text, nav(*rows, back="patients"))
+
+
+def _tester_button(pid: str, tg_ids: list[int], staff: Staff | None):
+    """Головному в тестовому режимі: додати пацієнта (усі його чати) в тестувальники або прибрати."""
+    if staff is None or not staff.is_head or not tg_ids or not runtime.flag("patient_send_restricted"):
+        return None
+    in_test = all(t in runtime.testers() for t in tg_ids)
+    return btn("🧪 Прибрати з тесту" if in_test else "🧪 Додати в тест", PatCb(a="tester", p=pid))
+
+
+@router.callback_query(PatCb.filter(F.a == "tester"))
+async def toggle_tester(cb: CallbackQuery, callback_data: PatCb, session: AsyncSession, staff: Staff) -> None:
+    if not staff.is_head:
+        await cb.answer("Доступно головному адміністратору", show_alert=True)
+        return
+    pid = callback_data.p
+    tg_ids = [int(pid[1:])] if pid.startswith("t") else (await patients.flags(session, pid)).tg_ids
+    if not tg_ids:
+        await cb.answer("Пацієнт ще не підключив бота", show_alert=True)
+        return
+    if all(t in runtime.testers() for t in tg_ids):
+        removable = [t for t in tg_ids if t in runtime.bot_testers()]
+        for t in removable:
+            await runtime.remove_tester(session, t, staff.tg_user_id)
+        note = "🧪 Прибрано з тесту" if removable else "Цей тестувальник заданий у Render — прибрати можна лише там"
+    else:
+        for t in tg_ids:
+            await runtime.add_tester(session, t, staff.tg_user_id)
+        note = "🧪 Додано в тест: тепер бот надсилатиме цьому пацієнту нагадування й анкети"
+    await cb.answer()
+    await render_card(cb, session, pid, note=note, staff=staff)
 
 
 @router.callback_query(PatCb.filter(F.a == "card"))

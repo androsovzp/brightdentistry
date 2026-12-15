@@ -21,6 +21,7 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    false,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
@@ -109,11 +110,34 @@ class Staff(Base):
     role: Mapped[str] = mapped_column(String(16), default="admin")  # admin | head
     is_duty: Mapped[bool] = mapped_column(Boolean, default=False)
     active: Mapped[bool] = mapped_column(Boolean, default=True)
+    can_edit_texts: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())  # редактор текстів бота
     created_at: Mapped[datetime] = mapped_column(default=_now)
 
     @property
     def is_head(self) -> bool:
         return self.role == "head"
+
+
+class AppSetting(Base):
+    """Налаштування, які головні адміністратори змінюють у боті («⚙️ Налаштування»). Мають пріоритет над env."""
+
+    __tablename__ = "app_settings"
+
+    key: Mapped[str] = mapped_column(String(48), primary_key=True)
+    value: Mapped[Any] = mapped_column(JSON)
+    updated_by: Mapped[int | None] = mapped_column(BigInteger)
+    updated_at: Mapped[datetime] = mapped_column(default=_now)
+
+
+class TextOverride(Base):
+    """Тексти бота, змінені в «📝 Тексти бота». Стандартні значення — у tg/texts.py."""
+
+    __tablename__ = "text_overrides"
+
+    key: Mapped[str] = mapped_column(String(48), primary_key=True)
+    value: Mapped[str] = mapped_column(Text)
+    updated_by: Mapped[int | None] = mapped_column(BigInteger)
+    updated_at: Mapped[datetime] = mapped_column(default=_now)
 
 
 # ---------------------------------------------------------------- Дзеркало ClinicCards

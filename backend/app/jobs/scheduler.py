@@ -13,7 +13,7 @@ from app.config import get_settings
 from app.db.helpers import try_advisory_lock
 from app.db.models import DeepLinkToken, SyncRun
 from app.db.session import session_scope
-from app.services import reminders, surveys, sync
+from app.services import reminders, runtime, surveys, sync
 from app.services.cliniccards import get_cc
 from app.services.visits import on_day
 from app.tg.dispatcher import get_bot
@@ -61,7 +61,7 @@ async def job_catch_up() -> list[str]:
 
 async def job_auto_reminders() -> None:
     s = get_settings()
-    if not s.auto_reminders_enabled:
+    if not runtime.flag("auto_reminders_enabled"):
         return
     start, end = s.reminder_window
     if not start <= now_local().time() < end:
@@ -91,7 +91,7 @@ async def job_not_connected() -> None:
 
 
 async def job_surveys() -> None:
-    if not get_settings().surveys_enabled:
+    if not runtime.flag("surveys_enabled"):
         return
     bot = get_bot()
     async with session_scope() as session:
@@ -101,6 +101,15 @@ async def job_surveys() -> None:
             _survey, error = await surveys.invite(session, bot, visit)
             if error:
                 log.info("Survey invite %s: %s", visit.visit_id, error)
+
+
+async def job_reload_settings() -> None:
+    """Підхоплює зміни з «⚙️ Налаштування» й «📝 Тексти бота», зроблені іншим інстансом (під час деплою)."""
+    from app.services import texts_store
+
+    async with session_scope() as session:
+        await runtime.load(session)
+        await texts_store.load(session)
 
 
 async def job_cleanup() -> None:
@@ -126,6 +135,7 @@ def build_scheduler() -> AsyncIOScheduler:
     sch.add_job(job_not_connected, CronTrigger(hour=18, minute=0, timezone=tz), id="not_connected")
     sch.add_job(job_surveys, CronTrigger(minute="3-59/10", hour="8-21", timezone=tz), id="surveys")
     sch.add_job(job_cleanup, CronTrigger(hour=3, minute=0, timezone=tz), id="cleanup")
+    sch.add_job(job_reload_settings, CronTrigger(minute="*", timezone=tz), id="reload_settings")
     # Одноразово після старту (за 20 с, щоб webhook і перші апдейти встигли обробитись)
     sch.add_job(job_catch_up, "date", run_date=datetime.now(tz) + timedelta(seconds=20), id="catch_up",
                 misfire_grace_time=600)

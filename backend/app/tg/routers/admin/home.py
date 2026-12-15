@@ -12,7 +12,7 @@ from app.services import reminders, support
 from app.services.cliniccards import get_cc
 from app.services.staff import duty_staff
 from app.services.support import esc
-from app.tg.callbacks import AdmCb, CallCb, LinkReqCb, RepCb, SyncCb, VisitAdmCb
+from app.tg.callbacks import AdmCb, CallCb, LinkReqCb, RepCb, SyncCb, TxCb, VisitAdmCb
 from app.tg.routers.admin.common import btn, nav
 from app.tg.ui import restore_reply_kb, show
 
@@ -42,6 +42,9 @@ async def render_home(event: Message | CallbackQuery, session: AsyncSession, sta
     ]
     if staff.is_head:
         rows.append([btn("📊 Статистика підтримки", AdmCb(s="stats"))])
+        rows.append([btn("⚙️ Налаштування", AdmCb(s="settings")), btn("📝 Тексти бота", TxCb(a="home"))])
+    elif staff.can_edit_texts:
+        rows.append([btn("📝 Тексти бота", TxCb(a="home"))])
     await show(event, text, nav(*rows, back=None))
 
 

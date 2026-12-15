@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from app.config import get_settings
+from app.services import runtime
 from app.services.cliniccards.client import ClinicCardsClient, ClinicCardsError, ClinicCardsPort, ReadOnlyViolation, VisitNoteRequired
 from app.services.cliniccards.demo import DemoClinicCards
 
@@ -14,7 +15,7 @@ def get_cc() -> ClinicCardsPort:
         s = get_settings()
         if s.cliniccards_mode == "live":
             _client = ClinicCardsClient(s.cliniccards_base_url, s.cliniccards_api_key, s.cliniccards_timeout,
-                                        allow_writes=s.cliniccards_write_enabled)
+                                        allow_writes=lambda: runtime.flag("cliniccards_write_enabled"))
         else:
             _client = DemoClinicCards()
     return _client

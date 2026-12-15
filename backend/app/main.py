@@ -12,6 +12,7 @@ from fastapi import FastAPI, Header, HTTPException, Request
 
 from app.config import get_settings
 from app.db.session import create_all, dispose_engine, session_scope
+from app.services import runtime, texts_store
 from app.services.cliniccards import close_cc, get_cc
 from app.services.staff import seed_staff
 from app.services.traffic import seed_sources
@@ -27,6 +28,8 @@ async def startup() -> None:
     if s.async_database_url.startswith("sqlite"):
         await create_all()  # локально; на Render схему створює `alembic upgrade head`
     async with session_scope() as session:
+        await runtime.load(session)  # налаштування й тексти, змінені в боті
+        await texts_store.load(session)
         staff = await seed_staff(session)
         await seed_sources(session)
     bot = dispatcher.get_bot()

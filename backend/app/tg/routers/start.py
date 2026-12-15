@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.clock import now_utc
 from app.db.models import CcPatient, Staff, TgUser
 from app.services import linking, traffic
+from app.services import staff as staff_svc
 from app.services.notify import notify_staff
 from app.services.staff import active_staff
 from app.services.support import esc
@@ -26,6 +27,22 @@ router.message.filter(F.chat.type == "private")
 async def start_deep_link(message: Message, command: CommandObject, session: AsyncSession, state: FSMContext,
                           staff: Staff | None, tg_user: TgUser) -> None:
     payload = command.args or ""
+    if payload.startswith(staff_svc.STAFF_INVITE_PREFIX):
+        member, token = await staff_svc.consume_staff_invite(session, payload, tg_user)
+        if member is None:
+            await message.answer("Це запрошення вже використане або застаріло. Попросіть головного адміністратора створити нове.")
+        elif token is None:
+            await message.answer("Ви вже в команді Bright 🩷 Адмінка: /admin")
+        else:
+            from app.tg.routers.admin.settings import welcome_new_staff
+
+            role = "головний адміністратор" if member.is_head else "адміністратор"
+            await message.answer(f"✅ Вітаємо в команді Bright! Ви — {role}.\nВаш підпис в адмінці: <b>{esc(member.signature)}</b>.\n"
+                                 "Адмінка відкривається командою /admin або кнопкою «⚙️ Адмінка» в меню.")
+            await welcome_new_staff(message.bot, session, member, token.created_by)
+            staff = member
+        await send_main_menu(message, session, state, staff, edit=False)
+        return
     if payload.startswith(linking.INVITE_PREFIX):
         await traffic.record_entry(session, tg_user, code="invite")  # сам токен у журнал не пишемо
         await message.answer(texts.GREETING, reply_markup=keyboards.reply_main())

@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.clock import fmt_date, fmt_time, to_local
 from app.config import get_settings
 from app.db.models import CcPatient, CcVisit
+from app.services import runtime
 from app.services.cliniccards import ClinicCardsError, ClinicCardsPort
 from app.services.cliniccards.schemas import STATUS_LABELS
 from app.services.notify import notify_staff
@@ -31,7 +32,7 @@ async def push_status(session: AsyncSession, bot: Bot, cc: ClinicCardsPort, visi
                       allowed_from: set[str]) -> str:
     """Повертає: off | ok | same | skipped | changed | error."""
     s = get_settings()
-    if not s.cliniccards_write_enabled:
+    if not runtime.flag("cliniccards_write_enabled"):
         return "off"
     try:
         live = await live_visit(cc, visit)
