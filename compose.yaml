@@ -1,0 +1,18 @@
+# Локальний запуск у Docker: docker compose up --build  →  http://localhost:5180
+# Лише для перегляду на своєму комп'ютері; магазин працює на Vercel, бекенд — на Render.
+name: bright-dentistry
+
+services:
+  panel:
+    build:
+      context: .
+      dockerfile: panel/Dockerfile
+    ports:
+      - "127.0.0.1:5180:80"   # доступно лише з цього комп'ютера
+    develop:
+      watch:                  # docker compose watch — перезбирає після змін у коді
+        - action: rebuild
+          path: ./panel
+          ignore: [node_modules/, dist/]
+        - action: rebuild
+          path: ./styles

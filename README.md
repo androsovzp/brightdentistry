@@ -48,6 +48,7 @@ styles/
   globals.css        базові стилі й класи компонентів
 tests/               npm test
 backend/             Telegram-бот і API замовлень (Python)
+panel/               панель для адміністраторів бота (Vite), поки на вигаданих даних
 docs/design-system/  правила й візуальний еталон дизайн-системи
 ```
 
