@@ -48,13 +48,36 @@ def preview(text: str, limit: int = 60) -> str:
 
 
 async def get_or_create_dialog(session: AsyncSession, tg_user_id: int) -> SupportDialog:
-    dialog = await session.scalar(select(SupportDialog).where(SupportDialog.tg_user_id == tg_user_id))
+    """Рядок заблоковано до кінця транзакції: повідомлення пацієнта й відповідь працівника не затирають одне одного."""
+    locked = (select(SupportDialog).where(SupportDialog.tg_user_id == tg_user_id).with_for_update()
+              .execution_options(populate_existing=True))
+    dialog = await session.scalar(locked)
     if dialog is None:
         dialog_id = await insert_ignore(session, SupportDialog, {"tg_user_id": tg_user_id, "status": "new"}, ["tg_user_id"])
-        dialog = await session.get(SupportDialog, dialog_id) if dialog_id else await session.scalar(
-            select(SupportDialog).where(SupportDialog.tg_user_id == tg_user_id))
-        session.add(SupportEvent(dialog_id=dialog.id, kind="opened"))
+        dialog = await session.scalar(locked)
+        if dialog_id:
+            session.add(SupportEvent(dialog_id=dialog.id, kind="opened"))
     return dialog
+
+
+async def lock_dialog(session: AsyncSession, dialog_id: int) -> SupportDialog | None:
+    """Свіжий стан розмови під блокуванням: двоє, що натиснули одночасно, проходять по черзі."""
+    return await session.get(SupportDialog, dialog_id, with_for_update=True, populate_existing=True)
+
+
+def leader_id(dialog: SupportDialog) -> int | None:
+    """Хто веде розмову. Закриту не веде ніхто: відповісти й узяти її може кожен."""
+    return None if dialog.status == "closed" else dialog.assignee_staff_id
+
+
+async def last_in_id(session: AsyncSession, dialog_id: int) -> int:
+    return await session.scalar(select(func.max(SupportMessage.id)).where(
+        SupportMessage.dialog_id == dialog_id, SupportMessage.direction == "in")) or 0
+
+
+async def wrote_after(session: AsyncSession, dialog_id: int, last_seen: int | None) -> bool:
+    """Чи є повідомлення пацієнта, новіші за останнє, яке бачив працівник."""
+    return await last_in_id(session, dialog_id) > (last_seen or 0)
 
 
 def _start_episode(dialog: SupportDialog) -> None:
@@ -107,7 +130,7 @@ async def patient_message(session: AsyncSession, bot: Bot, user: TgUser, text: s
         if dialog.offhours_notice_at is None or now - dialog.offhours_notice_at > timedelta(hours=8):
             dialog.offhours_notice_at = now
             offhours = texts.SUPPORT_OFFHOURS.format(when=catalog.next_open_text())
-    await session.flush()
+    await session.commit()  # повідомлення збережено, навіть якщо сповістити працівників не вийде
 
     await _notify_new_message(session, bot, dialog, user, msg_id, text or _media_label(media_type))
     return Intake(dialog, msg_id, new_episode, offhours)
@@ -156,7 +179,9 @@ def format_reply(text: str) -> str:
     return f"{esc(text)}\n\n<i>{texts.SUPPORT_SIGNATURE}</i>"
 
 
-async def reply(session: AsyncSession, bot: Bot, dialog: SupportDialog, staff: Staff, text: str) -> SendResult:
+async def reply(session: AsyncSession, bot: Bot, dialog: SupportDialog, staff: Staff, text: str, last_seen: int) -> SendResult:
+    """dialog — з lock_dialog, і його не веде колега. last_seen — останнє повідомлення пацієнта, яке бачив автор:
+    на новіші він ще не відповів, тож розмова далі чекає."""
     result = await send_to_patient(bot, session, dialog.tg_user_id, format_reply(text), purpose="reply")
     session.add(SupportMessage(
         dialog_id=dialog.id, direction="out", staff_id=staff.id, tg_message_id=result.message_id, text=text,
@@ -166,12 +191,12 @@ async def reply(session: AsyncSession, bot: Bot, dialog: SupportDialog, staff: S
         return result
     if dialog.status == "closed":
         _start_episode(dialog)
-    if dialog.assignee_staff_id is None:
-        dialog.assignee_staff_id = staff.id
-        await _event(session, dialog, "taken", actor_staff_id=staff.id, to_staff_id=staff.id)
+    if dialog.assignee_staff_id != staff.id:
+        prev, dialog.assignee_staff_id = dialog.assignee_staff_id, staff.id
+        await _event(session, dialog, "taken", actor_staff_id=staff.id, from_staff_id=prev, to_staff_id=staff.id)
     dialog.status = "in_work"
     await _answered(session, dialog, staff.id)
-    dialog.awaiting_reply = False
+    dialog.awaiting_reply = dialog.awaiting_reply and await wrote_after(session, dialog.id, last_seen)
     await session.flush()
     return result
 
@@ -206,12 +231,6 @@ async def queue_reply(session: AsyncSession, dialog: SupportDialog, staff: Staff
     dialog.status = "in_work"
     await session.flush()
     return msg_id
-
-
-async def wrote_after(session: AsyncSession, dialog_id: int, last_seen: int | None) -> bool:
-    """Чи є повідомлення пацієнта, новіші за останнє, яке бачив працівник."""
-    return await session.scalar(select(SupportMessage.id).where(
-        SupportMessage.dialog_id == dialog_id, SupportMessage.direction == "in", SupportMessage.id > (last_seen or 0)).limit(1)) is not None
 
 
 async def deliver_reply(session: AsyncSession, bot: Bot | None, message_id: int, last_seen: int | None) -> None:
@@ -260,9 +279,8 @@ async def close(session: AsyncSession, dialog: SupportDialog, staff: Staff) -> b
     return True
 
 
-async def start_outgoing(session: AsyncSession, tg_user_id: int, staff: Staff) -> SupportDialog:
-    """Рецепція пише першою: діалог із цим пацієнтом стає «У роботі» за працівником."""
-    dialog = await get_or_create_dialog(session, tg_user_id)
+async def start_outgoing(session: AsyncSession, dialog: SupportDialog, staff: Staff) -> None:
+    """Пишемо першими: діалог із цим пацієнтом стає «У роботі» за працівником."""
     if dialog.status == "closed":
         _start_episode(dialog)
     if dialog.assignee_staff_id is None:
@@ -272,7 +290,6 @@ async def start_outgoing(session: AsyncSession, tg_user_id: int, staff: Staff) -
     if not dialog.topic:
         dialog.topic = "Повідомлення від відділу турботи"
     await session.flush()
-    return dialog
 
 
 # ---------------------------------------------------------------- черги й історія

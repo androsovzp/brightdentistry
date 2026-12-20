@@ -21,6 +21,7 @@ def init_engine(url: str | None = None, **kwargs: Any) -> AsyncEngine:
     """Створює (або перестворює — у тестах) engine і фабрику сесій."""
     global _engine, _sessionmaker
     url = url or get_settings().async_database_url
+    kwargs.setdefault("hide_parameters", True)  # у текстах помилок, а отже й у журналах, немає даних пацієнтів
     if url.startswith("sqlite"):
         kwargs.setdefault("connect_args", {"timeout": 30})
     else:

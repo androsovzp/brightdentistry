@@ -40,13 +40,16 @@ async def invite(session: AsyncSession, bot: Bot, visit: CcVisit) -> tuple[Surve
     sid = await insert_ignore(session, Survey, {
         "visit_id": visit.visit_id, "patient_id": visit.patient_id, "doctor_id": visit.doctor_id,
         "doctor_name": visit.doctor_name, "visit_start_at": visit.start_at, "tg_user_id": tg_id,
+        "invite_error": "Надсилання перервалося: невідомо, чи дійшло",  # лишиться, якщо сервер зупиниться посередині
     }, ["visit_id"])
+    await session.commit()  # збій далі не скасує рядок, тож друге запрошення не піде
     if sid is None:
         return None, "Запрошення на цей візит уже надсилали"
     result = await send_to_patient(bot, session, tg_id, texts.SURVEY_INVITE.format(date=fmt_date(visit.start_at)),
                                    invite_kb(sid), purpose="service")
-    values = {"invited_at": now_utc(), "tg_message_id": result.message_id} if result.ok else {"invite_error": result.error}
+    values = {"invited_at": now_utc(), "tg_message_id": result.message_id, "invite_error": None} if result.ok else {"invite_error": result.error}
     await session.execute(update(Survey).where(Survey.id == sid).values(**values))
+    await session.commit()
     survey = await session.get(Survey, sid)
     return survey, None if result.ok else result.error
 

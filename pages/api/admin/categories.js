@@ -1,5 +1,5 @@
 import { verifyAdminAuth } from '@/lib/adminAuth';
-import { readJsonStore, persistJsonStore, persistErrorMessage } from '@/lib/githubJson';
+import { readJsonStore, sendStoreError, updateJsonStore } from '@/lib/githubJson';
 
 const CATEGORIES_STORE = {
   repoPath: 'public/data/categories.json',
@@ -11,7 +11,8 @@ const CATEGORIES_STORE = {
 export default async function handler(req, res) {
   if (req.method === 'GET') {
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
-    const { data } = await readJsonStore(CATEGORIES_STORE);
+    const { data, version } = await readJsonStore(CATEGORIES_STORE);
+    res.setHeader('X-Store-Version', version || '');
     return res.status(200).json(data);
   }
 
@@ -28,13 +29,15 @@ export default async function handler(req, res) {
       return res.status(400).json({ message: 'У кожної категорії має бути назва' });
     }
 
-    const { sha } = await readJsonStore(CATEGORIES_STORE);
-    const { persisted, github } = await persistJsonStore(CATEGORIES_STORE, categories, sha);
-    if (!persisted) {
-      return res.status(502).json({ message: persistErrorMessage(github), debug: { github } });
+    // The page sends the whole list, so it is saved only on top of the version the page was opened with
+    try {
+      const { version } = await updateJsonStore(CATEGORIES_STORE, () => categories, {
+        expectedVersion: req.headers['x-store-version'] || null,
+      });
+      return res.status(200).json({ success: true, categories, version });
+    } catch (err) {
+      return sendStoreError(res, err);
     }
-
-    return res.status(200).json({ success: true, categories });
   }
 
   return res.status(405).json({ message: 'Method Not Allowed' });

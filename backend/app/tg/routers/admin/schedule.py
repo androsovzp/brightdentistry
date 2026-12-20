@@ -171,7 +171,11 @@ async def calls(cb: CallbackQuery, callback_data: CallCb, session: AsyncSession)
                    "або не отримав повідомлення. Зміни розкладу оформлюйте в ClinicCards.</i>", nav(*rows))
 
 
-async def _render_task(cb: CallbackQuery, session: AsyncSession, t: CallTask, note: str = "") -> None:
+def _with_colleague(t: CallTask, staff: Staff) -> bool:
+    return t.status == "in_progress" and t.assignee_tg_id not in (None, staff.tg_user_id)
+
+
+async def _render_task(cb: CallbackQuery, session: AsyncSession, t: CallTask, staff: Staff, note: str = "") -> None:
     p = await session.get(CcPatient, t.patient_id) if t.patient_id else None
     v = await session.get(CcVisit, t.visit_id) if t.visit_id else None
     who = await session.scalar(select(Staff).where(Staff.tg_user_id == t.assignee_tg_id)) if t.assignee_tg_id else None
@@ -183,9 +187,11 @@ async def _render_task(cb: CallbackQuery, session: AsyncSession, t: CallTask, no
             f"Створено: {fmt_dt_short(t.created_at)}\nСтатус: {status}{' · ' + esc(who.signature) if who else ''}" +
             (f"\nРезультат: {esc(t.outcome)}" if t.outcome else ""))
     rows = []
-    if t.status in ("open", "in_progress"):
-        rows.append([btn("✋ Взяти", CallCb(a="take", t=t.id)), btn("✅ Виконано", CallCb(a="done", t=t.id)),
-                     btn("✖️ Відхилити", CallCb(a="dismiss", t=t.id))])
+    if _with_colleague(t, staff):
+        rows.append([btn("✋ Взяти собі", CallCb(a="grab", t=t.id))])
+    elif t.status in ("open", "in_progress"):
+        take = [btn("✋ Взяти", CallCb(a="take", t=t.id))] if t.status == "open" else []
+        rows.append([*take, btn("✅ Виконано", CallCb(a="done", t=t.id)), btn("✖️ Відхилити", CallCb(a="dismiss", t=t.id))])
     if t.patient_id:
         rows.append([btn("👤 Картка пацієнта", PatCb(a="card", p=t.patient_id))])
     rows.append([btn("↩️ До черги", CallCb(a="list"))])
@@ -193,23 +199,33 @@ async def _render_task(cb: CallbackQuery, session: AsyncSession, t: CallTask, no
 
 
 @router.callback_query(CallCb.filter(F.a == "open"))
-async def call_open(cb: CallbackQuery, callback_data: CallCb, session: AsyncSession) -> None:
+async def call_open(cb: CallbackQuery, callback_data: CallCb, session: AsyncSession, staff: Staff) -> None:
     await cb.answer()
     t = await session.get(CallTask, callback_data.t)
     if t:
-        await _render_task(cb, session, t)
+        await _render_task(cb, session, t, staff)
 
 
-@router.callback_query(CallCb.filter(F.a.in_({"take", "done", "dismiss"})))
+@router.callback_query(CallCb.filter(F.a.in_({"take", "grab", "done", "dismiss"})))
 async def call_action(cb: CallbackQuery, callback_data: CallCb, session: AsyncSession, staff: Staff) -> None:
-    t = await session.get(CallTask, callback_data.t)
+    t = await session.get(CallTask, callback_data.t, with_for_update=True, populate_existing=True)
     if t is None:
         await cb.answer()
         return
-    t.status = {"take": "in_progress", "done": "done", "dismiss": "dismissed"}[callback_data.a]
+    # Екран міг застаріти: пацієнтові двічі не дзвонимо, виконаний дзвінок випадково не відкриваємо
+    refusal = None
+    if t.status not in ("open", "in_progress"):
+        refusal = "Цей дзвінок уже опрацьовано"
+    elif _with_colleague(t, staff) and callback_data.a != "grab":
+        refusal = "Цей дзвінок уже в роботі в колеги"
+    if refusal:
+        await cb.answer(refusal, show_alert=True)
+        await _render_task(cb, session, t, staff)
+        return
+    t.status = {"take": "in_progress", "grab": "in_progress", "done": "done", "dismiss": "dismissed"}[callback_data.a]
     t.assignee_tg_id = staff.tg_user_id
     t.updated_at = now_utc()
-    if callback_data.a != "take":
+    if t.status != "in_progress":
         t.outcome = f"{'Виконано' if callback_data.a == 'done' else 'Відхилено'}: {staff.signature}"
     await cb.answer("Збережено")
-    await _render_task(cb, session, t)
+    await _render_task(cb, session, t, staff)

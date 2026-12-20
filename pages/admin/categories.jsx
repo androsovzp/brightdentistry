@@ -1,9 +1,10 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import Head from 'next/head';
 import AdminLayout from '@/components/AdminLayout';
 import { FolderTree, Plus, Save, Check, AlertCircle, RefreshCw } from 'lucide-react';
 
 export default function AdminCategoriesPage() {
+  const versionRef = useRef(''); // версія списку, яку відкрила ця сторінка: сервер не дасть затерти чужі зміни
   const [categories, setCategories] = useState([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -13,6 +14,7 @@ export default function AdminCategoriesPage() {
     setLoading(true);
     try {
       const res = await fetch('/api/admin/categories');
+      versionRef.current = res.headers.get('X-Store-Version') || '';
       const data = await res.json();
       setCategories(Array.isArray(data) ? data : []);
     } catch (e) {
@@ -54,11 +56,12 @@ export default function AdminCategoriesPage() {
     try {
       const res = await fetch('/api/admin/categories', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'X-Store-Version': versionRef.current },
         body: JSON.stringify(categories),
       });
 
       if (res.ok) {
+        versionRef.current = (await res.json()).version;
         setMessage({ type: 'success', text: 'Категорії успішно збережено! На сайті оновиться за 1–2 хвилини.' });
       } else {
         const data = await res.json().catch(() => ({}));

@@ -39,7 +39,7 @@ async def _profile_screen(cb: CallbackQuery, session: AsyncSession, state: FSMCo
         marketing = await consents.has(session, user_id, "marketing")
         kb = InlineKeyboardBuilder()
         kb.row(InlineKeyboardButton(text=texts.MARKETING_ON if marketing else texts.MARKETING_OFF,
-                                    callback_data=ProfileCb(a="mkt").pack()))
+                                    callback_data=ProfileCb(a="mkt", v="0" if marketing else "1").pack()))
         kb.row(InlineKeyboardButton(text="➕ Підключити ще картку", callback_data=ProfileCb(a="add").pack()))
         kb.row(InlineKeyboardButton(text="🔌 Від'єднати картку", callback_data=ProfileCb(a="unlink_ask").pack()))
         kb.row(InlineKeyboardButton(text=texts.BTN_BACK, callback_data=MenuCb(a="visits").pack()))
@@ -115,10 +115,13 @@ class _NoCc:
 
 
 @router.callback_query(ProfileCb.filter(F.a == "mkt"))
-async def toggle_marketing(cb: CallbackQuery, session: AsyncSession, state: FSMContext) -> None:
-    now_on = await consents.has(session, cb.from_user.id, "marketing")
-    await consents.record(session, cb.from_user.id, "marketing", not now_on, "bot", actor_tg_id=cb.from_user.id)
-    await cb.answer("Новини та акції вимкнено" if now_on else "Новини та акції увімкнено 🩷")
+async def set_marketing(cb: CallbackQuery, callback_data: ProfileCb, session: AsyncSession, state: FSMContext) -> None:
+    on = callback_data.v == "1"
+    if callback_data.v in ("0", "1") and await consents.has(session, cb.from_user.id, "marketing") != on:
+        await consents.record(session, cb.from_user.id, "marketing", on, "bot", actor_tg_id=cb.from_user.id)
+        await cb.answer("Новини та акції увімкнено 🩷" if on else "Новини та акції вимкнено")
+    else:
+        await cb.answer()
     await _profile_screen(cb, session, state)
 
 

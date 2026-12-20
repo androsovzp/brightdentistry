@@ -17,7 +17,7 @@ from app.services.notify import describe_error
 from app.services.staff import active_staff, duty_staff
 from app.services.support import QUEUES, esc
 from app.services.users import patient_label_for_user
-from app.tg.callbacks import AdmCb, DlgCb, PatCb, QueueCb, TrCb
+from app.tg.callbacks import AdmCb, DlgActCb, DlgCb, PatCb, QueueCb, TrCb
 from app.tg.routers.admin.common import btn, nav, pager
 from app.tg.states import AdminSt
 from app.tg.ui import show
@@ -98,15 +98,22 @@ async def render_dialog(event: CallbackQuery | Message, session: AsyncSession, d
         f"Тема: {esc(dialog.topic) or '—'}\n"
         f"Джерело: {esc(await traffic.source_label(session, user))}\n\n<b>Історія</b>\n{history}"
     )
+    last_in = max((m.id for m, _ in hist if m.direction == "in"), default=0) or await support.last_in_id(session, dialog.id)
+
+    def act(a: str) -> DlgActCb:
+        return DlgActCb(a=a, d=dialog.id, s=dialog.assignee_staff_id or 0, m=last_in)
+
+    leader = support.leader_id(dialog)
     rows = []
     first = []
-    if dialog.assignee_staff_id != staff.id or dialog.status == "closed":
-        first.append(btn("✋ Взяти", DlgCb(a="take", d=dialog.id)))
-    first.append(btn("✍️ Відповісти", DlgCb(a="reply", d=dialog.id)))
+    if leader != staff.id:
+        first.append(btn("✋ Взяти собі" if leader else "✋ Взяти", act("take")))
+    if leader in (None, staff.id):  # у розмові колеги відповідає лише він
+        first.append(btn("✍️ Відповісти", act("reply")))
     rows.append(first)
-    second = [btn("🔁 Передати", DlgCb(a="ho", d=dialog.id))]
+    second = [btn("🔁 Передати", act("ho"))]
     if dialog.status != "closed":
-        second.append(btn("✅ Закрити", DlgCb(a="close", d=dialog.id)))
+        second.append(btn("✅ Закрити", act("close")))
     rows.append(second)
     if any(m.media_type for m, _ in hist):
         rows.append([btn("📎 Показати вкладення", DlgCb(a="media", d=dialog.id))])
@@ -134,25 +141,71 @@ async def open_dialog(cb: CallbackQuery, callback_data: DlgCb, session: AsyncSes
         await render_dialog(cb, session, dialog, staff)
 
 
-@router.callback_query(DlgCb.filter(F.a == "take"))
-async def take(cb: CallbackQuery, callback_data: DlgCb, session: AsyncSession, staff: Staff) -> None:
+async def _leader_name(session: AsyncSession, dialog: SupportDialog) -> str | None:
+    leader = await session.get(Staff, support.leader_id(dialog)) if support.leader_id(dialog) else None
+    return leader.signature if leader else None
+
+
+async def _acting(session: AsyncSession, cb: CallbackQuery, act: DlgActCb, staff: Staff) -> SupportDialog | None:
+    """Діалог під блокуванням. None — поки екран був відкритий, відповідальний змінився: показуємо, як є тепер."""
+    dialog = await support.lock_dialog(session, act.d)
+    if dialog is None:
+        await cb.answer("Діалог не знайдено", show_alert=True)
+        return None
+    if dialog.assignee_staff_id in (act.s or None, staff.id):
+        return dialog
+    who = await _leader_name(session, dialog)
+    now = f"Тепер її веде {who}" if who else "Тепер її ніхто не веде"
+    await cb.answer(f"Розмову щойно змінив колега. {now}"[:200], show_alert=True)
+    await render_dialog(cb, session, dialog, staff)
+    return None
+
+
+async def _led_by_colleague(session: AsyncSession, dialog: SupportDialog, staff: Staff) -> str | None:
+    """Ім'я колеги, який веде розмову, або None, якщо відповідати можна."""
+    if support.leader_id(dialog) in (None, staff.id):
+        return None
+    return await _leader_name(session, dialog) or "колега"
+
+
+@router.callback_query(DlgCb.filter(F.a.in_({"take", "reply", "ho", "to", "close"})))
+async def old_button(cb: CallbackQuery, callback_data: DlgCb, session: AsyncSession, staff: Staff) -> None:
+    """Кнопка з повідомлення, надісланого до оновлення бота: не знаємо, що людина бачила, тож спершу показуємо розмову."""
     dialog = await _dialog(session, cb, callback_data.d)
+    if dialog:
+        await cb.answer("Екран оновлено — натисніть ще раз")
+        await render_dialog(cb, session, dialog, staff)
+
+
+@router.callback_query(DlgActCb.filter(F.a == "take"))
+async def take(cb: CallbackQuery, callback_data: DlgActCb, session: AsyncSession, staff: Staff) -> None:
+    dialog = await _acting(session, cb, callback_data, staff)
     if dialog:
         changed = await support.take(session, dialog, staff)
         await cb.answer("Діалог у роботі за вами" if changed else "Діалог уже ваш")
         await render_dialog(cb, session, dialog, staff)
 
 
-@router.callback_query(DlgCb.filter(F.a == "reply"))
-async def reply_start(cb: CallbackQuery, callback_data: DlgCb, session: AsyncSession, state: FSMContext) -> None:
-    dialog = await _dialog(session, cb, callback_data.d)
+async def ask_reply(cb: CallbackQuery, state: FSMContext, cancel, **data) -> None:
+    """data: dialog_id, seen, last_in; якщо розмови ще немає — tg_user_id і pid картки, з якої пишемо."""
+    await state.set_state(AdminSt.reply_text)
+    await state.set_data(data)
+    await show(cb, "✍️ Напишіть повідомлення пацієнту одним повідомленням.\nПеред надсиланням покажу, як його побачить пацієнт.",
+               nav([btn("✖️ Скасувати", cancel)], back="msgs"))
+
+
+@router.callback_query(DlgActCb.filter(F.a == "reply"))
+async def reply_start(cb: CallbackQuery, callback_data: DlgActCb, session: AsyncSession, staff: Staff, state: FSMContext) -> None:
+    dialog = await _acting(session, cb, callback_data, staff)
     if not dialog:
         return
+    if who := await _led_by_colleague(session, dialog, staff):
+        await cb.answer(f"Розмову веде {who}. Щоб відповісти, спершу натисніть «✋ Взяти собі»"[:200], show_alert=True)
+        await render_dialog(cb, session, dialog, staff)
+        return
     await cb.answer()
-    await state.set_state(AdminSt.reply_text)
-    await state.set_data({"dialog_id": dialog.id})
-    await show(cb, "✍️ Напишіть відповідь пацієнту одним повідомленням.\nПеред надсиланням покажу, як її побачить пацієнт.",
-               nav([btn("✖️ Скасувати", DlgCb(a="open", d=dialog.id))], back="msgs"))
+    await ask_reply(cb, state, DlgCb(a="open", d=dialog.id), dialog_id=dialog.id, seen=dialog.assignee_staff_id or 0,
+                    last_in=callback_data.m)
 
 
 @router.message(AdminSt.reply_text, F.text, ~F.text.startswith("/"))
@@ -160,54 +213,75 @@ async def reply_draft(message: Message, state: FSMContext) -> None:
     data = await state.get_data()
     await state.set_state(AdminSt.reply_confirm)
     await state.update_data(draft=message.text[:3500])
-    d = data["dialog_id"]
+    d = data.get("dialog_id") or 0
+    if d:
+        edit = DlgActCb(a="reply", d=d, s=data.get("seen", 0), m=data.get("last_in", 0))
+        cancel = DlgCb(a="open", d=d)
+    else:
+        edit = PatCb(a="write", p=data["pid"], x=str(data["tg_user_id"]))
+        cancel = PatCb(a="card", p=data["pid"])
     await message.answer(
         "👀 <b>Пацієнт побачить:</b>\n\n" + support.format_reply(message.text[:3500]),
-        reply_markup=nav([btn("📤 Надіслати", DlgCb(a="send", d=d))],
-                         [btn("✏️ Змінити", DlgCb(a="reply", d=d)), btn("✖️ Скасувати", DlgCb(a="open", d=d))], back="msgs"))
+        reply_markup=nav([btn("📤 Надіслати", DlgCb(a="send", d=d))], [btn("✏️ Змінити", edit), btn("✖️ Скасувати", cancel)], back="msgs"))
 
 
 @router.callback_query(DlgCb.filter(F.a == "send"))
 async def reply_send(cb: CallbackQuery, callback_data: DlgCb, session: AsyncSession, state: FSMContext, staff: Staff) -> None:
     data = await state.get_data()
     draft = data.get("draft")
-    if not draft or data.get("dialog_id") != callback_data.d:
+    if not draft or (data.get("dialog_id") or 0) != callback_data.d:
         await cb.answer("Цю відповідь уже надіслано або скасовано", show_alert=True)
         return
-    dialog = await _dialog(session, cb, callback_data.d)
-    if not dialog:
+    if callback_data.d:
+        dialog = await support.lock_dialog(session, callback_data.d)
+    else:
+        dialog = await support.get_or_create_dialog(session, data["tg_user_id"])
+    if dialog is None:
+        await cb.answer("Діалог не знайдено", show_alert=True)
         return
     await state.set_state(None)
     await state.set_data({})
-    result = await support.reply(session, cb.bot, dialog, staff, draft)
+    if who := await _led_by_colleague(session, dialog, staff):
+        await cb.answer("Не надіслано: розмову вже веде колега", show_alert=True)
+        await render_dialog(cb, session, dialog, staff,
+                            note=f"❌ <b>Не надіслано:</b> розмову вже веде {esc(who)}. Ваш текст лишився вище в чаті.")
+        return
+    if not callback_data.d:
+        await support.start_outgoing(session, dialog, staff)
+    last_in = data.get("last_in")  # немає — чернетку почали до оновлення бота
+    if last_in is None:
+        last_in = await support.last_in_id(session, dialog.id)
+    result = await support.reply(session, cb.bot, dialog, staff, draft, last_in)
     if result.ok:
         await cb.answer("Надіслано ✅")
-        await render_dialog(cb, session, dialog, staff, note="✅ Відповідь надіслано.")
+        more = "\n⏳ Є повідомлення пацієнта, якого ви ще не бачили, — розмова чекає на відповідь." if dialog.awaiting_reply else ""
+        await render_dialog(cb, session, dialog, staff, note=f"✅ Відповідь надіслано.{more}")
     else:
         await cb.answer("Не вдалося доставити", show_alert=True)
         await render_dialog(cb, session, dialog, staff, note=f"❌ <b>Не вдалося доставити:</b> {esc(result.error)}")
 
 
-@router.callback_query(DlgCb.filter(F.a == "ho"))
-async def handover_pick(cb: CallbackQuery, callback_data: DlgCb, session: AsyncSession) -> None:
-    dialog = await _dialog(session, cb, callback_data.d)
+@router.callback_query(DlgActCb.filter(F.a == "ho"))
+async def handover_pick(cb: CallbackQuery, callback_data: DlgActCb, session: AsyncSession, staff: Staff) -> None:
+    dialog = await _acting(session, cb, callback_data, staff)
     if not dialog:
         return
     await cb.answer()
     assignee = await session.get(Staff, dialog.assignee_staff_id) if dialog.assignee_staff_id else None
-    rows = [[btn(f"👤 {s.signature}" + (" (черговий)" if s.is_duty else ""), DlgCb(a="to", d=dialog.id, x=s.id))]
+    rows = [[btn(f"👤 {s.signature}" + (" (черговий)" if s.is_duty else ""),
+                 DlgActCb(a="to", d=dialog.id, s=dialog.assignee_staff_id or 0, x=s.id))]
             for s in await active_staff(session) if s.id != dialog.assignee_staff_id]
     rows.append([btn("↩️ До діалогу", DlgCb(a="open", d=dialog.id))])
     await show(cb, f"Зараз відповідальний: <b>{esc(assignee.signature) if assignee else 'немає'}</b>\n\n"
                    "🔁 Кому передати діалог? Працівник отримає сповіщення.", nav(*rows, back="msgs"))
 
 
-@router.callback_query(DlgCb.filter(F.a == "to"))
-async def handover_to(cb: CallbackQuery, callback_data: DlgCb, session: AsyncSession, staff: Staff) -> None:
-    dialog = await _dialog(session, cb, callback_data.d)
-    target = await session.get(Staff, callback_data.x)
+@router.callback_query(DlgActCb.filter(F.a == "to"))
+async def handover_to(cb: CallbackQuery, callback_data: DlgActCb, session: AsyncSession, staff: Staff) -> None:
+    dialog = await _acting(session, cb, callback_data, staff)
     if not dialog:
         return
+    target = await session.get(Staff, callback_data.x)
     if target is None or not target.active:
         await cb.answer("Працівника не знайдено", show_alert=True)
         return
@@ -216,13 +290,18 @@ async def handover_to(cb: CallbackQuery, callback_data: DlgCb, session: AsyncSes
     await render_dialog(cb, session, dialog, staff)
 
 
-@router.callback_query(DlgCb.filter(F.a == "close"))
-async def close(cb: CallbackQuery, callback_data: DlgCb, session: AsyncSession, staff: Staff) -> None:
-    dialog = await _dialog(session, cb, callback_data.d)
-    if dialog:
-        changed = await support.close(session, dialog, staff)
-        await cb.answer("Діалог закрито" if changed else "Діалог уже закритий")
+@router.callback_query(DlgActCb.filter(F.a == "close"))
+async def close(cb: CallbackQuery, callback_data: DlgActCb, session: AsyncSession, staff: Staff) -> None:
+    dialog = await _acting(session, cb, callback_data, staff)
+    if not dialog:
+        return
+    if await support.wrote_after(session, dialog.id, callback_data.m):
+        await cb.answer("Не закрито: пацієнт щойно написав", show_alert=True)
         await render_dialog(cb, session, dialog, staff)
+        return
+    changed = await support.close(session, dialog, staff)
+    await cb.answer("Діалог закрито" if changed else "Діалог уже закритий")
+    await render_dialog(cb, session, dialog, staff)
 
 
 @router.callback_query(DlgCb.filter(F.a == "media"))

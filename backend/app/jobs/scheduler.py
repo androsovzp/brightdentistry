@@ -2,16 +2,18 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Awaitable, Callable
 from datetime import datetime, timedelta
 
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from apscheduler.triggers.cron import CronTrigger
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.clock import now_local, now_utc, today_local
 from app.config import get_settings
 from app.db.helpers import try_advisory_lock
-from app.db.models import DeepLinkToken, PanelSession, SyncRun
+from app.db.models import CcVisit, DeepLinkToken, PanelSession, SyncRun
 from app.db.session import session_scope
 from app.services import orders, reminders, runtime, surveys, sync
 from app.services.cliniccards import get_cc
@@ -67,6 +69,19 @@ async def job_catch_up() -> list[str]:
     return done
 
 
+async def _each_visit(what: str, visits: list[CcVisit], send: Callable[[AsyncSession, CcVisit], Awaitable[None]]) -> None:
+    """Окрема транзакція на візит: збій на одному не зупиняє решту й не скасовує вже надіслане.
+
+    Зовнішня сесія задачі лише тримає advisory lock, тому commit робимо тут, а не в ній.
+    """
+    for visit_id in [v.visit_id for v in visits]:
+        try:
+            async with session_scope() as session:
+                await send(session, (await session.scalars(select(CcVisit).where(CcVisit.visit_id == visit_id))).one())
+        except Exception:
+            log.exception("%s failed for visit %s", what, visit_id)
+
+
 async def job_auto_reminders() -> None:
     s = get_settings()
     if not runtime.flag("auto_reminders_enabled"):
@@ -78,10 +93,13 @@ async def job_auto_reminders() -> None:
     async with session_scope() as session:
         if not await try_advisory_lock(session, LOCK_REMINDERS):
             return
-        for visit in await reminders.due_auto(session):
-            report = await reminders.send_reminder(session, bot, cc, visit, kind="auto")
+
+        async def send(own: AsyncSession, visit: CcVisit) -> None:
+            report = await reminders.send_reminder(own, bot, cc, visit, kind="auto")
             if report.errors:
                 log.info("Auto reminder %s: %s", visit.visit_id, "; ".join(report.errors))
+
+        await _each_visit("Auto reminder", await reminders.due_auto(session), send)
 
 
 async def job_deadlines() -> None:
@@ -105,10 +123,13 @@ async def job_surveys() -> None:
     async with session_scope() as session:
         if not await try_advisory_lock(session, LOCK_SURVEYS):
             return
-        for visit in await surveys.due(session):
-            _survey, error = await surveys.invite(session, bot, visit)
+
+        async def invite(own: AsyncSession, visit: CcVisit) -> None:
+            _survey, error = await surveys.invite(own, bot, visit)
             if error:
                 log.info("Survey invite %s: %s", visit.visit_id, error)
+
+        await _each_visit("Survey invite", await surveys.due(session), invite)
 
 
 async def job_orders() -> None:

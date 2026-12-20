@@ -7,7 +7,7 @@ from app.db.models import GeneralFeedback, StaffNotification, SupportDialog, Sup
 from app.db.session import session_scope
 from app.tg import texts
 from app.tg.callbacks import DlgCb, MenuCb
-from tests.conftest import ADMIN, HEAD, PATIENT, cb_update, feed, msg_update
+from tests.conftest import ADMIN, HEAD, PATIENT, cb_update, dlg_button, feed, msg_update
 
 
 def _buttons(req) -> list[str]:
@@ -83,7 +83,7 @@ async def test_staff_reply_with_preview_and_signature(env):
     await feed(env, msg_update(PATIENT, "Добрий день!", message_id=20))
     d = await _dialog_id()
     await feed(env, cb_update(ADMIN, DlgCb(a="open", d=d).pack()))
-    await feed(env, cb_update(ADMIN, DlgCb(a="reply", d=d).pack()))
+    await feed(env, cb_update(ADMIN, (await dlg_button(d, "reply")).pack()))
     await feed(env, msg_update(ADMIN, "Вітаємо! Зараз надішлемо."))
     assert any("Пацієнт побачить" in t for t in env["tg"].texts(ADMIN))
     env["tg"].clear()
@@ -102,16 +102,16 @@ async def test_staff_reply_with_preview_and_signature(env):
 async def test_handover_close_and_reopen_notify_assignee(env):
     await feed(env, msg_update(PATIENT, "Питання", message_id=30))
     d = await _dialog_id()
-    await feed(env, cb_update(ADMIN, DlgCb(a="take", d=d).pack()))
+    await feed(env, cb_update(ADMIN, (await dlg_button(d, "take")).pack()))
     async with session_scope() as s:
         head_staff_id = (await s.scalar(select(SupportDialog).where(SupportDialog.id == d))).assignee_staff_id
         from app.db.models import Staff
         head = await s.scalar(select(Staff).where(Staff.tg_user_id == HEAD))
     assert head_staff_id is not None
     env["tg"].clear()
-    await feed(env, cb_update(ADMIN, DlgCb(a="to", d=d, x=head.id).pack()))
+    await feed(env, cb_update(ADMIN, (await dlg_button(d, "to", x=head.id)).pack()))
     assert any("Вам передали діалог" in t for t in env["tg"].texts(HEAD))
-    await feed(env, cb_update(HEAD, DlgCb(a="close", d=d).pack()))
+    await feed(env, cb_update(HEAD, (await dlg_button(d, "close")).pack()))
     env["tg"].clear()
     await feed(env, msg_update(PATIENT, "Ще одне питання", message_id=31))
     async with session_scope() as s:
@@ -125,7 +125,7 @@ async def test_delivery_error_is_visible_to_admin(env):
     await feed(env, msg_update(PATIENT, "Привіт", message_id=40))
     d = await _dialog_id()
     env["tg"].forbidden.add(PATIENT)
-    await feed(env, cb_update(ADMIN, DlgCb(a="reply", d=d).pack()))
+    await feed(env, cb_update(ADMIN, (await dlg_button(d, "reply")).pack()))
     await feed(env, msg_update(ADMIN, "Відповідь"))
     await feed(env, cb_update(ADMIN, DlgCb(a="send", d=d).pack()))
     assert any("Не вдалося доставити" in t for t in env["tg"].texts(ADMIN))

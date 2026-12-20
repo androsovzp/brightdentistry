@@ -23,6 +23,7 @@ from app.tg import dispatcher
 from app.tg.profile import setup_bot_profile
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+logging.getLogger("httpx").setLevel(logging.WARNING)  # інакше адреси запитів до ClinicCards з телефонами йдуть у журнал
 log = logging.getLogger("app")
 
 
