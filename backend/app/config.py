@@ -44,6 +44,10 @@ class Settings(BaseSettings):
     site_api_secret: str = ""  # той самий, що BACKEND_API_SECRET у Vercel
     orders_chat_id: str = ""  # ID групи (від'ємне число)
 
+    # Панель команди: адреса, за якою її відкривають. Порожньо — панель вимкнено (ні кнопки в боті, ні API)
+    panel_url: str = ""
+    panel_session_hours: int = 12  # приблизно одна зміна: комп'ютер на рецепції спільний
+
     # База
     database_url: str = "sqlite+aiosqlite:///./bright_local.db"
 
@@ -142,6 +146,10 @@ class Settings(BaseSettings):
     @property
     def webhook_base(self) -> str:
         return (self.public_url or self.render_external_url).rstrip("/")
+
+    @property
+    def panel_base(self) -> str:
+        return self.panel_url.strip().rstrip("/")
 
     @property
     def reminder_window(self) -> tuple[time, time]:

@@ -7,6 +7,7 @@ from aiogram.types import CallbackQuery, Message
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.config import get_settings
 from app.db.models import LinkRequest, Staff
 from app.services import reminders, support
 from app.services.cliniccards import get_cc
@@ -40,6 +41,8 @@ async def render_home(event: Message | CallbackQuery, session: AsyncSession, sta
         [btn("⭐ Відгуки й анкети", RepCb(a="home")), btn("🔄 Синхронізація", SyncCb(a="home"))],
         [btn("📈 Джерела трафіку", AdmCb(s="traffic"))],
     ]
+    if get_settings().panel_base:
+        rows.insert(0, [btn("🖥 Панель на комп'ютері", AdmCb(s="panel"))])
     if staff.is_head:
         rows.append([btn("📊 Статистика підтримки", AdmCb(s="stats"))])
         rows.append([btn("⚙️ Налаштування", AdmCb(s="settings")), btn("📝 Тексти бота", TxCb(a="home"))])

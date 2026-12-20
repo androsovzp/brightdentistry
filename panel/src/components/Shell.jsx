@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import {
   AlertTriangle, BarChart3, ClipboardList, FileText, FlaskConical, Keyboard, Link, Lock, Menu, MessageCircle,
-  PanelLeftClose, PanelLeftOpen, Phone, RefreshCw, ShieldCheck, ShoppingBag, Users, WifiOff,
+  LogOut, PanelLeftClose, PanelLeftOpen, Phone, RefreshCw, ShieldCheck, ShoppingBag, Users, WifiOff,
 } from 'lucide-react';
 import logo from '../assets/logo.svg';
 import { plural } from '../lib/plural.js';
@@ -63,7 +63,7 @@ function Density({ density, setDensity }) {
   );
 }
 
-export function Shell({ snap, current, counts, density, setDensity, collapsed, setCollapsed, hideNav, onKeys, children }) {
+export function Shell({ snap, current, counts, density, setDensity, collapsed, setCollapsed, hideNav, onKeys, onLogout, sending, draftCount, children }) {
   const [sheet, setSheet] = useState(null); // 'more' | 'profile'
   const me = snap.staff.find((s) => s.id === snap.meId);
   const allowed = (s) => canOpen(s, snap.role, me.canEditTexts);
@@ -126,6 +126,13 @@ export function Shell({ snap, current, counts, density, setDensity, collapsed, s
             </div>
           )}
           <Density density={density} setDensity={setDensity} />
+          {onLogout && (
+            <div className="grid justify-items-start gap-1.5 border-t border-ink-line pt-3">
+              <button type="button" className="btn-danger btn-xs" disabled={sending} onClick={() => { setSheet(null); onLogout(); }}><LogOut size={18} aria-hidden="true" />Вийти</button>
+              {sending && <p className="text-small text-ink-soft">Зачекайте кілька секунд: відповідь ще надсилається.</p>}
+              {!sending && draftCount > 0 && <p className="text-small text-ink-soft">Незавершені відповіді ({draftCount}) буде видалено.</p>}
+            </div>
+          )}
           <div className="confirm-actions">
             <button type="button" className="btn-ghost btn-xs mr-auto max-md:hidden" onClick={() => { setSheet(null); onKeys(); }}><Keyboard size={18} aria-hidden="true" />Клавіші</button>
             <button type="button" className="btn-secondary btn-xs" onClick={() => setSheet(null)}>Закрити</button>
@@ -145,11 +152,11 @@ export function Topbar({ title, snap, now }) {
   return (
     <header className="topbar max-md:gap-x-3 max-md:gap-y-0">
       <h1 className="screen-title max-md:w-full">{title}</h1>
-      <span className={`freshness max-md:order-2 ${stale ? 'freshness-stale' : ''}`}>
+      {snap.cardsUpdatedAt && <span className={`freshness max-md:order-2 ${stale ? 'freshness-stale' : ''}`}>
         {stale ? <AlertTriangle size={14} aria-hidden="true" /> : <RefreshCw size={14} aria-hidden="true" className="max-md:hidden" />}
         <span className="max-md:hidden">ClinicCards: оновлено о {at}{stale && `, ${minutes(snap.cardsUpdatedAt, now)} хв тому`}</span>
         <span className="md:hidden">ClinicCards {at}</span>
-      </span>
+      </span>}
       {duty && (
         <>
           <span className="duty-chip max-md:hidden"><Avatar name={duty.name} className="!h-6 !w-6" />Черговий: {duty.name}</span>

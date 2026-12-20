@@ -54,14 +54,15 @@ export function useStored(key, initial) {
 
 // Незавершені відповіді. Лежать у sessionStorage: переживають оновлення сторінки, але зникають із закриттям вкладки,
 // щоб тексти для пацієнтів не лишалися на спільному комп'ютері.
-const DRAFTS = 'panel.drafts';
-export function useDrafts() {
+// Окремо для кожного працівника: після сеансу іншої людини її тексти не покажемо.
+export function useDrafts(meId) {
+  const key = `panel.drafts.${meId}`;
   const [drafts, setDrafts] = useState(() => {
-    try { return JSON.parse(sessionStorage.getItem(DRAFTS)) || {}; } catch { return {}; }
+    try { return JSON.parse(sessionStorage.getItem(key)) || {}; } catch { return {}; }
   });
   useEffect(() => {
-    try { sessionStorage.setItem(DRAFTS, JSON.stringify(drafts)); } catch { /* без збереження */ }
-  }, [drafts]);
+    try { sessionStorage.setItem(key, JSON.stringify(drafts)); } catch { /* без збереження */ }
+  }, [key, drafts]);
   const setDraft = useCallback((id, text) => setDrafts((all) => {
     if (!text) {
       const { [id]: _, ...rest } = all;
@@ -69,7 +70,12 @@ export function useDrafts() {
     }
     return { ...all, [id]: { text, startedAt: all[id]?.startedAt || Date.now() } };
   }), []);
-  return [drafts, setDraft];
+  // Під час виходу панель уже може бути закрита, тож стираємо й саме сховище
+  const clearDrafts = useCallback(() => {
+    setDrafts({});
+    try { sessionStorage.removeItem(key); } catch { /* без збереження */ }
+  }, [key]);
+  return [drafts, setDraft, clearDrafts];
 }
 
 export const UNDO_MS = 5000;
@@ -82,6 +88,12 @@ export function useOutbox(send) {
   const timers = useRef(new Map());
   const sendRef = useRef(send);
   useEffect(() => { sendRef.current = send; });
+
+  // Панель закрилася (сеанс завершився): не надсилаємо, текст лишається в чернетці
+  useEffect(() => {
+    const all = timers.current;
+    return () => { all.forEach(clearTimeout); all.clear(); };
+  }, []);
 
   const drop = (id) => setPending(({ [id]: _, ...rest }) => rest);
   const setError = useCallback((id, text) => setErrors(({ [id]: _, ...rest }) => (text ? { ...rest, [id]: text } : rest)), []);

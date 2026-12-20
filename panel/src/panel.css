@@ -165,6 +165,11 @@
   .empty-icon { @apply grid h-12 w-12 place-items-center rounded-full bg-surface-app text-ink-muted; }
   .empty-title { @apply text-msg font-extrabold text-ink; }
 
+  /* ── Вхід ─────────────────────────────────────────────────── */
+  .login { @apply grid min-h-dvh place-items-center bg-surface-app p-6; }
+  .login-card { @apply grid w-full max-w-[25rem] justify-items-center gap-4 rounded-card border border-ink-line bg-white px-6 py-7 text-center; }
+  .login-icon { @apply grid h-14 w-14 place-items-center rounded-full bg-surface-app text-ink-muted; }
+
   /* ── Сповіщення: угорі, щоб не закривати поле відповіді ──── */
   .toast { @apply fixed inset-x-3 top-28 z-50 mx-auto flex w-fit max-w-[min(30rem,calc(100vw-1.5rem))] items-center gap-3 rounded-thumb bg-ink py-2 pl-4 pr-2 text-sm font-bold text-white shadow-overlay; }
   .toast > .btn { @apply shrink-0; }

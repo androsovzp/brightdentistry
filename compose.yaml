@@ -27,6 +27,7 @@ services:
         required: false       # без файлу бекенд працює без Telegram, на демо-даних ClinicCards
     environment:
       DATABASE_URL: postgresql://bright:bright@db:5432/bright
+      PANEL_URL: http://localhost:5180
     depends_on:
       db:
         condition: service_healthy

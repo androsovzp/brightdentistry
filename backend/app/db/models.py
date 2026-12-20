@@ -118,6 +118,18 @@ class Staff(Base):
         return self.role == "head"
 
 
+class PanelSession(Base):
+    """Вхід у вебпанель. У браузера — випадковий токен у cookie, тут лише його хеш."""
+
+    __tablename__ = "panel_sessions"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    token_sha256: Mapped[str] = mapped_column(String(64), unique=True)
+    staff_id: Mapped[int] = mapped_column(ForeignKey("staff.id"))
+    created_at: Mapped[datetime] = mapped_column(default=_now)
+    expires_at: Mapped[datetime]
+
+
 class AppSetting(Base):
     """Налаштування, які головні адміністратори змінюють у боті («⚙️ Налаштування»). Мають пріоритет над env."""
 
@@ -235,7 +247,7 @@ class DeepLinkToken(Base):
     __tablename__ = "deep_link_tokens"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    kind: Mapped[str] = mapped_column(String(16))  # invite
+    kind: Mapped[str] = mapped_column(String(16))  # invite | staff | panel
     token_sha256: Mapped[str] = mapped_column(String(64), unique=True)
     payload: Mapped[dict[str, Any]] = mapped_column(default=lambda: {})
     created_by: Mapped[int | None] = mapped_column(BigInteger)

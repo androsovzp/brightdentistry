@@ -28,7 +28,7 @@ app/
     cliniccards/       клієнт API (лише GET), демо-режим
   tg/                  роутери, клавіатури, тексти (усі українські рядки — у tg/texts.py)
   jobs/scheduler.py    синхронізація, нагадування, дедлайни, анкети (Europe/Kyiv)
-  api/                 HTTP API для сайту: orders.py — замовлення магазину
+  api/                 HTTP API: orders.py — замовлення магазину, panel.py — вхід у вебпанель
   data/                doctors.yaml, clinic.yaml — каталог лікарів і контакти
 migrations/            Alembic
 tests/                 pytest
@@ -69,6 +69,8 @@ docker compose down -v            # зупинити й стерти локал�
 Піднімаються бекенд і Postgres 17, як на Render; міграції виконуються під час старту. Без додаткових налаштувань `BOT_RUN_MODE=off`: працюють лише API й база, а Telegram і фонові задачі вимкнено.
 
 Щоб увімкнути бота, створіть `backend/.env.local` з `.env.example`, впишіть токен **тестового** бота і свій ID, тоді ще раз `docker compose up -d`. Кореневий `.env.local` Docker навмисно не читає: у ньому може бути бойовий токен. Тому для `CLINICCARDS_MODE=live` ключ ClinicCards теж треба вписати в `backend/.env.local`.
+
+Увійти в панель без бота: `docker compose exec backend python -m app.dev_login`.
 
 Запит до бази: `docker compose exec db psql -U bright`.
 
@@ -172,6 +174,8 @@ rm gen.db
 | `CC_EMPTY_NOTE_TEXT` | `Bright Bot` | ClinicCards не міняє статус візиту з порожнім коментарем. Бот підставляє цей текст лише в зовсім порожній коментар, наявний не змінює. Порожнє значення — рецепція отримає сповіщення змінити статус вручну |
 | `SURVEYS_ENABLED` | `false` | автоматичні анкети після статусу VISITED |
 | `CALL_QUEUE_AUTOFILL_ENABLED` | `false` | о 18:00 у чергу дзвінків потрапляють завтрашні пацієнти без бота |
+| `PANEL_URL` | порожньо | Адреса вебпанелі. Порожньо — панель вимкнено: немає ні кнопки в боті, ні `/api/panel` |
+| `PANEL_SESSION_HOURS` | `12` | Скільки годин діє вхід у панель |
 | `PHONE_AUTOCONFIRM_SINGLE` | `false` | автопідтвердження прив'язки, якщо за номером знайдено одну картку |
 
 **Що варто знати про Render:**

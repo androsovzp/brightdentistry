@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
-import { Hammer } from 'lucide-react';
+import { Hammer, MessageCircle } from 'lucide-react';
 import { DemoBar } from './components/DemoBar.jsx';
 import { canOpen, SECTIONS, Shell, StatusStrips, Topbar } from './components/Shell.jsx';
 import { EmptyState, Modal, Toast } from './components/ui.jsx';
@@ -12,7 +12,7 @@ const KEYS = [
   [['Ctrl', 'Enter'], 'надіслати'], [['Esc'], 'скасувати надсилання або вийти з поля'], [['?'], 'ця підказка'],
 ];
 
-export default function App({ api }) {
+export default function App({ api, onLogout }) {
   const snap = useSyncExternalStore(api.subscribe, api.getState);
   const [route, navigate] = useRoute();
   const now = useNow();
@@ -20,7 +20,7 @@ export default function App({ api }) {
   const wide = useMedia('(min-width: 1280px)');
   const [density, setDensity] = useStored('panel.density', 'auto');
   const [collapsed, setCollapsed] = useStored('panel.collapsed', 'false');
-  const [drafts, setDraft] = useDrafts();
+  const [drafts, setDraft, clearDrafts] = useDrafts(snap.meId);
   const [toast, setToast] = useState(null);
   const [keys, setKeys] = useState(false);
   const [demoBar, setDemoBar] = useState(() => Boolean(api.demo) && !new URLSearchParams(window.location.search).has('nobar'));
@@ -60,6 +60,13 @@ export default function App({ api }) {
     setRefreshing(false);
   };
 
+  const logout = onLogout && (async () => {
+    try {
+      await onLogout();
+      clearDrafts();
+    } catch (e) { setToast({ text: `Не вдалося вийти: ${e.message}` }); }
+  });
+
   return (
     <div className="flex h-dvh flex-col">
       {demoBar && <DemoBar api={api} snap={snap} dialogId={dialogId} onHide={() => setDemoBar(false)} />}
@@ -67,11 +74,19 @@ export default function App({ api }) {
         <Shell
           snap={snap} current={section.id} counts={counts} density={density} setDensity={setDensity}
           collapsed={collapsed === 'true'} setCollapsed={(v) => setCollapsed(String(v))} hideNav={inConversation} onKeys={showKeys}
+          onLogout={logout} sending={Object.keys(outbox.pending).length > 0} draftCount={Object.keys(drafts).length}
         >
           {!inConversation && <Topbar title={section.label} snap={snap} now={now} />}
           <StatusStrips snap={snap} onRetry={api.reconnect} onRefreshCards={refreshCards} refreshing={refreshing} />
           <main className="flex min-h-0 flex-1 flex-col">
-            {isDialogs ? (
+            {isDialogs && api.pending ? (
+              <EmptyState
+                icon={MessageCircle} title="Розмови ще підключаємо"
+                action={<a className="btn-secondary btn-xs" href="?demo#/dialogs">Подивитися на вигаданих даних</a>}
+              >
+                Вхід уже справжній. Пацієнтам поки відповідайте в боті.
+              </EmptyState>
+            ) : isDialogs ? (
               <DialogsScreen
                 api={api} snap={snap} now={now} route={route} navigate={navigate} drafts={drafts} setDraft={setDraft} outbox={outbox}
                 notify={setToast} wide={wide} narrow={narrow} onKeys={showKeys}

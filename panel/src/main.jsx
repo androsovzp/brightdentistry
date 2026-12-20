@@ -1,17 +1,25 @@
-import { StrictMode } from 'react';
+import { StrictMode, useMemo } from 'react';
 import { createRoot } from 'react-dom/client';
 import '@fontsource/manrope/500.css';
 import '@fontsource/manrope/700.css';
 import '@fontsource/manrope/800.css';
 import './styles.css';
 import App from './App.jsx';
-import { createDemoServer } from './api/demo.js';
+import { createServer } from './api/client.js';
+import { Gate } from './auth/Gate.jsx';
 
-// Єдине місце, де обираємо джерело даних. Справжній сервер матиме ті самі методи.
-const api = createDemoServer();
+function Live({ me, logout }) {
+  const api = useMemo(() => createServer(me), [me]);
+  return <App api={api} onLogout={logout} />;
+}
 
-createRoot(document.getElementById('root')).render(
-  <StrictMode>
-    <App api={api} />
-  </StrictMode>,
-);
+const root = createRoot(document.getElementById('root'));
+const render = (node) => root.render(<StrictMode>{node}</StrictMode>);
+
+// ?demo — вигадані люди й розмови без входу. Демо-дані завантажуються лише тоді.
+if (new URLSearchParams(window.location.search).has('demo')) {
+  import('./api/demo.js').then(({ createDemoServer }) => render(<App api={createDemoServer()} />));
+} else {
+  // key: інша людина в тій самій вкладці починає з чистого екрана
+  render(<Gate>{(me, logout) => <Live key={me.id} me={me} logout={logout} />}</Gate>);
+}

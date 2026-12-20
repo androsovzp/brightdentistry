@@ -1,0 +1,87 @@
+"""API вебпанелі команди: вхід, сесія, вихід. Працює, лише якщо задано PANEL_URL."""
+from __future__ import annotations
+
+import logging
+from typing import Annotated
+
+from aiogram.exceptions import TelegramAPIError
+from fastapi import APIRouter, Cookie, Depends, Header, HTTPException, Response
+from pydantic import BaseModel, StringConstraints
+
+from app.config import get_settings
+from app.db.models import Staff
+from app.db.session import session_scope
+from app.services import panel
+from app.tg.dispatcher import get_bot
+
+log = logging.getLogger("panel")
+
+COOKIE, COOKIE_PATH = "bright_panel", "/api/panel"
+Token = Annotated[str | None, Cookie(alias=COOKIE)]
+
+
+def enabled(response: Response) -> None:
+    if not get_settings().panel_base:
+        raise HTTPException(status_code=404)
+    response.headers["Cache-Control"] = "no-store"
+
+
+def same_site(x_panel: Annotated[str, Header()] = "") -> None:
+    """Чужа сторінка не може додати свій заголовок без дозволу CORS, якого ми не даємо. Це друга лінія після SameSite."""
+    if not x_panel:
+        raise HTTPException(status_code=403, detail="forbidden")
+
+
+router = APIRouter(prefix=COOKIE_PATH, dependencies=[Depends(enabled)])
+
+
+class LoginIn(BaseModel):
+    code: Annotated[str, StringConstraints(min_length=1, max_length=32)]
+
+
+def _me(staff: Staff) -> dict:
+    return {"id": staff.id, "name": staff.signature, "role": staff.role, "canEditTexts": staff.is_head or staff.can_edit_texts}
+
+
+async def _login_url() -> str | None:
+    """Посилання на бота. None — Telegram вимкнено або не відповідає: лишається вхід за кодом."""
+    if get_settings().bot_run_mode == "off":
+        return None
+    try:
+        return f"https://t.me/{(await get_bot().me()).username}?start={panel.START_PAYLOAD}"
+    except TelegramAPIError:
+        log.warning("Telegram is unavailable, the panel shows code login only")
+        return None
+
+
+@router.get("/session")
+async def get_session(token: Token = None) -> dict:
+    async with session_scope() as session:
+        staff = await panel.session_staff(session, token)
+        if staff is not None and staff.active:
+            return {"me": _me(staff)}
+    return {"me": None, "disabled": staff is not None, "loginUrl": await _login_url()}
+
+
+@router.post("/login", dependencies=[Depends(same_site)])
+async def login(payload: LoginIn, response: Response, token: Token = None) -> dict:
+    s = get_settings()
+    async with session_scope() as session:
+        result = await panel.login(session, payload.code)
+        if result is None:
+            raise HTTPException(status_code=400, detail="bad code")
+        await panel.logout(session, token)  # у цьому браузері міг лишитися вхід іншої людини
+        raw, staff = result
+        me = _me(staff)
+    response.set_cookie(COOKIE, raw, max_age=s.panel_session_hours * 3600, path=COOKIE_PATH, httponly=True, samesite="strict",
+                        secure=s.panel_base.startswith("https://"))
+    log.info("Panel login: staff %d", me["id"])
+    return {"me": me}
+
+
+@router.post("/logout", dependencies=[Depends(same_site)])
+async def logout(response: Response, token: Token = None) -> dict:
+    async with session_scope() as session:
+        await panel.logout(session, token)
+    response.delete_cookie(COOKIE, path=COOKIE_PATH)
+    return {"ok": True}

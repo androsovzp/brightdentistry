@@ -1,13 +1,7 @@
 // Демо-сервер: тримає вигадані розмови в пам'яті й поводиться як майбутній бекенд.
 // Екрани знають лише про методи нижче (перелік — у panel/README.md), тож замінити його на справжній можна без змін в екранах.
+import { OfflineError } from './client.js';
 import { buildDialogs, ME, nextId, SOURCES, STAFF } from './demoData.js';
-
-export class OfflineError extends Error {
-  constructor() {
-    super("немає зв'язку");
-    this.name = 'OfflineError';
-  }
-}
 
 export function createDemoServer({ now = () => Date.now(), latency = 600 } = {}) {
   const listeners = new Set();

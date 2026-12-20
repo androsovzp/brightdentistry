@@ -38,7 +38,7 @@ class SurveyCb(CallbackData, prefix="sv"):
 
 # ---------------- Адмінка
 class AdmCb(CallbackData, prefix="a"):
-    s: str  # home | msgs | patients | calls | reminders | reports | sync | links | stats | traffic | settings
+    s: str  # home | msgs | patients | calls | reminders | reports | sync | links | stats | traffic | settings | panel
 
 
 class QueueCb(CallbackData, prefix="dq"):
