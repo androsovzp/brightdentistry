@@ -1,127 +1,118 @@
-@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=Outfit:wght@400;500;600;700;800&display=swap');
+/*
+ * Базові стилі й компонентні класи дизайн-системи. Токени — styles/tokens.js, правила — docs/design-system/components.md.
+ * Шрифт Manrope підключено в pages/_app.jsx з власного домену.
+ */
 
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
 @layer base {
-  html {
-    font-family: 'Plus Jakarta Sans', sans-serif;
-    scroll-behavior: smooth;
-  }
-  
-  body {
-    @apply bg-slate-50 text-slate-800 antialiased min-h-screen selection:bg-brand-200 selection:text-brand-900;
-  }
+  html { @apply font-sans; -webkit-text-size-adjust: 100%; }
+  body { @apply bg-paper-warm text-ink text-body antialiased min-h-screen; }
+  h1, h2, h3 { text-wrap: balance; }
+  /* Іконки Lucide — однакова товщина лінії скрізь */
+  .lucide { stroke-width: 1.75; }
+  /* Сторінка не прокручується під відкритим діалогом */
+  body:has(dialog[open]) { overflow: hidden; }
+  ::selection { @apply bg-pink-200 text-pink-900; }
 
-  h1, h2, h3, h4, .font-heading {
-    font-family: 'Outfit', sans-serif;
-  }
-}
+  /* Видимий фокус з клавіатури — подвійне кільце, працює на білому й на рожевому */
+  :focus-visible { outline: none; }
+  :focus-visible:not(.field) { box-shadow: theme('boxShadow.focus') !important; } /* поле має власне кільце; !important — щоб не програти shadow-card */
 
-/* Custom animations & smooth transitions */
-.bg-gradient-pink-soft {
-  background: linear-gradient(135deg, #fff5f8 0%, #fce7f3 50%, #fdf2f8 100%);
-}
+  /* Ціни — цифри однакової ширини */
+  .tabular { font-variant-numeric: tabular-nums; }
 
-.bg-gradient-hero {
-  background: radial-gradient(circle at 80% 20%, rgba(251, 207, 232, 0.45) 0%, rgba(253, 242, 248, 0.85) 50%, #ffffff 100%);
-}
-
-.bg-glass {
-  background: rgba(255, 255, 255, 0.85);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-}
-
-.hover-lift {
-  transition: transform 0.25s cubic-bezier(0.4, 0, 0.2, 1), box-shadow 0.25s cubic-bezier(0.4, 0, 0.2, 1);
-}
-
-.hover-lift:hover {
-  transform: translateY(-4px);
-  box-shadow: 0 12px 25px -5px rgba(236, 72, 153, 0.22);
-}
-
-/* Pink Sparkle Glow Mode (Subtle & Soft) */
-.pink-sparkle-glow {
-  box-shadow: inset 0 0 25px rgba(251, 207, 232, 0.3);
-}
-
-/* Infinite Marquee Ticker */
-.animate-marquee {
-  display: inline-flex;
-  white-space: nowrap;
-  animation: marquee 30s linear infinite;
-}
-
-.animate-marquee:hover {
-  animation-play-state: paused;
-}
-
-@keyframes marquee {
-  0% {
-    transform: translateX(0%);
-  }
-  100% {
-    transform: translateX(-50%);
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
   }
 }
 
-/* Floating Sparkle Particles */
-@keyframes float-sparkle {
-  0%, 100% {
-    transform: translateY(0px) rotate(0deg) scale(1);
-    opacity: 0.8;
+@layer components {
+  /* ── Кнопки ─────────────────────────────────────────────── */
+  .btn {
+    @apply inline-flex items-center justify-center gap-2 min-h-12 px-[22px] rounded-full
+           border-2 border-transparent text-base font-extrabold leading-none whitespace-nowrap
+           transition-colors duration-fast ease-soft select-none;
   }
-  50% {
-    transform: translateY(-12px) rotate(15deg) scale(1.15);
-    opacity: 1;
+  .btn-sm { @apply min-h-10 px-4 text-sm; }
+  .btn-primary { @apply btn bg-pink-600 text-white hover:bg-pink-700 active:bg-pink-800 active:scale-[.98]; }
+  .btn-secondary { @apply btn bg-white text-pink-700 border-pink-200 hover:bg-pink-50 hover:border-pink-600 active:bg-pink-100; }
+  .btn-text { @apply btn px-2 bg-transparent text-pink-600 underline underline-offset-4 decoration-2 hover:text-pink-800; }
+  .btn-icon { @apply btn w-tap min-h-tap p-0 bg-white text-ink border border-ink-line hover:bg-pink-50 hover:text-pink-700; }
+  .btn-on-pink { @apply btn bg-white text-pink-700 hover:bg-pink-50; }
+  .btn-outline-on-pink { @apply btn bg-transparent text-white border-white/70 hover:bg-white/10; }
+  .btn:disabled, .btn[aria-disabled='true'] {
+    @apply bg-stock-soft text-ink-muted border-transparent cursor-not-allowed active:scale-100;
   }
+
+  /* ── Бейджі (не більше двох на картці) ─────────────────── */
+  .badge { @apply inline-flex items-center gap-1 h-6 px-[9px] rounded-field text-micro font-extrabold whitespace-nowrap; }
+  .badge-sale { @apply badge bg-sun text-ink; }
+  .badge-hit { @apply badge bg-pink-600 text-white; }
+  .badge-age { @apply badge bg-pink-100 text-pink-800; }
+  .badge-oos { @apply badge bg-stock-soft text-stock-out; }
+
+  /* ── Ціна ──────────────────────────────────────────────── */
+  .price { @apply flex flex-wrap items-baseline gap-x-2 gap-y-1 tabular-nums; }
+  .price-now { @apply font-extrabold whitespace-nowrap; }
+  .price-old { @apply text-ink-muted line-through font-medium whitespace-nowrap; }
+
+  /* ── Чіпс фільтра ─────────────────────────────────────── */
+  .chip {
+    @apply inline-flex items-center gap-1.5 min-h-10 px-3.5 rounded-full border-[1.5px] border-ink-line
+           bg-white text-sm font-bold text-ink hover:border-pink-300;
+  }
+  .chip[aria-pressed='true'], .chip[aria-current='page'] { @apply bg-pink-100 border-pink-600 text-pink-800; }
+  .chip:disabled { @apply text-ink-muted border-dashed cursor-default hover:border-ink-line; }
+  .chip-active { @apply chip bg-pink-600 border-pink-600 text-white hover:border-pink-600; }
+
+  /* ── Поле форми ───────────────────────────────────────── */
+  .field-label { @apply block text-sm font-bold mb-1.5; }
+  .field {
+    @apply w-full h-12 px-3.5 rounded-field border-[1.5px] border-ink-field bg-white text-base text-ink
+           placeholder:text-ink-muted focus:outline-none focus:border-pink-600 focus:ring-[3px] focus:ring-pink-100;
+  }
+  .field[aria-invalid='true'] { @apply border-danger bg-danger-soft; }
+  .field-error { @apply flex items-center gap-1.5 mt-1.5 text-small font-bold text-danger; }
+  .field-hint { @apply mt-1.5 text-small text-ink-muted; }
+
+  /* ── Картка товару (каркас) ───────────────────────────── */
+  .product-card { @apply relative flex flex-col overflow-hidden rounded-card bg-white text-ink shadow-card transition-shadow duration-base hover:shadow-raised; }
+  .product-photo { @apply aspect-product flex items-center justify-center bg-white p-[10%] border-b border-[#F6EEF2]; }
+  .product-photo img { @apply max-h-full object-contain mix-blend-multiply; }
+  .product-title { @apply text-card-title min-h-[2.7em]; }
+
+  /* ── Діалоги: кошик, меню, пошук, швидкий перегляд ────── */
+  .dialog { @apply max-w-none max-h-none m-0 p-0 bg-paper text-ink shadow-overlay; }
+  .dialog[open] { animation: dialog-in 180ms cubic-bezier(.2,.8,.2,1); }
+  .dialog::backdrop { background: rgb(43 26 39 / .5); }
+
+  /* ── Сторінка ─────────────────────────────────────────── */
+  .container-page { @apply w-full max-w-content mx-auto px-4 md:px-6; }
+  .product-grid { @apply grid grid-cols-2 gap-2.5 md:grid-cols-3 md:gap-4 xl:grid-cols-4; }
+  .heading-1 { @apply text-h1-m md:text-h1; }
+  .heading-2 { @apply text-h2-m md:text-h2; }
+  .link { @apply font-bold text-pink-600 underline underline-offset-4 hover:text-pink-800; }
+  .no-scrollbar { scrollbar-width: none; }
+  .no-scrollbar::-webkit-scrollbar { display: none; }
 }
 
-.animate-float-sparkle {
-  animation: float-sparkle 4s ease-in-out infinite;
+@keyframes dialog-in {
+  from { opacity: 0; transform: translateY(8px); }
+}
+@keyframes pop {
+  50% { transform: scale(1.12); }
 }
 
-/* Fun Sticker Tilt */
-.sticker-badge {
-  transition: transform 0.2s ease, box-shadow 0.2s ease;
-}
-.sticker-badge:hover {
-  transform: rotate(-3deg) scale(1.08);
-}
-
-/* Custom scrollbar */
-::-webkit-scrollbar {
-  width: 8px;
-}
-::-webkit-scrollbar-track {
-  background: #fdf2f8;
-}
-::-webkit-scrollbar-thumb {
-  background: #f472b6;
-  border-radius: 4px;
-}
-::-webkit-scrollbar-thumb:hover {
-  background: #db2777;
-}
-
-/* Horizontally scrollable chip strips without a visible scrollbar */
-.no-scrollbar {
-  scrollbar-width: none;
-}
-.no-scrollbar::-webkit-scrollbar {
-  display: none;
-}
-
-/* Printing (e.g. the /price page): keep only the page content */
+/* Друк (прайс): лише вміст сторінки, чорним по білому */
 @media print {
-  header,
-  footer {
-    display: none !important;
-  }
-  body {
-    background: #fff !important;
-  }
+  header, footer { display: none !important; }
+  body { background: #fff !important; }
 }

@@ -68,7 +68,7 @@ export default function AdminLayout({ children, title = 'Панель Адмін
     return (
       <div className="min-h-screen bg-rose-50/40 flex items-center justify-center">
         <div className="flex flex-col items-center gap-3">
-          <div className="w-10 h-10 border-4 border-brand-500 border-t-transparent rounded-full animate-spin"></div>
+          <div className="w-10 h-10 border-4 border-pink-600 border-t-transparent rounded-full animate-spin"></div>
           <p className="text-xs font-bold text-slate-600">Перевірка доступу...</p>
         </div>
       </div>
@@ -84,14 +84,14 @@ export default function AdminLayout({ children, title = 'Панель Адмін
       {/* Mobile Top Header */}
       <div className="md:hidden bg-white border-b border-rose-100 p-4 flex items-center justify-between sticky top-0 z-30 shadow-sm">
         <Link href="/admin" className="flex items-center gap-2">
-          <div className="w-8 h-8 rounded-xl bg-brand-500 text-white flex items-center justify-center font-bold text-sm">
+          <div className="w-8 h-8 rounded-xl bg-pink-600 text-white flex items-center justify-center font-bold text-sm">
             BD
           </div>
           <span className="font-extrabold text-sm text-slate-900">Admin Panel</span>
         </Link>
         <button
           onClick={() => setIsMobileOpen(!isMobileOpen)}
-          className="p-2 text-slate-600 hover:text-brand-600 rounded-lg hover:bg-rose-50"
+          className="p-2 text-slate-600 hover:text-pink-700 rounded-lg hover:bg-rose-50"
         >
           {isMobileOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
         </button>
@@ -107,7 +107,7 @@ export default function AdminLayout({ children, title = 'Панель Адмін
           {/* Logo Branding */}
           <div className="flex items-center gap-3 pb-4 border-b border-rose-100">
             <img src="/images/logo.svg" alt="Bright Dentistry" className="h-9 object-contain" />
-            <span className="bg-rose-100 text-brand-700 text-[10px] font-extrabold px-2 py-0.5 rounded-full uppercase tracking-wider">
+            <span className="bg-rose-100 text-pink-700 text-[10px] font-extrabold px-2 py-0.5 rounded-full uppercase tracking-wider">
               Адмін
             </span>
           </div>
@@ -124,8 +124,8 @@ export default function AdminLayout({ children, title = 'Панель Адмін
                   onClick={() => setIsMobileOpen(false)}
                   className={`flex items-center gap-3 px-3.5 py-2.5 rounded-2xl text-xs font-bold transition-all ${
                     isActive
-                      ? 'bg-brand-500 text-white shadow-pink-soft'
-                      : 'text-slate-600 hover:bg-rose-50 hover:text-brand-600'
+                      ? 'bg-pink-600 text-white shadow-card'
+                      : 'text-slate-600 hover:bg-rose-50 hover:text-pink-700'
                   }`}
                 >
                   <Icon className="w-4 h-4 shrink-0" />
@@ -141,9 +141,9 @@ export default function AdminLayout({ children, title = 'Панель Адмін
           <Link
             href="/"
             target="_blank"
-            className="flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-rose-50 hover:text-brand-600 transition-colors"
+            className="flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-rose-50 hover:text-pink-700 transition-colors"
           >
-            <Store className="w-4 h-4 text-brand-500" />
+            <Store className="w-4 h-4 text-pink-600" />
             <span>Перейти до Магазину</span>
           </Link>
           <button
@@ -161,7 +161,7 @@ export default function AdminLayout({ children, title = 'Панель Адмін
         {/* Top Breadcrumb Header */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-rose-100">
           <div>
-            <h1 className="font-heading font-extrabold text-2xl sm:text-3xl text-slate-900">
+            <h1 className="font-extrabold text-2xl sm:text-3xl text-slate-900">
               {title}
             </h1>
             <p className="text-xs text-slate-500 mt-1">

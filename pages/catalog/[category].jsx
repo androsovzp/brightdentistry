@@ -1,89 +1,29 @@
-import React from 'react';
-import Head from 'next/head';
-import Link from 'next/link';
-import ProductCard from '@/components/ProductCard';
-import { getProducts, getCategories, getProductsByCategory } from '@/lib/data';
-import { ArrowLeft, Sparkles } from 'lucide-react';
+import Seo from '@/components/Seo';
+import CatalogView from '@/components/CatalogView';
+import { getProductsByCategory } from '@/lib/data';
+import { categories, categoryHref } from '@/lib/categories';
 
-export async function getStaticPaths() {
-  const categories = getCategories();
-  const paths = categories.map((cat) => ({
-    params: { category: cat.name },
-  }));
-
+export function getStaticPaths() {
   return {
-    paths,
+    paths: categories.map(({ name }) => ({ params: { category: name } })),
     fallback: false,
   };
 }
 
-export async function getStaticProps({ params }) {
-  const categoryName = params.category;
-  const products = getProductsByCategory(categoryName);
-  const categories = getCategories();
-
+export function getStaticProps({ params }) {
   return {
     props: {
-      categoryName,
-      products,
-      categories,
+      category: categories.find(({ name }) => name === params.category),
+      products: getProductsByCategory(params.category),
     },
   };
 }
 
-export default function CategoryPage({ categoryName, products, categories }) {
+export default function CategoryPage({ category, products }) {
   return (
     <>
-      <Head>
-        <title>{categoryName} — Каталог Bright Dentistry</title>
-      </Head>
-
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
-        
-        {/* Back Link */}
-        <Link
-          href="/catalog"
-          className="inline-flex items-center gap-2 text-xs font-bold text-slate-600 hover:text-brand-600 transition-colors"
-        >
-          <ArrowLeft className="w-4 h-4" /> Назад до всіх категорій
-        </Link>
-
-        {/* Category Header */}
-        <div className="bg-gradient-to-r from-rose-100/80 via-rose-50 to-white rounded-3xl p-6 sm:p-8 border border-rose-100 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-          <div>
-            <h1 className="font-heading font-extrabold text-3xl sm:text-4xl text-slate-900">
-              {categoryName}
-            </h1>
-            <p className="text-xs text-slate-500 mt-1">
-              Знайдено <strong className="text-brand-600">{products.length}</strong> найменувань у цій категорії
-            </p>
-          </div>
-
-          <div className="flex flex-wrap gap-2">
-            {categories.map((cat) => (
-              <Link
-                key={cat.name}
-                href={`/catalog/${encodeURIComponent(cat.name)}`}
-                className={`px-3 py-1.5 rounded-full text-xs font-bold transition-all ${
-                  cat.name === categoryName
-                    ? 'bg-brand-500 text-white shadow-sm'
-                    : 'bg-white text-slate-600 hover:bg-rose-50 border border-rose-100'
-                }`}
-              >
-                {cat.name}
-              </Link>
-            ))}
-          </div>
-        </div>
-
-        {/* Products Grid */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6">
-          {products.map((product) => (
-            <ProductCard key={product.id} product={product} categoryContext={categoryName} />
-          ))}
-        </div>
-
-      </div>
+      <Seo title={category.name} description={category.description} path={categoryHref(category.name)} />
+      <CatalogView key={category.name} category={category} products={products} />
     </>
   );
 }

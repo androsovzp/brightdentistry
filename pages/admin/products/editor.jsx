@@ -400,7 +400,7 @@ export default function ProductEditorPage() {
         {/* Back Link */}
         <button
           onClick={() => router.push('/admin/products')}
-          className="inline-flex items-center gap-2 text-xs font-bold text-slate-600 hover:text-brand-600 transition-colors"
+          className="inline-flex items-center gap-2 text-xs font-bold text-slate-600 hover:text-pink-700 transition-colors"
         >
           <ArrowLeft className="w-4 h-4" /> Повернутися до списку товарів
         </button>
@@ -409,10 +409,10 @@ export default function ProductEditorPage() {
         <div className="bg-white rounded-3xl border border-rose-100 p-6 sm:p-8 shadow-sm space-y-6 relative overflow-hidden">
           {/* Full Card Loading Overlay */}
           {(uploading || saving) && (
-            <div className="absolute inset-0 bg-white/85 backdrop-blur-[2px] z-30 flex flex-col items-center justify-center p-6 text-center animate-in fade-in duration-200">
+            <div className="absolute inset-0 bg-white/85 backdrop-blur-[2px] z-30 flex flex-col items-center justify-center p-6 text-center duration-200">
               <div className="bg-white border border-rose-100 shadow-xl rounded-3xl p-8 max-w-sm w-full flex flex-col items-center space-y-4">
-                <div className="w-14 h-14 rounded-2xl bg-rose-50 border border-rose-100 flex items-center justify-center text-brand-600 shadow-inner">
-                  <Loader2 className="w-7 h-7 animate-spin text-brand-600" />
+                <div className="w-14 h-14 rounded-2xl bg-rose-50 border border-rose-100 flex items-center justify-center text-pink-600 shadow-inner">
+                  <Loader2 className="w-7 h-7 animate-spin text-pink-600" />
                 </div>
                 <div className="space-y-1.5">
                   <h4 className="font-bold text-slate-800 text-sm">
@@ -434,7 +434,7 @@ export default function ProductEditorPage() {
                     </div>
                     <div className="w-full bg-rose-100 h-2 rounded-full overflow-hidden">
                       <div
-                        className="bg-gradient-to-r from-brand-500 to-rosebrand-500 h-full rounded-full transition-all duration-300"
+                        className="bg-gradient-to-r from-pink-600 to-pink-500 h-full rounded-full transition-all duration-300"
                         style={{
                           width: `${Math.round((uploadProgress.current / uploadProgress.total) * 100)}%`,
                         }}
@@ -479,7 +479,7 @@ export default function ProductEditorPage() {
                     console.log('🔢 [Field: Code]:', e.target.value);
                   }}
                   required
-                  className="w-full px-4 py-2.5 bg-rose-50/50 hover:bg-rose-50 focus:bg-white border border-rose-200 rounded-2xl text-xs font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-400"
+                  className="w-full px-4 py-2.5 bg-rose-50/50 hover:bg-rose-50 focus:bg-white border border-rose-200 rounded-2xl text-xs font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-pink-400"
                 />
                 <span className="text-[10px] text-slate-400 mt-1 block">
                   Унікальний номер для пошуку та генерації фото
@@ -499,7 +499,7 @@ export default function ProductEditorPage() {
                         key={cat.name}
                         className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-semibold cursor-pointer transition-colors ${
                           checked
-                            ? 'bg-brand-500 border-brand-500 text-white'
+                            ? 'bg-pink-600 border-pink-600 text-white'
                             : 'bg-rose-50/50 border-rose-200 text-slate-700 hover:bg-rose-50'
                         }`}
                       >
@@ -534,7 +534,7 @@ export default function ProductEditorPage() {
                     console.log('✏️ [Field: Title]:', e.target.value);
                   }}
                   required
-                  className="w-full px-4 py-2.5 bg-rose-50/50 hover:bg-rose-50 focus:bg-white border border-rose-200 rounded-2xl text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-400"
+                  className="w-full px-4 py-2.5 bg-rose-50/50 hover:bg-rose-50 focus:bg-white border border-rose-200 rounded-2xl text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-pink-400"
                 />
               </div>
 
@@ -550,7 +550,7 @@ export default function ProductEditorPage() {
                   onChange={(e) => setFormData({ ...formData, basePrice: e.target.value })}
                   required
                   min="0"
-                  className="w-full px-4 py-2.5 bg-rose-50/50 hover:bg-rose-50 focus:bg-white border border-rose-200 rounded-2xl text-xs font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-400"
+                  className="w-full px-4 py-2.5 bg-rose-50/50 hover:bg-rose-50 focus:bg-white border border-rose-200 rounded-2xl text-xs font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-pink-400"
                 />
                 <span className="text-[10px] text-slate-400 mt-1 block">Звичайна ціна, без знижки</span>
               </div>
@@ -577,7 +577,7 @@ export default function ProductEditorPage() {
                         }
                         className={`px-3 py-2.5 text-xs font-bold transition-colors ${
                           formData.discountType === option.value
-                            ? 'bg-brand-500 text-white'
+                            ? 'bg-pink-600 text-white'
                             : 'bg-rose-50/50 text-slate-600 hover:bg-rose-50'
                         }`}
                       >
@@ -592,7 +592,7 @@ export default function ProductEditorPage() {
                       value={formData.discountValue}
                       onChange={(e) => setFormData({ ...formData, discountValue: e.target.value })}
                       min="0"
-                      className="w-full px-4 py-2.5 bg-rose-50/50 hover:bg-rose-50 focus:bg-white border border-rose-200 rounded-2xl text-xs font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-400"
+                      className="w-full px-4 py-2.5 bg-rose-50/50 hover:bg-rose-50 focus:bg-white border border-rose-200 rounded-2xl text-xs font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-pink-400"
                     />
                   )}
                 </div>
@@ -627,7 +627,7 @@ export default function ProductEditorPage() {
                       setFormData({ ...formData, inStock: e.target.checked });
                       console.log('📦 [Field: InStock]:', e.target.checked);
                     }}
-                    className="w-5 h-5 text-brand-600 rounded-lg border-rose-300 focus:ring-brand-400 cursor-pointer"
+                    className="w-5 h-5 text-pink-600 rounded-lg border-rose-300 focus:ring-pink-400 cursor-pointer"
                   />
                   <span className="text-xs font-bold text-slate-800">Товар є в наявності</span>
                 </label>
@@ -644,7 +644,7 @@ export default function ProductEditorPage() {
                     setFormData({ ...formData, description: e.target.value });
                     console.log('📝 [Field: Description]:', `${e.target.value.slice(0, 40)}...`);
                   }}
-                  className="w-full px-4 py-3 bg-rose-50/50 hover:bg-rose-50 focus:bg-white border border-rose-200 rounded-2xl text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-400 leading-relaxed"
+                  className="w-full px-4 py-3 bg-rose-50/50 hover:bg-rose-50 focus:bg-white border border-rose-200 rounded-2xl text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-pink-400 leading-relaxed"
                 />
               </div>
 
@@ -653,7 +653,7 @@ export default function ProductEditorPage() {
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                   <div>
                     <h3 className="text-sm font-bold text-slate-800 flex items-center gap-2">
-                      <ImageIcon className="w-4 h-4 text-brand-500" />
+                      <ImageIcon className="w-4 h-4 text-pink-600" />
                       <span>Галерея фотографій товару</span>
                     </h3>
                     <p className="text-[11px] text-slate-400">
@@ -661,7 +661,7 @@ export default function ProductEditorPage() {
                     </p>
                   </div>
                   <div className="flex items-center gap-2">
-                    <span className="px-2.5 py-1 rounded-full bg-rose-100 text-brand-800 text-xs font-bold">
+                    <span className="px-2.5 py-1 rounded-full bg-rose-100 text-pink-800 text-xs font-bold">
                       📸 Фото: {formData.images.length}
                     </span>
                     {formData.images.length > 0 && (
@@ -688,8 +688,8 @@ export default function ProductEditorPage() {
                   onClick={() => fileInputRef.current?.click()}
                   className={`border-2 border-dashed rounded-3xl p-6 sm:p-8 text-center cursor-pointer transition-all ${
                     isDragging
-                      ? 'border-brand-500 bg-rose-100/70 scale-[1.01]'
-                      : 'border-rose-200 bg-rose-50/40 hover:bg-rose-50 hover:border-brand-300'
+                      ? 'border-pink-600 bg-rose-100/70 scale-[1.01]'
+                      : 'border-rose-200 bg-rose-50/40 hover:bg-rose-50 hover:border-pink-300'
                   }`}
                 >
                   <input
@@ -702,7 +702,7 @@ export default function ProductEditorPage() {
                     className="hidden"
                   />
                   <div className="flex flex-col items-center justify-center space-y-3">
-                    <div className="w-14 h-14 rounded-2xl bg-white border border-rose-100 shadow-sm flex items-center justify-center text-brand-500 group-hover:scale-110 transition-transform">
+                    <div className="w-14 h-14 rounded-2xl bg-white border border-rose-100 shadow-sm flex items-center justify-center text-pink-600 group-hover:scale-110 transition-transform">
                       <Upload className="w-7 h-7" />
                     </div>
                     <div>
@@ -715,7 +715,7 @@ export default function ProductEditorPage() {
                         Підтримуються JPG, PNG, WebP. Автоматично конвертуються у швидкий WebP для сайту.
                       </p>
                     </div>
-                    <div className="inline-flex items-center gap-1.5 px-4 py-2 bg-brand-500 hover:bg-brand-600 text-white rounded-full text-xs font-bold shadow-pink-soft">
+                    <div className="inline-flex items-center gap-1.5 px-4 py-2 bg-pink-600 hover:bg-pink-700 text-white rounded-full text-xs font-bold shadow-card">
                       <Plus className="w-4 h-4" /> Вибрати файли з комп’ютера
                     </div>
                   </div>
@@ -733,7 +733,7 @@ export default function ProductEditorPage() {
                             key={`${imgUrl}-${index}`}
                             className={`group relative bg-white rounded-2xl border ${
                               isPrimary
-                                ? 'border-brand-400 ring-2 ring-brand-300 shadow-md'
+                                ? 'border-pink-400 ring-2 ring-pink-300 shadow-md'
                                 : 'border-rose-100 hover:border-rose-300'
                             } p-2 flex flex-col justify-between overflow-hidden transition-all`}
                           >
@@ -751,7 +751,7 @@ export default function ProductEditorPage() {
                               {/* Index & Primary Badge */}
                               <div className="absolute top-1.5 left-1.5">
                                 {isPrimary ? (
-                                  <span className="px-2 py-0.5 bg-brand-600 text-white text-[10px] font-extrabold rounded-full flex items-center gap-1 shadow-sm">
+                                  <span className="px-2 py-0.5 bg-pink-600 text-white text-[10px] font-extrabold rounded-full flex items-center gap-1 shadow-sm">
                                     <Star className="w-3 h-3 fill-current" /> Головне
                                   </span>
                                 ) : (
@@ -779,7 +779,7 @@ export default function ProductEditorPage() {
                                 type="button"
                                 onClick={() => handleMovePhoto(index, -1)}
                                 disabled={index === 0}
-                                className="p-1 rounded-lg hover:bg-rose-50 text-slate-500 hover:text-brand-600 disabled:opacity-30 disabled:hover:bg-transparent"
+                                className="p-1 rounded-lg hover:bg-rose-50 text-slate-500 hover:text-pink-700 disabled:opacity-30 disabled:hover:bg-transparent"
                                 title="Перемістити лівіше"
                               >
                                 <ChevronLeft className="w-4 h-4" />
@@ -790,7 +790,7 @@ export default function ProductEditorPage() {
                                 <button
                                   type="button"
                                   onClick={() => handleSetPrimary(index)}
-                                  className="text-[10px] font-bold text-brand-600 hover:text-brand-700 px-2 py-0.5 rounded-md hover:bg-rose-50"
+                                  className="text-[10px] font-bold text-pink-600 hover:text-pink-700 px-2 py-0.5 rounded-md hover:bg-rose-50"
                                 >
                                   Головне
                                 </button>
@@ -803,7 +803,7 @@ export default function ProductEditorPage() {
                                 type="button"
                                 onClick={() => handleMovePhoto(index, 1)}
                                 disabled={index === formData.images.length - 1}
-                                className="p-1 rounded-lg hover:bg-rose-50 text-slate-500 hover:text-brand-600 disabled:opacity-30 disabled:hover:bg-transparent"
+                                className="p-1 rounded-lg hover:bg-rose-50 text-slate-500 hover:text-pink-700 disabled:opacity-30 disabled:hover:bg-transparent"
                                 title="Перемістити правіше"
                               >
                                 <ChevronRight className="w-4 h-4" />
@@ -833,7 +833,7 @@ export default function ProductEditorPage() {
                           handleAddCustomUrl();
                         }
                       }}
-                      className="flex-1 px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono text-slate-700 focus:outline-none focus:ring-1 focus:ring-brand-400"
+                      className="flex-1 px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono text-slate-700 focus:outline-none focus:ring-1 focus:ring-pink-400"
                     />
                     <button
                       type="button"
@@ -861,7 +861,7 @@ export default function ProductEditorPage() {
               <button
                 type="submit"
                 disabled={saving || uploading}
-                className="px-6 py-2.5 bg-gradient-to-r from-brand-500 to-rosebrand-500 hover:from-brand-600 hover:to-rosebrand-600 text-white rounded-2xl font-bold text-xs shadow-pink-soft transition-all flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
+                className="px-6 py-2.5 bg-gradient-to-r from-pink-600 to-pink-500 hover:from-pink-700 hover:to-pink-700 text-white rounded-2xl font-bold text-xs shadow-card transition-all flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 <Save className="w-4 h-4" />
                 <span>{uploading ? '⏳ Завантаження фото...' : saving ? '💾 Збереження...' : 'Зберегти товар'}</span>

@@ -144,7 +144,7 @@ export default function AdminBannersPage() {
             <button
               onClick={() => fileInputRef.current?.click()}
               disabled={uploading || loading}
-              className="px-4 py-2.5 bg-brand-500 hover:bg-brand-600 disabled:opacity-50 text-white rounded-2xl text-xs font-bold shadow-pink-soft flex items-center gap-1.5"
+              className="px-4 py-2.5 bg-pink-600 hover:bg-pink-700 disabled:opacity-50 text-white rounded-2xl text-xs font-bold shadow-card flex items-center gap-1.5"
             >
               {uploading ? <Loader2 className="w-4 h-4 animate-spin" /> : <ImagePlus className="w-4 h-4" />}
               <span>{uploading ? 'Завантаження...' : 'Додати банери'}</span>
@@ -209,7 +209,7 @@ export default function AdminBannersPage() {
                           onClick={() => moveSlide(index, -1)}
                           disabled={index === 0}
                           title="Показувати раніше"
-                          className="p-2 rounded-xl text-slate-500 hover:text-brand-600 hover:bg-rose-100 disabled:opacity-25"
+                          className="p-2 rounded-xl text-slate-500 hover:text-pink-700 hover:bg-rose-100 disabled:opacity-25"
                         >
                           <ArrowUp className="w-4 h-4" />
                         </button>
@@ -217,7 +217,7 @@ export default function AdminBannersPage() {
                           onClick={() => moveSlide(index, 1)}
                           disabled={index === slides.length - 1}
                           title="Показувати пізніше"
-                          className="p-2 rounded-xl text-slate-500 hover:text-brand-600 hover:bg-rose-100 disabled:opacity-25"
+                          className="p-2 rounded-xl text-slate-500 hover:text-pink-700 hover:bg-rose-100 disabled:opacity-25"
                         >
                           <ArrowDown className="w-4 h-4" />
                         </button>
@@ -236,7 +236,7 @@ export default function AdminBannersPage() {
                       <select
                         value={slide.productId}
                         onChange={(e) => setSlideProduct(index, e.target.value)}
-                        className="mt-1 w-full px-3 py-2.5 bg-rose-50/50 border border-rose-200 rounded-2xl text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-400 cursor-pointer"
+                        className="mt-1 w-full px-3 py-2.5 bg-rose-50/50 border border-rose-200 rounded-2xl text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-pink-400 cursor-pointer"
                       >
                         <option value="">— без переходу (просто картинка) —</option>
                         {sortedProducts.map((p) => (

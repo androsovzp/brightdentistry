@@ -62,11 +62,11 @@ export default function AdminDashboardPage() {
                 Всього товарів
               </div>
               <div className="text-3xl font-extrabold text-slate-900 mt-1">{totalProducts}</div>
-              <div className="text-[11px] text-brand-600 font-semibold mt-1 flex items-center gap-1">
+              <div className="text-[11px] text-pink-600 font-semibold mt-1 flex items-center gap-1">
                 <TrendingUp className="w-3 h-3" /> Усі категорії
               </div>
             </div>
-            <div className="w-14 h-14 rounded-2xl bg-rose-50 text-brand-500 flex items-center justify-center">
+            <div className="w-14 h-14 rounded-2xl bg-rose-50 text-pink-600 flex items-center justify-center">
               <Package className="w-7 h-7" />
             </div>
           </div>
@@ -118,7 +118,7 @@ export default function AdminDashboardPage() {
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
           <Link
             href="/admin/products/editor"
-            className="group bg-gradient-to-br from-brand-500 to-rosebrand-500 rounded-3xl p-6 text-white shadow-pink-soft hover:shadow-pink-glow transition-all flex flex-col justify-between h-44"
+            className="group bg-gradient-to-br from-pink-600 to-pink-500 rounded-3xl p-6 text-white shadow-card hover:shadow-raised transition-all flex flex-col justify-between h-44"
           >
             <div className="flex justify-between items-start">
               <div className="w-12 h-12 rounded-2xl bg-white/20 flex items-center justify-center backdrop-blur-md">
@@ -136,10 +136,10 @@ export default function AdminDashboardPage() {
 
           <Link
             href="/admin/products"
-            className="group bg-white rounded-3xl p-6 border border-rose-100 hover:border-brand-300 shadow-sm transition-all flex flex-col justify-between h-44"
+            className="group bg-white rounded-3xl p-6 border border-rose-100 hover:border-pink-300 shadow-sm transition-all flex flex-col justify-between h-44"
           >
             <div className="flex justify-between items-start">
-              <div className="w-12 h-12 rounded-2xl bg-rose-50 text-brand-600 flex items-center justify-center">
+              <div className="w-12 h-12 rounded-2xl bg-rose-50 text-pink-600 flex items-center justify-center">
                 <Package className="w-6 h-6" />
               </div>
               <ArrowRight className="w-5 h-5 text-slate-400 group-hover:translate-x-1 transition-transform" />
@@ -154,7 +154,7 @@ export default function AdminDashboardPage() {
 
           <Link
             href="/admin/categories"
-            className="group bg-white rounded-3xl p-6 border border-rose-100 hover:border-brand-300 shadow-sm transition-all flex flex-col justify-between h-44"
+            className="group bg-white rounded-3xl p-6 border border-rose-100 hover:border-pink-300 shadow-sm transition-all flex flex-col justify-between h-44"
           >
             <div className="flex justify-between items-start">
               <div className="w-12 h-12 rounded-2xl bg-purple-50 text-purple-600 flex items-center justify-center">
@@ -175,14 +175,14 @@ export default function AdminDashboardPage() {
         <div className="bg-white rounded-3xl border border-rose-100 p-6 shadow-sm space-y-4">
           <div className="flex items-center justify-between">
             <div>
-              <h2 className="font-heading font-bold text-lg text-slate-900">
+              <h2 className="font-bold text-lg text-slate-900">
                 Останні додані товари
               </h2>
               <p className="text-xs text-slate-500">Свіжі позиції у каталозі клініки</p>
             </div>
             <button
               onClick={fetchData}
-              className="p-2 text-slate-400 hover:text-brand-600 rounded-xl hover:bg-rose-50 transition-colors"
+              className="p-2 text-slate-400 hover:text-pink-700 rounded-xl hover:bg-rose-50 transition-colors"
               title="Оновити дані"
             >
               <RefreshCw className="w-4 h-4" />
@@ -219,7 +219,7 @@ export default function AdminDashboardPage() {
                               }}
                             />
                             {Array.isArray(p.images) && p.images.length > 1 && (
-                              <span className="absolute -bottom-1 -right-1 bg-brand-600 text-white text-[8px] font-bold px-1 py-0.2 rounded-full">
+                              <span className="absolute -bottom-1 -right-1 bg-pink-600 text-white text-[8px] font-bold px-1 py-0.2 rounded-full">
                                 {p.images.length}
                               </span>
                             )}
@@ -229,7 +229,7 @@ export default function AdminDashboardPage() {
                           </div>
                         </div>
                       </td>
-                      <td className="py-3 px-2 font-mono font-bold text-brand-700">{p.code}</td>
+                      <td className="py-3 px-2 font-mono font-bold text-pink-700">{p.code}</td>
                       <td className="py-3 px-2 text-slate-600">{p.category}</td>
                       <td className="py-3 px-2 font-bold text-slate-900">{p.priceFormatted}</td>
                       <td className="py-3 px-2">
@@ -246,7 +246,7 @@ export default function AdminDashboardPage() {
                       <td className="py-3 px-2 text-right">
                         <Link
                           href={`/admin/products/editor?id=${p.id}`}
-                          className="p-1.5 text-slate-500 hover:text-brand-600 rounded-lg hover:bg-rose-100 inline-block transition-colors"
+                          className="p-1.5 text-slate-500 hover:text-pink-700 rounded-lg hover:bg-rose-100 inline-block transition-colors"
                         >
                           <Edit className="w-4 h-4" />
                         </Link>

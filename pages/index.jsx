@@ -1,94 +1,144 @@
-import React from 'react';
-import Head from 'next/head';
-import Hero from '@/components/Hero';
-import HomeBanner from '@/components/HomeBanner';
-import CategoryCatalog from '@/components/CategoryCatalog';
-import { getProducts, getBannerSlides } from '@/lib/data';
-import { countProductsByCategory } from '@/lib/productUtils';
-import { MapPin, Clock, Phone, Stethoscope, ArrowRight } from 'lucide-react';
 import Link from 'next/link';
+import { Clock, MapPin, Package, ShieldCheck, Store, Truck } from 'lucide-react';
+import Seo from '@/components/Seo';
+import HelpBlock from '@/components/HelpBlock';
+import HomeBanner from '@/components/HomeBanner';
+import ProductCard from '@/components/ProductCard';
+import Hearts from '@/components/ui/Hearts';
+import Mascot from '@/components/ui/Mascot';
+import { getBannerSlides, getHits, getProducts } from '@/lib/data';
+import { categories, categoryHref } from '@/lib/categories';
+import { countProductsByCategory, isOnSale } from '@/lib/productUtils';
+import { countProducts } from '@/lib/format';
+import { ADDRESS, HOURS, MAP_URL } from '@/lib/site';
 
-export async function getStaticProps() {
+const HITS = 8;
+const SALE_ITEMS = 8;
+
+const BENEFITS = [
+  { Icon: ShieldCheck, title: 'Оригінальні засоби', text: 'Curaprox, BioRepair, Vitis та інші' },
+  { Icon: Truck, title: 'Нова Пошта', text: 'Відправляємо по Україні' },
+  { Icon: Store, title: 'Самовивіз у Вінниці', text: 'Оплата при отриманні' },
+  { Icon: Package, title: 'Підтвердимо дзвінком', text: 'Уточнимо замовлення телефоном' },
+];
+
+export function getStaticProps() {
   const products = getProducts();
-
   return {
     props: {
-      bannerSlides: getBannerSlides(),
-      categoryCounts: countProductsByCategory(products),
-      totalCount: products.length,
+      slides: getBannerSlides(),
+      hits: getHits(HITS),
+      sale: products.filter((p) => isOnSale(p) && p.inStock).slice(0, SALE_ITEMS),
+      counts: countProductsByCategory(products),
     },
   };
 }
 
-export default function Home({ bannerSlides, categoryCounts, totalCount }) {
+function SectionTitle({ children, href, linkText }) {
+  return (
+    <div className="flex items-center justify-between gap-4">
+      <h2 className="heading-2">{children}</h2>
+      {href && <Link href={href} className="link flex min-h-tap shrink-0 items-center text-sm">{linkText}</Link>}
+    </div>
+  );
+}
+
+export default function Home({ slides, hits, sale, counts }) {
   return (
     <>
-      <Head>
-        <title>Bright Dentistry — Головна | Стоматологічна клініка та онлайн-магазин (м. Вінниця)</title>
-      </Head>
+      <Seo
+        description="Зубні пасти, щітки, ополіскувачі та гелі від клініки Bright Dentistry. Доставка Новою Поштою або самовивіз у Вінниці."
+        path="/"
+      />
 
-      <div className="space-y-12 pb-16">
-        {/* 0. Owner's promo banner carousel (hidden when there are no slides) */}
-        <HomeBanner slides={bannerSlides} />
+      <div className="container-page space-y-12 py-4 md:space-y-16 md:py-6">
+        <div className="space-y-4 md:space-y-6">
+          <HomeBanner slides={slides} />
 
-        {/* 1. Sleek Minimalist Hero */}
-        <Hero />
-
-        {/* 2. Visual Category Tiles Catalog */}
-        <CategoryCatalog counts={categoryCounts} totalCount={totalCount} />
-
-        {/* 3. Clinic Consultation & Location Banner (Clean, Minimal & High-Contrast) */}
-        <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="bg-slate-900 rounded-3xl p-8 sm:p-10 text-white shadow-md border border-slate-800">
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
-              
-              <div className="lg:col-span-8 space-y-4">
-                <div className="inline-flex items-center gap-2 bg-slate-800 text-brand-400 px-3.5 py-1 rounded-full text-xs font-semibold border border-slate-700">
-                  <Stethoscope className="w-4 h-4" />
-                  <span>Стоматологія BRIGHT dentistry (м. Вінниця)</span>
-                </div>
-
-                <h3 className="font-heading font-extrabold text-2xl sm:text-3xl text-white leading-snug">
-                  Потрібен підбір догляду чи консультація?
-                </h3>
-
-                <p className="text-slate-300 text-xs sm:text-sm max-w-xl leading-relaxed">
-                  Наші стоматологи допоможуть обрати зубну пасту, щітку чи ремінералізуючий гель відповідно до індивідуальних потреб емалі та віку пацієнта.
-                </p>
-                
-                <div className="pt-2 flex flex-wrap gap-3 text-xs text-slate-300">
-                  <div className="flex items-center gap-2 bg-slate-800/80 px-3.5 py-2 rounded-xl border border-slate-700">
-                    <MapPin className="w-4 h-4 text-brand-400 shrink-0" />
-                    <span>м. Вінниця, вул. Івана Богуна, 2</span>
-                  </div>
-                  <div className="flex items-center gap-2 bg-slate-800/80 px-3.5 py-2 rounded-xl border border-slate-700">
-                    <Clock className="w-4 h-4 text-brand-400 shrink-0" />
-                    <span>Пн-Пт: 09:00–19:00 | Сб-Нд: 09:00–16:00</span>
-                  </div>
+          <section className="relative overflow-hidden rounded-tile bg-pink-600 text-white">
+            <Hearts className="absolute -right-4 top-0 hidden h-full w-auto opacity-60 xl:block" />
+            <div className="relative grid items-center gap-6 p-6 md:grid-cols-2 md:p-10">
+              <div className="space-y-4 md:space-y-6">
+                <h1 className="text-h1 md:text-display">Яскравий догляд за усмішкою — просто</h1>
+                <p>Пасти, щітки, ополіскувачі та гелі для дорослих і дітей.</p>
+                <div className="flex flex-wrap gap-3">
+                  <Link href="/catalog" className="btn-on-pink">Перейти в каталог</Link>
+                  <Link href={categoryHref('Дитячі пасти')} className="btn-outline-on-pink">Для дітей</Link>
                 </div>
               </div>
-
-              <div className="lg:col-span-4 flex flex-col sm:flex-row lg:flex-col gap-3 justify-center">
-                <a
-                  href="tel:+380732762627"
-                  className="px-6 py-3.5 bg-brand-600 hover:bg-brand-700 text-white rounded-xl font-bold text-xs text-center transition-colors flex items-center justify-center gap-2 shadow-sm"
-                >
-                  <Phone className="w-4 h-4" />
-                  <span>Зателефонувати: 073 27 626 27</span>
-                </a>
-                <Link
-                  href="/catalog"
-                  className="px-6 py-3.5 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 rounded-xl font-bold text-xs text-center transition-colors flex items-center justify-center gap-1.5"
-                >
-                  <span>Переглянути весь каталог</span>
-                  <ArrowRight className="w-3.5 h-3.5" />
-                </Link>
-              </div>
-
+              <Mascot name="adults" className="mx-auto w-52 md:w-72" />
             </div>
+          </section>
+
+          <ul className="grid grid-cols-2 gap-4 py-2 xl:grid-cols-4">
+            {BENEFITS.map(({ Icon, title, text }) => (
+              <li key={title} className="flex flex-col gap-2 md:flex-row md:items-start md:gap-3">
+                <Icon size={24} aria-hidden="true" className="shrink-0 text-pink-600" />
+                <span>
+                  <span className="block text-card-title">{title}</span>
+                  <span className="block text-small text-ink-soft">{text}</span>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+
+        {sale.length > 0 && (
+          <section className="space-y-4">
+            <SectionTitle href="/catalog?sale=1" linkText="Усі акції">Акції</SectionTitle>
+            <div className="product-grid">
+              {sale.map((product) => <ProductCard key={product.id} product={product} />)}
+            </div>
+          </section>
+        )}
+
+        <section className="space-y-4">
+          <SectionTitle href="/catalog" linkText="Увесь каталог">Категорії</SectionTitle>
+          <ul className="grid grid-cols-2 gap-2.5 md:grid-cols-3 md:gap-4">
+            {categories.map(({ name, image }) => (
+              <li key={name}>
+                <Link
+                  href={categoryHref(name)}
+                  className="flex h-full flex-col gap-3 rounded-tile border-2 border-transparent bg-white p-3 shadow-card transition-shadow duration-base hover:border-pink-200 hover:shadow-raised"
+                >
+                  <span className="relative aspect-tile rounded-card bg-pink-50">
+                    <img src={image} alt="" width="480" height="420" loading="lazy" className="absolute inset-0 h-full w-full object-contain p-2" />
+                  </span>
+                  <span className="px-1 pb-1">
+                    <span className="block text-body-strong">{name}</span>
+                    <span className="block text-small text-ink-soft">{countProducts(counts[name] || 0)}</span>
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+
+        <section className="space-y-4">
+          <SectionTitle href="/catalog" linkText="Усі товари">Популярне</SectionTitle>
+          <div className="product-grid">
+            {hits.map((product) => <ProductCard key={product.id} product={product} />)}
           </div>
         </section>
 
+        <HelpBlock />
+
+        <section className="grid gap-4 rounded-tile bg-pink-100 p-6 md:grid-cols-2 md:items-center md:p-10">
+          <div className="space-y-2">
+            <h2 className="heading-2">Забрати самовивозом</h2>
+            <p>Замовте на сайті, а ми зателефонуємо, коли все буде готове.</p>
+          </div>
+          <div className="space-y-3">
+            <p className="flex gap-2 font-bold">
+              <MapPin size={24} aria-hidden="true" className="shrink-0 text-pink-700" /> {ADDRESS}
+            </p>
+            <p className="flex gap-2">
+              <Clock size={24} aria-hidden="true" className="shrink-0 text-pink-700" />
+              <span>{HOURS.map(({ days, time }) => <span key={days} className="block">{days} {time}</span>)}</span>
+            </p>
+            <a href={MAP_URL} target="_blank" rel="noopener noreferrer" className="btn-secondary">Показати на карті</a>
+          </div>
+        </section>
       </div>
     </>
   );

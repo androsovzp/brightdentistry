@@ -1,372 +1,145 @@
-import React, { useState, useEffect, useRef } from 'react';
+import { useState } from 'react';
 import Link from 'next/link';
-import Image from 'next/image';
 import { useRouter } from 'next/router';
-import { ShoppingBag, Search, Phone, Menu, X, ChevronRight, Sparkles, Instagram, Clock, Wand2, HelpCircle } from 'lucide-react';
+import { Instagram, Menu, Phone, Search, ShoppingBag, X } from 'lucide-react';
 import { useCart } from '@/lib/store';
-import { searchProducts } from '@/lib/data';
-import { getDiscountPercent } from '@/lib/productUtils';
+import { categories, categoryHref } from '@/lib/categories';
+import { ADDRESS, HOURS, INSTAGRAM, PHONE } from '@/lib/site';
+import { countProducts } from '@/lib/format';
+import Dialog from './ui/Dialog';
+import SearchBox from './SearchBox';
 
-export default function Header() {
-  const router = RouterHook();
-  const {
-    totalCount,
-    setIsCartOpen,
-    setActiveModalProduct,
-    isSparkleMode,
-    toggleSparkleMode,
-    setIsQuizOpen,
-    setIsTimerOpen,
-  } = useCart();
-  const [searchQuery, setSearchQuery] = useState('');
-  const [searchResults, setSearchResults] = useState([]);
-  const [isSearchOpen, setIsSearchOpen] = useState(false);
-  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
-  const searchRef = useRef(null);
+const NAV = [
+  ...categories.map(({ name }) => ({ label: name, href: categoryHref(name) })),
+  { label: 'Прайс', href: '/price' },
+];
+const BARE_ICON =
+  'relative flex h-tap w-tap items-center justify-center rounded-full text-ink hover:bg-pink-50 hover:text-pink-700';
 
-  function RouterHook() {
-    try {
-      return useRouter();
-    } catch {
-      return { pathname: '/' };
-    }
+// Адресу міг набрати хтось із помилкою в %-коді — тоді порівнюємо як є
+function decodePath(url) {
+  const path = url.split(/[?#]/)[0];
+  try {
+    return decodeURIComponent(path);
+  } catch {
+    return path;
   }
+}
 
-  useEffect(() => {
-    if (searchQuery.trim().length >= 1) {
-      const results = searchProducts(searchQuery).slice(0, 6);
-      setSearchResults(results);
-      setIsSearchOpen(true);
-    } else {
-      setSearchResults([]);
-      setIsSearchOpen(false);
-    }
-  }, [searchQuery]);
-
-  useEffect(() => {
-    function handleClickOutside(e) {
-      if (searchRef.current && !searchRef.current.contains(e.target)) {
-        setIsSearchOpen(false);
-      }
-    }
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, []);
-
-  const handleSearchSubmit = (e) => {
-    e.preventDefault();
-    if (searchQuery.trim()) {
-      setIsSearchOpen(false);
-      router.push(`/catalog?search=${encodeURIComponent(searchQuery.trim())}`);
-    }
-  };
-
-  const marqueeItems = [
-    '💖 BRIGHT DENTISTRY • Стоматологічний магазин у Вінниці',
-    '✨ Твоя усмішка заслуговує на яскравий рожевий догляд!',
-    '🚀 Безкоштовна доставка замовлень від 1500 грн по Україні',
-    '📸 Instagram: @bright_dentistry.ua',
-    '🪥 Оригінальні щітки Curaprox, пасти BioRepair та гелі Tooth Mousse',
-    '💅 100% Сертифікована продукція від офіційних дистриб’юторів',
-  ];
-
+function DialogTitle({ children, onClose }) {
   return (
-    <header className="sticky top-0 z-40 w-full shadow-sm bg-white/95 backdrop-blur-md border-b border-rose-100">
-
-      {/* Main Header Container */}
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex items-center justify-between h-20 gap-3 sm:gap-4">
-          
-          {/* Logo */}
-          <Link href="/" className="flex items-center gap-3 group shrink-0">
-            <div className="relative w-36 sm:w-44 h-12 transition-transform duration-300 group-hover:scale-105">
-              <img
-                src="/images/logo.svg"
-                alt="BRIGHT dentistry Logo"
-                className="w-full h-full object-contain"
-              />
-            </div>
-          </Link>
-
-          {/* Desktop Search Bar */}
-          <div className="hidden md:block flex-1 max-w-md relative" ref={searchRef}>
-            <form onSubmit={handleSearchSubmit} className="relative">
-              <input
-                type="text"
-                placeholder="Пошук зубної пасти, щітки чи коду товару (напр. 0010)..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                onFocus={() => searchQuery.length >= 1 && setIsSearchOpen(true)}
-                className="w-full pl-10 pr-4 py-2.5 bg-rose-50/50 hover:bg-rose-50 focus:bg-white border border-rose-200 rounded-full text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-brand-400 focus:border-transparent transition-all"
-              />
-              <Search className="w-4 h-4 text-brand-400 absolute left-3.5 top-3" />
-            </form>
-
-            {/* Instant Search Suggestions Dropdown */}
-            {isSearchOpen && searchResults.length > 0 && (
-              <div className="absolute left-0 right-0 top-full mt-2 bg-white rounded-2xl shadow-xl border border-rose-100 overflow-hidden z-50 animate-in fade-in slide-in-from-top-2 duration-200">
-                <div className="p-2 border-b border-rose-50 text-[11px] font-semibold text-slate-400 uppercase tracking-wider px-3">
-                  Знайдено товарів ({searchResults.length})
-                </div>
-                <div className="max-h-80 overflow-y-auto divide-y divide-rose-50">
-                  {searchResults.map((product) => (
-                    <div
-                      key={product.id}
-                      onClick={() => {
-                        setIsSearchOpen(false);
-                        setActiveModalProduct(product);
-                      }}
-                      className="flex items-center gap-3 p-3 hover:bg-rose-50/80 cursor-pointer transition-colors"
-                    >
-                      <img
-                        src={product.image || '/images/products/placeholder.webp'}
-                        alt={product.title}
-                        className="w-12 h-12 object-contain bg-white rounded-lg p-1 border border-rose-100"
-                        onError={(e) => {
-                          e.target.src = '/images/products/placeholder.webp';
-                        }}
-                      />
-                      <div className="flex-1 min-w-0">
-                        <div className="text-xs font-semibold text-slate-800 truncate">
-                          {product.title}
-                        </div>
-                        <div className="flex items-center gap-2 text-[11px] text-slate-400 mt-0.5">
-                          <span className="bg-rose-100 text-brand-700 px-1.5 py-0.2 rounded text-[10px] font-bold">
-                            Код: {product.code}
-                          </span>
-                          <span>{product.category}</span>
-                        </div>
-                      </div>
-                      <div className="text-right shrink-0">
-                        {getDiscountPercent(product) > 0 && (
-                          <div className="text-[10px] text-slate-400 line-through">{product.oldPrice} грн</div>
-                        )}
-                        <div className={`text-sm font-bold ${getDiscountPercent(product) > 0 ? 'text-rose-600' : 'text-brand-600'}`}>
-                          {product.priceFormatted}
-                        </div>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-                <button
-                  onClick={handleSearchSubmit}
-                  className="w-full text-center py-2.5 bg-rose-50 hover:bg-rose-100 text-brand-600 font-semibold text-xs transition-colors flex items-center justify-center gap-1"
-                >
-                  Показати всі результати <ChevronRight className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            )}
-          </div>
-
-          {/* Contact Info & Cart */}
-          <div className="flex items-center gap-3">
-            
-            {/* Phone button for Vinnytsia */}
-            <a
-              href="tel:+380732762627"
-              className="hidden lg:flex items-center gap-2 px-3 py-1.5 rounded-full text-slate-700 hover:text-brand-600 hover:bg-rose-50 transition-all text-xs font-medium border border-rose-100"
-            >
-              <div className="w-6 h-6 rounded-full bg-brand-100 text-brand-600 flex items-center justify-center">
-                <Phone className="w-3 h-3" />
-              </div>
-              <div className="text-left">
-                <div className="text-[10px] text-slate-400 leading-none">Вінниця</div>
-                <div className="font-bold text-slate-800 text-xs mt-0.5">073 27 626 27</div>
-              </div>
-            </a>
-
-            {/* Tooth Brushing 2-Min Timer Button */}
-            <button
-              onClick={() => setIsTimerOpen(true)}
-              className="hidden sm:flex items-center gap-1.5 px-3 py-2 rounded-full bg-rose-50 hover:bg-rose-100 text-brand-700 text-xs font-bold transition-all border border-rose-200"
-              title="2-хвилиниий таймер чищення зубів"
-            >
-              <Clock className="w-4 h-4 text-brand-600" />
-              <span className="hidden md:inline">2-хв таймер</span>
-            </button>
-            <button
-              onClick={() => setIsCartOpen(true)}
-              className="relative p-2.5 sm:px-4 sm:py-2.5 bg-gradient-to-r from-brand-500 to-rosebrand-500 hover:from-brand-600 hover:to-rosebrand-600 text-white rounded-full font-semibold text-xs flex items-center gap-2 shadow-pink-soft hover:shadow-pink-glow transition-all active:scale-95 shrink-0"
-            >
-              <ShoppingBag className="w-4 h-4" />
-              <span className="hidden sm:inline-block font-bold">Кошик</span>
-              {totalCount > 0 && (
-                <span className="bg-white text-brand-600 font-extrabold text-[11px] px-2 py-0.5 rounded-full min-w-[20px] text-center shadow-sm">
-                  {totalCount}
-                </span>
-              )}
-            </button>
-
-            {/* Mobile Menu Toggle */}
-            <button
-              onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
-              className="md:hidden p-2 text-slate-600 hover:text-brand-600 rounded-lg hover:bg-rose-50"
-            >
-              {isMobileMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
-            </button>
-          </div>
-        </div>
-
-        {/* Desktop Navigation Links */}
-        <nav className="hidden md:flex items-center justify-center gap-1.5 border-t border-rose-100/60 py-2 text-xs font-semibold text-slate-600">
-          <Link
-            href="/"
-            className={`px-3 py-1.5 rounded-full transition-colors ${
-              router.pathname === '/'
-                ? 'bg-brand-500 text-white shadow-sm'
-                : 'hover:text-brand-600 hover:bg-rose-50'
-            }`}
-          >
-            Головна
-          </Link>
-          <Link
-            href="/catalog"
-            className={`px-3 py-1.5 rounded-full transition-colors ${
-              router.pathname === '/catalog'
-                ? 'bg-brand-500 text-white shadow-sm'
-                : 'hover:text-brand-600 hover:bg-rose-50'
-            }`}
-          >
-            Каталог товарів
-          </Link>
-          <Link
-            href="/price"
-            className={`px-3 py-1.5 rounded-full transition-colors ${
-              router.pathname === '/price'
-                ? 'bg-brand-500 text-white shadow-sm'
-                : 'hover:text-brand-600 hover:bg-rose-50'
-            }`}
-          >
-            💰 Прайс
-          </Link>
-          <Link
-            href="/catalog/Дитячі%20пасти"
-            className="px-3 py-1.5 rounded-full hover:text-brand-600 hover:bg-rose-50 transition-colors"
-          >
-            👶 Дитячі пасти
-          </Link>
-          <Link
-            href="/catalog/Дорослі%20пасти"
-            className="px-3 py-1.5 rounded-full hover:text-brand-600 hover:bg-rose-50 transition-colors"
-          >
-            ✨ Дорослі пасти
-          </Link>
-          <Link
-            href="/catalog/Щітки"
-            className="px-3 py-1.5 rounded-full hover:text-brand-600 hover:bg-rose-50 transition-colors"
-          >
-            🪥 Зубні щітки
-          </Link>
-          <Link
-            href="/catalog/Мінералізація"
-            className="px-3 py-1.5 rounded-full hover:text-brand-600 hover:bg-rose-50 transition-colors"
-          >
-            💎 Мінералізація
-          </Link>
-          <a
-            href="https://www.instagram.com/bright_dentistry.ua/"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="px-3 py-1.5 rounded-full text-pink-600 hover:bg-pink-50 transition-colors flex items-center gap-1 font-bold"
-          >
-            <Instagram className="w-3.5 h-3.5" />
-            <span>@bright_dentistry.ua</span>
-          </a>
-        </nav>
-      </div>
-
-      {/* Mobile Navigation Dropdown */}
-      {isMobileMenuOpen && (
-        <div className="md:hidden bg-white border-b border-rose-100 p-4 space-y-3 shadow-lg">
-          <form onSubmit={handleSearchSubmit} className="relative">
-            <input
-              type="text"
-              placeholder="Пошук товарів..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full pl-9 pr-4 py-2 bg-rose-50 rounded-full text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-brand-400"
-            />
-            <Search className="w-4 h-4 text-brand-400 absolute left-3 top-2.5" />
-          </form>
-
-          {/* Quick Mobile Interactive Buttons */}
-          <div className="flex gap-2">
-            <button
-              onClick={() => {
-                setIsMobileMenuOpen(false);
-                setIsQuizOpen(true);
-              }}
-              className="flex-1 p-2 bg-rose-100 text-brand-800 font-bold rounded-xl text-xs flex items-center justify-center gap-1"
-            >
-              <Sparkles className="w-3.5 h-3.5 text-brand-600" />
-              <span>Рожевий квіз</span>
-            </button>
-            <button
-              onClick={() => {
-                setIsMobileMenuOpen(false);
-                setIsTimerOpen(true);
-              }}
-              className="flex-1 p-2 bg-rose-100 text-brand-800 font-bold rounded-xl text-xs flex items-center justify-center gap-1"
-            >
-              <Clock className="w-3.5 h-3.5 text-brand-600" />
-              <span>2-хв таймер</span>
-            </button>
-          </div>
-
-          <div className="grid grid-cols-2 gap-2 text-xs font-semibold pt-2">
-            <Link
-              href="/"
-              onClick={() => setIsMobileMenuOpen(false)}
-              className="p-2.5 bg-rose-50 text-brand-700 rounded-xl text-center"
-            >
-              Головна
-            </Link>
-            <Link
-              href="/catalog"
-              onClick={() => setIsMobileMenuOpen(false)}
-              className="p-2.5 bg-rose-50 text-brand-700 rounded-xl text-center"
-            >
-              Весь Каталог
-            </Link>
-            <Link
-              href="/price"
-              onClick={() => setIsMobileMenuOpen(false)}
-              className="p-2.5 bg-rose-50 text-brand-700 rounded-xl text-center"
-            >
-              💰 Прайс
-            </Link>
-            <Link
-              href="/catalog/Дитячі%20пасти"
-              onClick={() => setIsMobileMenuOpen(false)}
-              className="p-2 bg-slate-50 rounded-lg text-slate-700 hover:bg-rose-50"
-            >
-              👶 Дитячі пасти
-            </Link>
-            <Link
-              href="/catalog/Дорослі%20пасти"
-              onClick={() => setIsMobileMenuOpen(false)}
-              className="p-2 bg-slate-50 rounded-lg text-slate-700 hover:bg-rose-50"
-            >
-              ✨ Дорослі пасти
-            </Link>
-            <Link
-              href="/catalog/Щітки"
-              onClick={() => setIsMobileMenuOpen(false)}
-              className="p-2 bg-slate-50 rounded-lg text-slate-700 hover:bg-rose-50"
-            >
-              🪥 Щітки
-            </Link>
-            <Link
-              href="/catalog/Мінералізація"
-              onClick={() => setIsMobileMenuOpen(false)}
-              className="p-2 bg-slate-50 rounded-lg text-slate-700 hover:bg-rose-50"
-            >
-              💎 Мінералізація
-            </Link>
-          </div>
-        </div>
-      )}
-    </header>
+    <div className="flex items-center justify-between">
+      <p className="text-h2-m">{children}</p>
+      <button type="button" onClick={onClose} aria-label="Закрити" className="btn-icon">
+        <X size={24} />
+      </button>
+    </div>
   );
 }
 
+export default function Header() {
+  const { asPath } = useRouter();
+  const { totalCount, setIsCartOpen } = useCart();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+
+  const path = decodePath(asPath);
+  const current = (href) => (decodePath(href) === path ? 'page' : undefined);
+
+  return (
+    <header className="sticky top-0 z-40 border-b border-ink-line bg-white">
+      <div className="container-page flex h-header-m items-center gap-1 md:h-header-d md:gap-6">
+        <Link href="/" className="mr-auto flex min-h-tap shrink-0 items-center md:mr-0">
+          <img src="/images/logo.svg" alt="Bright Dentistry — на головну" width="96" height="40" className="-ml-3 h-10 w-auto md:-ml-4 md:h-12" />
+        </Link>
+
+        <div className="hidden flex-1 md:block">
+          <SearchBox inline />
+        </div>
+
+        <a href={PHONE.href} className="hidden min-h-tap items-center gap-2 whitespace-nowrap font-extrabold hover:text-pink-700 xl:flex">
+          <Phone size={20} aria-hidden="true" /> {PHONE.label}
+        </a>
+
+        <button type="button" onClick={() => setSearchOpen(true)} aria-label="Пошук" className={`${BARE_ICON} md:hidden`}>
+          <Search size={24} />
+        </button>
+        <button
+          type="button"
+          onClick={() => setIsCartOpen(true)}
+          aria-label={totalCount ? `Кошик, ${countProducts(totalCount)}` : 'Кошик порожній'}
+          className={BARE_ICON}
+        >
+          <ShoppingBag size={24} />
+          {totalCount > 0 && (
+            <span className="absolute right-0 top-0 flex h-5 min-w-5 items-center justify-center rounded-full bg-pink-600 px-1 text-micro text-white">
+              {totalCount}
+            </span>
+          )}
+        </button>
+        <button type="button" onClick={() => setMenuOpen(true)} aria-label="Меню" className={`${BARE_ICON} -mr-2 md:hidden`}>
+          <Menu size={24} />
+        </button>
+      </div>
+
+      <nav aria-label="Категорії" className="hidden border-t border-ink-line md:block">
+        <ul className="container-page no-scrollbar flex h-12 items-center gap-6 overflow-x-auto xl:gap-8">
+          {NAV.map(({ label, href }) => (
+            <li key={href}>
+              <Link
+                href={href}
+                aria-current={current(href)}
+                className="flex min-h-tap items-center whitespace-nowrap text-sm font-bold hover:text-pink-700 aria-[current=page]:text-pink-600"
+              >
+                {label}
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </nav>
+
+      <Dialog open={searchOpen} onClose={() => setSearchOpen(false)} label="Пошук товарів" className="h-dvh w-full">
+        <div className="space-y-3 p-4">
+          <DialogTitle onClose={() => setSearchOpen(false)}>Пошук</DialogTitle>
+          <SearchBox onDone={() => setSearchOpen(false)} />
+        </div>
+      </Dialog>
+
+      <Dialog open={menuOpen} onClose={() => setMenuOpen(false)} label="Меню" className="ml-auto h-dvh w-full max-w-drawer">
+        <div className="flex min-h-full flex-col gap-3 p-4">
+          <DialogTitle onClose={() => setMenuOpen(false)}>Меню</DialogTitle>
+          <nav aria-label="Меню">
+            <ul className="divide-y divide-ink-line">
+              {[{ label: 'Увесь каталог', href: '/catalog' }, ...NAV].map(({ label, href }) => (
+                <li key={href}>
+                  <Link
+                    href={href}
+                    aria-current={current(href)}
+                    onClick={() => setMenuOpen(false)}
+                    className="flex min-h-12 items-center text-body-strong hover:text-pink-700 aria-[current=page]:text-pink-600"
+                  >
+                    {label}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </nav>
+          <div className="mt-auto space-y-3 pt-3">
+            <a href={PHONE.href} className="btn-primary w-full">
+              <Phone size={20} aria-hidden="true" /> {PHONE.label}
+            </a>
+            <a href={INSTAGRAM.href} target="_blank" rel="noopener noreferrer" className="btn-secondary w-full">
+              <Instagram size={20} aria-hidden="true" /> Написати в Instagram
+            </a>
+            <p className="text-small text-ink-soft">
+              {ADDRESS}
+              {HOURS.map(({ days, time }) => (
+                <span key={days} className="block">{days} {time}</span>
+              ))}
+            </p>
+          </div>
+        </div>
+      </Dialog>
+    </header>
+  );
+}
