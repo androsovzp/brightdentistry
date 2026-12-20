@@ -26,6 +26,8 @@ log = logging.getLogger("app")
 
 async def startup() -> None:
     s = get_settings()
+    if s.bot_run_mode == "polling":
+        await dispatcher.ensure_no_webhook()  # до будь-яких змін у профілі бота
     if s.async_database_url.startswith("sqlite"):
         await create_all()  # локально; на Render схему створює `alembic upgrade head`
     async with session_scope() as session:
@@ -33,9 +35,12 @@ async def startup() -> None:
         await texts_store.load(session)
         staff = await seed_staff(session)
         await seed_sources(session)
-    bot = dispatcher.get_bot()
-    dispatcher.get_dispatcher()
-    await setup_bot_profile(bot, staff)
+    if s.bot_run_mode == "off":
+        log.warning("BOT_RUN_MODE=off: Telegram і фонові задачі вимкнено, працюють лише API й база")
+    else:
+        bot = dispatcher.get_bot()
+        dispatcher.get_dispatcher()
+        await setup_bot_profile(bot, staff)
     log.info("ClinicCards mode: %s", get_cc().mode)
 
 
@@ -50,13 +55,12 @@ async def lifespan(app: FastAPI):
         if not s.webhook_secret:
             raise RuntimeError("WEBHOOK_SECRET обов'язковий у режимі webhook")
         await dispatcher.setup_webhook(f"{s.webhook_base}/tg/webhook", s.telegram_secret)
-    else:
+    elif s.bot_run_mode == "polling":
         bot = dispatcher.get_bot()
-        await bot.delete_webhook(drop_pending_updates=False)
         polling_task = asyncio.create_task(
             dispatcher.get_dispatcher().start_polling(bot, allowed_updates=dispatcher.ALLOWED_UPDATES, handle_signals=False))
     scheduler = None
-    if s.scheduler_enabled:
+    if s.scheduler_enabled and s.bot_run_mode != "off":  # задачі надсилають повідомлення через бота
         from app.jobs.scheduler import build_scheduler
 
         scheduler = build_scheduler()

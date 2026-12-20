@@ -1,0 +1,9 @@
+# Дозволено лише потрібне: .env.local і локальна база до образу не потрапляють.
+*
+!app
+!migrations
+!alembic.ini
+!requirements.txt
+**/__pycache__
+**/.env*
+**/*.db

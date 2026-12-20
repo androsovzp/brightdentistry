@@ -22,6 +22,7 @@ from aiogram.types import (
     Message,
     MessageId,
     Update,
+    WebhookInfo,
 )
 
 # Налаштування до імпорту застосунку
@@ -55,6 +56,7 @@ class MockedSession(BaseSession):
         self.requests: list[TelegramMethod] = []
         self._ids = itertools.count(1000)
         self.forbidden: set[int] = set()
+        self.webhook_url = ""
 
     async def close(self) -> None:
         return None
@@ -79,6 +81,8 @@ class MockedSession(BaseSession):
                                supports_inline_queries=False, needs_inline_query_location=False, can_connect_to_business=False,
                                has_main_web_app=False, has_topics_enabled=False, allows_users_to_create_topics=False,
                                has_topic_sidebar=False, can_manage_bots=False, supports_join_request_queries=False)
+        if name == "GetWebhookInfo":
+            return WebhookInfo(url=self.webhook_url, has_custom_certificate=False, pending_update_count=0)
         if name == "GetMyDescription":
             return BotDescription(description="")
         if name == "GetMyShortDescription":

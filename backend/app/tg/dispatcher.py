@@ -5,6 +5,7 @@ import asyncio
 import logging
 from collections import OrderedDict
 from typing import Any
+from urllib.parse import urlsplit
 
 from aiogram import Bot, Dispatcher
 from aiogram.client.default import DefaultBotProperties
@@ -113,6 +114,14 @@ async def setup_webhook(url: str, secret: str) -> None:
     await get_bot().set_webhook(url=url, secret_token=secret or None, allowed_updates=ALLOWED_UPDATES,
                                 drop_pending_updates=False)
     log.info("Webhook set to %s", url)
+
+
+async def ensure_no_webhook() -> None:
+    """Бот із webhook уже працює на сервері. Polling відключив би його там, тож локальний запуск зупиняємо."""
+    info = await get_bot().get_webhook_info()
+    if info.url:
+        raise RuntimeError(f"Цей бот уже працює через webhook ({urlsplit(info.url).hostname}). Для локального запуску потрібен "
+                           "токен окремого тестового бота. Якщо це він і є, спершу викличте deleteWebhook.")
 
 
 async def close_bot() -> None:

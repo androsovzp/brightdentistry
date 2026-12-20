@@ -11,6 +11,7 @@ from functools import lru_cache
 from typing import Literal
 from zoneinfo import ZoneInfo
 
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -33,7 +34,7 @@ class Settings(BaseSettings):
 
     # Telegram
     bright_bot_token: str = ""
-    bot_run_mode: Literal["webhook", "polling"] = "webhook"
+    bot_run_mode: Literal["webhook", "polling", "off"] = "webhook"  # off — без Telegram: лише API й база (Docker без тестового бота)
     public_url: str = ""  # якщо порожньо — RENDER_EXTERNAL_URL
     render_external_url: str = ""
     webhook_secret: str = ""
@@ -95,6 +96,12 @@ class Settings(BaseSettings):
     site_url: str = "https://bright-dentistry.com"
     price_url: str = "https://bright-dentistry.com/price"
     fsm_state_ttl_minutes: int = 120  # незавершене введення (коментар, відгук, номер) скасовується через 2 год
+
+    @field_validator("bright_duty_admin_id", "error_chat_id", mode="before")
+    @classmethod
+    def _blank_id(cls, value: object) -> object:
+        """`BRIGHT_DUTY_ADMIN_ID=` у .env-файлі означає «не задано», а не помилку."""
+        return None if isinstance(value, str) and not value.strip() else value
 
     # ---- похідні значення ----
     @property

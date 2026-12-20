@@ -9,10 +9,12 @@
 **У Docker** — з кореня репозиторію, Node.js не потрібен:
 
 ```bash
-docker compose up --build -d     # http://localhost:5180
-docker compose watch             # перезбирати після кожної зміни в коді
-docker compose down              # зупинити
+docker compose up --build -d panel   # http://localhost:5180
+docker compose watch panel           # перезбирати після кожної зміни в коді
+docker compose stop panel            # зупинити
 ```
+
+Без слова `panel` команда підніме ще бекенд і базу ([backend/README.md](../backend/README.md)). Панель із ними поки не з'єднана.
 
 Під час збірки проходять тести: якщо вони падають, образ не збереться. До образу потрапляють лише `panel/` і `styles/` (`panel/Dockerfile.dockerignore`). Це локальний запуск, а не розгортання для команди.
 
