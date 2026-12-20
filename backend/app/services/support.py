@@ -70,6 +70,11 @@ def leader_id(dialog: SupportDialog) -> int | None:
     return None if dialog.status == "closed" else dialog.assignee_staff_id
 
 
+def led_by_other(dialog: SupportDialog, staff_id: int, seen: int | None = None) -> bool:
+    """Розмову веде колега, і автор дії цього не бачив. seen — хто вів її на екрані (None — ніхто або була закрита)."""
+    return leader_id(dialog) not in (None, staff_id, seen)
+
+
 async def last_in_id(session: AsyncSession, dialog_id: int) -> int:
     return await session.scalar(select(func.max(SupportMessage.id)).where(
         SupportMessage.dialog_id == dialog_id, SupportMessage.direction == "in")) or 0
@@ -225,9 +230,9 @@ async def queue_reply(session: AsyncSession, dialog: SupportDialog, staff: Staff
         return None
     if dialog.status == "closed":
         _start_episode(dialog)
-    if dialog.assignee_staff_id is None:
-        dialog.assignee_staff_id = staff.id
-        await _event(session, dialog, "taken", actor_staff_id=staff.id, to_staff_id=staff.id, created_at=now)
+    if dialog.assignee_staff_id != staff.id:
+        prev, dialog.assignee_staff_id = dialog.assignee_staff_id, staff.id
+        await _event(session, dialog, "taken", actor_staff_id=staff.id, from_staff_id=prev, to_staff_id=staff.id, created_at=now)
     dialog.status = "in_work"
     await session.flush()
     return msg_id

@@ -110,8 +110,9 @@ export function Conversation({ dialog, snap, staffById, now, narrow, showCard, d
     return () => ro.disconnect();
   }, []);
 
-  const sub = !owner ? 'без відповідального' : foreign ? `веде ${owner.name}` : 'ведете ви';
   const closed = dialog.status === 'closed';
+  const who = dialog.assigneeId === meId ? 'ви' : owner?.name;
+  const sub = !owner ? 'без відповідального' : closed ? `останній відповідальний: ${who}` : foreign ? `веде ${who}` : 'ведете ви';
 
   return (
     <section aria-label={`Розмова: ${patient.name}`} className="flex min-h-0 min-w-0 flex-col bg-surface-chat">
@@ -142,7 +143,7 @@ export function Conversation({ dialog, snap, staffById, now, narrow, showCard, d
         ]} />
       </div>
 
-      {foreign && !closed && (
+      {foreign && (
         <p className="flex shrink-0 items-center gap-2 border-b border-ink-line bg-status-progress-soft px-4 py-2 text-small font-bold text-status-progress" role="status">
           <UserCheck size={16} aria-hidden="true" className="shrink-0" />Розмову веде {owner.name}. Ви можете читати.
         </p>

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createDemoServer } from '../src/api/demo.js';
-import { matchesQuery, needsReplyCount, previewText, queueOf, rowBadge, sortDialogs, waitingSince } from '../src/lib/dialogs.js';
+import { isForeign, leaderOf, matchesQuery, needsReplyCount, previewText, queueOf, rowBadge, sortDialogs, waitingSince } from '../src/lib/dialogs.js';
 import { formatDay, formatMoment, formatWaiting } from '../src/lib/time.js';
 import { plural } from '../src/lib/plural.js';
 
@@ -54,6 +54,17 @@ test('недоставлена відповідь видна в черзі', asy
   await api.reply(id, 'Перевірка');
   await api.demo.delivered();
   assert.equal(rowBadge(find(api, 'Катерина Взірцева')), 'failed');
+});
+
+test('закриту розмову колеги можна підхопити відповіддю', async () => {
+  const api = server();
+  const d = find(api, 'Галина Схематична');
+  assert.equal(d.assigneeId, 2);
+  assert.equal(leaderOf(d), null);
+  assert.equal(isForeign(d, 1), false);
+  await api.reply(d.id, 'Добрий день');
+  assert.equal(queueOf(find(api, 'Галина Схематична'), 1), 'mine');
+  assert.equal(isForeign({ ...d, status: 'in_work' }, 1), true);
 });
 
 test('закрита розмова відкривається, коли пацієнт пише', () => {

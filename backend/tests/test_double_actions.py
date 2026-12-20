@@ -143,7 +143,7 @@ async def test_old_screen_does_not_take_close_or_hand_over(env):
     for cb in old.values():
         env["tg"].clear()
         await press(env, ADMIN, cb)
-        assert "Розмову щойно змінив колега" in alerts(env)[-1]
+        assert "Розмову вже веде" in alerts(env)[-1]
     now = await dialog()
     assert now.assignee_staff_id == await staff_id(HEAD) and now.status == "in_work"
 
@@ -206,6 +206,16 @@ async def test_anyone_may_answer_closed_dialog_and_becomes_responsible(env):
     await press(env, ADMIN, DlgCb(a="send", d=d))
     now = await dialog()
     assert len(env["tg"].sent(PATIENT)) == 1 and now.status == "in_work" and now.assignee_staff_id == await staff_id(ADMIN)
+
+
+async def test_closed_screen_does_not_take_dialog_reopened_by_colleague(env):
+    d = await new_dialog(env)
+    await press(env, HEAD, await dlg_button(d, "take"))
+    await press(env, HEAD, await dlg_button(d, "close"))
+    old = await dlg_button(d, "take")  # на екрані адміністратора розмова закрита
+    await press(env, HEAD, await dlg_button(d, "take"))
+    await press(env, ADMIN, old)
+    assert (await dialog()).assignee_staff_id == await staff_id(HEAD) and "Розмову вже веде" in alerts(env)[-1]
 
 
 async def test_patient_message_is_kept_when_staff_notification_fails(env, monkeypatch):

@@ -100,10 +100,11 @@ async def render_dialog(event: CallbackQuery | Message, session: AsyncSession, d
     )
     last_in = max((m.id for m, _ in hist if m.direction == "in"), default=0) or await support.last_in_id(session, dialog.id)
 
-    def act(a: str) -> DlgActCb:
-        return DlgActCb(a=a, d=dialog.id, s=dialog.assignee_staff_id or 0, m=last_in)
-
     leader = support.leader_id(dialog)
+
+    def act(a: str) -> DlgActCb:
+        return DlgActCb(a=a, d=dialog.id, s=leader or 0, m=last_in)
+
     rows = []
     first = []
     if leader != staff.id:
@@ -147,23 +148,21 @@ async def _leader_name(session: AsyncSession, dialog: SupportDialog) -> str | No
 
 
 async def _acting(session: AsyncSession, cb: CallbackQuery, act: DlgActCb, staff: Staff) -> SupportDialog | None:
-    """Діалог під блокуванням. None — поки екран був відкритий, відповідальний змінився: показуємо, як є тепер."""
+    """Діалог під блокуванням. None — поки екран був відкритий, розмову взяв колега: показуємо, як є тепер."""
     dialog = await support.lock_dialog(session, act.d)
     if dialog is None:
         await cb.answer("Діалог не знайдено", show_alert=True)
         return None
-    if dialog.assignee_staff_id in (act.s or None, staff.id):
+    if not support.led_by_other(dialog, staff.id, act.s or None):
         return dialog
-    who = await _leader_name(session, dialog)
-    now = f"Тепер її веде {who}" if who else "Тепер її ніхто не веде"
-    await cb.answer(f"Розмову щойно змінив колега. {now}"[:200], show_alert=True)
+    await cb.answer(f"Розмову вже веде {await _leader_name(session, dialog) or 'колега'}"[:200], show_alert=True)
     await render_dialog(cb, session, dialog, staff)
     return None
 
 
 async def _led_by_colleague(session: AsyncSession, dialog: SupportDialog, staff: Staff) -> str | None:
     """Ім'я колеги, який веде розмову, або None, якщо відповідати можна."""
-    if support.leader_id(dialog) in (None, staff.id):
+    if not support.led_by_other(dialog, staff.id):
         return None
     return await _leader_name(session, dialog) or "колега"
 
@@ -204,7 +203,7 @@ async def reply_start(cb: CallbackQuery, callback_data: DlgActCb, session: Async
         await render_dialog(cb, session, dialog, staff)
         return
     await cb.answer()
-    await ask_reply(cb, state, DlgCb(a="open", d=dialog.id), dialog_id=dialog.id, seen=dialog.assignee_staff_id or 0,
+    await ask_reply(cb, state, DlgCb(a="open", d=dialog.id), dialog_id=dialog.id, seen=support.leader_id(dialog) or 0,
                     last_in=callback_data.m)
 
 
@@ -269,7 +268,7 @@ async def handover_pick(cb: CallbackQuery, callback_data: DlgActCb, session: Asy
     await cb.answer()
     assignee = await session.get(Staff, dialog.assignee_staff_id) if dialog.assignee_staff_id else None
     rows = [[btn(f"👤 {s.signature}" + (" (черговий)" if s.is_duty else ""),
-                 DlgActCb(a="to", d=dialog.id, s=dialog.assignee_staff_id or 0, x=s.id))]
+                 DlgActCb(a="to", d=dialog.id, s=support.leader_id(dialog) or 0, x=s.id))]
             for s in await active_staff(session) if s.id != dialog.assignee_staff_id]
     rows.append([btn("↩️ До діалогу", DlgCb(a="open", d=dialog.id))])
     await show(cb, f"Зараз відповідальний: <b>{esc(assignee.signature) if assignee else 'немає'}</b>\n\n"

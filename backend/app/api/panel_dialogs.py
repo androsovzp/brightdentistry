@@ -1,6 +1,6 @@
 """API «Діалогів» вебпанелі. Правила — у services/support.py, ті самі, що й у боті.
 
-Панель завжди каже, кого бачила відповідальним (`seen`). Якщо за ці секунди щось змінив колега — 409, а не тихе перехоплення.
+Панель завжди каже, хто вів розмову на екрані (`seen`, у закритої — null). Якщо її за ці секунди взяв колега — 409, а не тихе перехоплення.
 Так само `last_in` — останнє повідомлення пацієнта на екрані: новіше не сховається в «Закриті» й не стане «відповіли».
 """
 from __future__ import annotations
@@ -46,7 +46,7 @@ class Acting:
     staff: Staff
 
     def expect(self, seen: int | None) -> None:
-        if self.dialog.assignee_staff_id != seen:
+        if support.led_by_other(self.dialog, self.staff.id, seen):
             raise HTTPException(status_code=409, detail="changed")
 
 
@@ -54,7 +54,7 @@ class Acting:
 async def acting(dialog_id: int, me: int) -> AsyncIterator[Acting]:
     async with session_scope() as session:
         # Блокуємо рядок: двоє, що натиснули одночасно, пройдуть по черзі
-        dialog = await session.get(SupportDialog, dialog_id, with_for_update=True)
+        dialog = await support.lock_dialog(session, dialog_id)
         if dialog is None:
             raise HTTPException(status_code=404, detail="dialog")
         yield Acting(session, dialog, await session.get(Staff, me))
@@ -85,8 +85,7 @@ class ReplyIn(BaseModel):
 @router.post("/dialogs/{dialog_id}/take", **post)
 async def take(dialog_id: int, body: SeenIn, me: Me) -> dict:
     async with acting(dialog_id, me) as a:
-        if a.dialog.assignee_staff_id != me:
-            a.expect(body.seen)
+        a.expect(body.seen)
         await support.take(a.session, a.dialog, a.staff)
     return OK
 
@@ -116,7 +115,7 @@ async def close(dialog_id: int, body: CloseIn, me: Me) -> dict:
 async def reply(dialog_id: int, body: ReplyIn, me: Me, background: BackgroundTasks) -> dict:
     """Відповідає одразу після запису в базу; чи доставлено — видно в стані."""
     async with acting(dialog_id, me) as a:
-        if a.dialog.assignee_staff_id not in (None, me):
+        if support.led_by_other(a.dialog, me):
             raise HTTPException(status_code=409, detail="taken")
         message_id = await support.queue_reply(a.session, a.dialog, a.staff, body.text, body.request_id)
     if message_id is not None:

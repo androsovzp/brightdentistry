@@ -16,8 +16,11 @@ export function queueOf(dialog, meId) {
   return dialog.assigneeId === meId ? 'mine' : 'others';
 }
 
+// Хто веде розмову. Закриту не веде ніхто: відповісти може кожен (як у боті).
+export const leaderOf = (dialog) => (dialog.status === 'closed' ? null : dialog.assigneeId ?? null);
+
 // Розмову веде колега: читати можна, писати — ні.
-export const isForeign = (dialog, meId) => Boolean(dialog.assigneeId) && dialog.assigneeId !== meId;
+export const isForeign = (dialog, meId) => ![null, meId].includes(leaderOf(dialog));
 
 const isMessage = (item) => item.dir === 'in' || item.dir === 'out';
 

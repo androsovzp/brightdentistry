@@ -212,4 +212,4 @@ async def dlg_button(dialog_id: int, a: str, x: int = 0):
 
     async with session_scope() as s:
         dialog = await s.get(SupportDialog, dialog_id)
-        return DlgActCb(a=a, d=dialog_id, s=dialog.assignee_staff_id or 0, m=await support.last_in_id(s, dialog_id), x=x)
+        return DlgActCb(a=a, d=dialog_id, s=support.leader_id(dialog) or 0, m=await support.last_in_id(s, dialog_id), x=x)

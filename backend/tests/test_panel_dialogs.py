@@ -1,10 +1,13 @@
 """«Діалоги» у вебпанелі: знімок стану, дії без тихого перехоплення, відповідь рівно один раз."""
 from __future__ import annotations
 
+import asyncio
+import os
 import uuid
 from datetime import timedelta
 
 import httpx
+import pytest
 import pytest_asyncio
 from sqlalchemy import func, select
 
@@ -14,7 +17,8 @@ from app.db.models import Staff, SupportDialog, SupportEvent, SupportMessage, Tg
 from app.db.session import session_scope
 from app.main import app
 from app.services import panel, panel_state, support
-from tests.conftest import ADMIN, HEAD, PATIENT, PATIENT2, feed, link_demo_patient, msg_update
+from app.tg.callbacks import DlgCb
+from tests.conftest import ADMIN, HEAD, PATIENT, PATIENT2, cb_update, dlg_button, feed, link_demo_patient, msg_update
 
 URL = "https://team.example"
 
@@ -270,3 +274,40 @@ async def test_message_panel_has_not_shown_is_not_lost(env, admin):
     d = await only(admin)
     assert d["awaitingReply"] is True and d["status"] == "in_work"
     assert (await act(admin, "close", d, seen=admin.staff_id)).status_code == 200
+
+
+async def test_closed_dialog_is_free_until_colleague_reopens_it(env, admin, head):
+    await feed(env, msg_update(PATIENT, "Вітаю"))
+    d = await only(head)
+    await act(head, "take", d, seen=None)
+    await act(head, "close", d, seen=head.staff_id)
+    await act(head, "take", d, seen=None)  # відкрили знову, а в адміністратора на екрані вона ще закрита
+    assert (await act(admin, "take", d, seen=None)).status_code == 409
+    assert (await act(admin, "reply", d, **reply_body())).json()["detail"] == "taken"
+    await act(head, "close", d, seen=head.staff_id)
+    assert (await act(admin, "reply", d, **reply_body())).status_code == 200
+    now = await only(admin)
+    assert (now["assigneeId"], now["status"]) == (admin.staff_id, "in_work")
+
+
+async def test_draft_in_bot_is_not_sent_after_reply_from_panel(env, head):
+    await feed(env, msg_update(PATIENT, "Вітаю"))
+    d = await only(head)
+    await feed(env, cb_update(ADMIN, (await dlg_button(d["id"], "reply")).pack()))
+    await feed(env, msg_update(ADMIN, "З бота"))
+    env["tg"].clear()
+    await act(head, "reply", d, **reply_body("З панелі"))
+    await feed(env, cb_update(ADMIN, DlgCb(a="send", d=d["id"]).pack()))
+    assert ["З панелі" in m.text for m in env["tg"].sent(PATIENT)] == [True]
+
+
+@pytest.mark.skipif(not os.environ.get("TEST_DATABASE_URL"), reason="потрібен Postgres (TEST_DATABASE_URL)")
+async def test_bot_and_panel_reply_at_the_same_second(env, head):
+    await feed(env, msg_update(PATIENT, "Вітаю"))
+    d = await only(head)
+    await feed(env, cb_update(ADMIN, (await dlg_button(d["id"], "reply")).pack()))
+    await feed(env, msg_update(ADMIN, "З бота"))
+    env["tg"].clear()
+    await asyncio.gather(act(head, "reply", d, **reply_body("З панелі")),
+                         feed(env, cb_update(ADMIN, DlgCb(a="send", d=d["id"]).pack())))
+    assert len(env["tg"].sent(PATIENT)) == 1

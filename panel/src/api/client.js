@@ -1,4 +1,6 @@
 // Запити до бекенда. Адреса та сама, що й у панелі: /api/ передає nginx (у Docker) або Vite (npm run dev).
+import { leaderOf } from '../lib/dialogs.js';
+
 export class OfflineError extends Error {
   constructor() {
     super("немає зв'язку");
@@ -129,7 +131,7 @@ export function createServer(me, { onAuthLost = () => {} } = {}) {
     }
     await load().catch(() => {});
   }
-  const seen = (id) => find(id)?.assigneeId ?? null;
+  const seen = (id) => (find(id) ? leaderOf(find(id)) : null);
 
   // Повтор після обриву зв'язку йде з тим самим ключем: сервер не надішле відповідь удруге
   const attempts = new Map();

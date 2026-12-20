@@ -68,8 +68,8 @@ export function createDemoServer({ now = () => Date.now(), latency = 600 } = {})
       guard();
       const msg = { id: nextId(), dir: 'out', at: now(), text, staffId: state.meId, delivery: 'sending' };
       update(id, (d) => ({
-        ...d, status: 'in_work', assigneeId: d.assigneeId || state.meId, unread: false,
-        items: [...d.items, ...(d.assigneeId ? [] : [event('taken', state.meId, { toId: state.meId })]), msg],
+        ...d, status: 'in_work', assigneeId: state.meId, unread: false,
+        items: [...d.items, ...(d.assigneeId === state.meId ? [] : [event('taken', state.meId, { toId: state.meId })]), msg],
       }));
       delivery = wait().then(() => {
         const blocked = get(id)?.patient.blocked;
