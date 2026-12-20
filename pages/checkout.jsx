@@ -1,18 +1,21 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import Head from 'next/head';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { useCart } from '@/lib/store';
+import { DELIVERY, PAYMENT } from '@/lib/order';
 import { ArrowLeft, ShoppingBag, Truck, Store, CreditCard, CheckCircle2, AlertCircle, Sparkles, Send } from 'lucide-react';
 
-const PICKUP = 'Самовивіз';
+const PICKUP = DELIVERY.PICKUP;
 const PICKUP_ADDRESS = 'м. Вінниця, вул. Івана Богуна, 2';
-const PREPAYMENT = 'Передоплата на картку';
-const PAY_AT_CLINIC = 'Оплата в клініці при отриманні';
+const PREPAYMENT = PAYMENT.PREPAYMENT;
+const PAY_AT_CLINIC = PAYMENT.AT_CLINIC;
 
 export default function CheckoutPage() {
   const router = useRouter();
-  const { cart, totalPrice, totalCount, clearCart } = useCart();
+  const { cart, totalPrice, totalCount, clearCart, syncCartProducts, showToast } = useCart();
+  // Один ключ на відкриту форму: повторна відправка після збою не створить друге замовлення
+  const requestKey = useRef(null);
 
   const [formData, setFormData] = useState({
     firstName: '',
@@ -24,7 +27,7 @@ export default function CheckoutPage() {
   });
 
   const [paymentMethod, setPaymentMethod] = useState(PREPAYMENT);
-  const [deliveryMethod, setDeliveryMethod] = useState('Нова Пошта');
+  const [deliveryMethod, setDeliveryMethod] = useState(DELIVERY.NOVA_POSHTA);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState(null);
   const [successOrder, setSuccessOrder] = useState(null);
@@ -54,6 +57,7 @@ export default function CheckoutPage() {
     }
 
     setIsSubmitting(true);
+    requestKey.current = requestKey.current || `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
     try {
       const response = await fetch('/api/order', {
@@ -63,10 +67,11 @@ export default function CheckoutPage() {
         },
         body: JSON.stringify({
           customer: deliveryMethod === PICKUP ? { ...formData, city: '', warehouse: '' } : formData,
-          items: cart,
+          items: cart.map(({ product, quantity }) => ({ id: product.id, quantity })),
           totalPrice,
           paymentMethod,
           deliveryMethod,
+          requestKey: requestKey.current,
         }),
       });
 
@@ -75,6 +80,10 @@ export default function CheckoutPage() {
       if (response.ok && data.success) {
         setSuccessOrder(data);
         clearCart();
+      } else if (data.code === 'CART_CHANGED') {
+        syncCartProducts(data.products);
+        setErrorMessage(data.error);
+        showToast(data.error, 'info');
       } else {
         setErrorMessage(data.error || 'Помилка при оформленні замовлення. Спробуйте ще раз.');
       }
@@ -101,7 +110,7 @@ export default function CheckoutPage() {
             Дякуємо за ваші замовлення!
           </h1>
           <p className="text-slate-600 text-sm max-w-md mx-auto leading-relaxed">
-            Заявку успішно передано менеджеру у <strong>Telegram-бот Bright Dentistry</strong>. Наш адміністратор зателефонує вам найближчим часом для підтвердження.
+            Замовлення передано менеджеру. Він зателефонує вам найближчим часом для підтвердження.
           </p>
         </div>
 
@@ -128,7 +137,7 @@ export default function CheckoutPage() {
           </div>
           <div className="flex justify-between border-t border-rose-50 pt-2 font-bold text-sm">
             <span>Сума до сплати:</span>
-            <span className="text-brand-600">{totalPrice} грн</span>
+            <span className="text-brand-600">{successOrder.total} грн</span>
           </div>
         </div>
 
@@ -460,7 +469,7 @@ export default function CheckoutPage() {
               className="w-full py-4 bg-gradient-to-r from-brand-500 to-rosebrand-500 hover:from-brand-600 hover:to-rosebrand-600 text-white rounded-2xl font-extrabold text-sm flex items-center justify-center gap-2 shadow-pink-soft hover:shadow-pink-glow transition-all active:scale-95 disabled:opacity-50"
             >
               {isSubmitting ? (
-                <span>Відправка в Telegram...</span>
+                <span>Надсилаємо замовлення…</span>
               ) : (
                 <>
                   <Send className="w-4 h-4" />
@@ -470,7 +479,7 @@ export default function CheckoutPage() {
             </button>
 
             <div className="text-center text-[11px] text-slate-400">
-              Заявка буде миттєво передана в Telegram-чат адміна <code>-5024585789</code>
+              Менеджер зателефонує, щоб підтвердити замовлення
             </div>
           </div>
 

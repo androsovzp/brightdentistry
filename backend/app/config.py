@@ -39,6 +39,10 @@ class Settings(BaseSettings):
     webhook_secret: str = ""
     error_chat_id: int | None = None
 
+    # Магазин: сайт передає замовлення в POST /api/orders, бот надсилає їх у чат замовлень
+    site_api_secret: str = ""  # той самий, що BACKEND_API_SECRET у Vercel
+    orders_chat_id: str = ""  # ID групи (від'ємне число)
+
     # База
     database_url: str = "sqlite+aiosqlite:///./bright_local.db"
 
@@ -96,6 +100,10 @@ class Settings(BaseSettings):
     @property
     def tz(self) -> ZoneInfo:
         return ZoneInfo(self.clinic_tz)
+
+    @property
+    def orders_chat(self) -> int | None:
+        return next(iter(_ids(self.orders_chat_id)), None)
 
     @property
     def admin_ids(self) -> list[int]:

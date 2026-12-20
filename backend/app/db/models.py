@@ -436,6 +436,32 @@ class GeneralFeedback(Base):
     created_at: Mapped[datetime] = mapped_column(default=_now)
 
 
+# ---------------------------------------------------------------- Магазин
+class Order(Base):
+    """Замовлення із сайту. Склад і ціни — знімок на момент замовлення (каталог живе в репозиторії сайту)."""
+
+    __tablename__ = "orders"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    number: Mapped[str] = mapped_column(String(16), unique=True)  # BD-123456 — його бачить покупець
+    request_id: Mapped[str] = mapped_column(String(64), unique=True)  # повтор того самого запиту не створює дубль
+    first_name: Mapped[str] = mapped_column(String(100))
+    last_name: Mapped[str] = mapped_column(String(100), default="")
+    phone: Mapped[str] = mapped_column(String(32))
+    city: Mapped[str] = mapped_column(String(120), default="")
+    warehouse: Mapped[str] = mapped_column(String(200), default="")
+    notes: Mapped[str] = mapped_column(Text, default="")
+    delivery: Mapped[str] = mapped_column(String(16))  # nova_poshta | pickup
+    payment: Mapped[str] = mapped_column(String(16))  # prepayment | at_clinic
+    items: Mapped[list[Any]]  # [{code, title, price_kop, quantity}]
+    total_kop: Mapped[int] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(default=_now, index=True)
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    attempted_at: Mapped[datetime | None]
+    notified_at: Mapped[datetime | None]  # коли повідомлення потрапило в чат замовлень
+    notify_error: Mapped[str | None] = mapped_column(String(255))
+
+
 # ---------------------------------------------------------------- Службові
 class SyncRun(Base):
     __tablename__ = "sync_runs"

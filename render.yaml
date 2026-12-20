@@ -31,6 +31,10 @@ services:
         generateValue: true     # для Telegram бот бере hex-похідну, тож символи base64 не заважають
       - key: BRIGHT_BOT_TOKEN
         sync: false
+      - key: SITE_API_SECRET     # те саме значення — у Vercel як BACKEND_API_SECRET
+        generateValue: true
+      - key: ORDERS_CHAT_ID      # група, куди бот надсилає замовлення магазину
+        sync: false
       - key: CLINICCARDS_API_KEY
         sync: false
       - key: BRIGHT_HEAD_ADMIN_IDS
