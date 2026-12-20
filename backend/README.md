@@ -28,7 +28,7 @@ app/
     cliniccards/       клієнт API (лише GET), демо-режим
   tg/                  роутери, клавіатури, тексти (усі українські рядки — у tg/texts.py)
   jobs/scheduler.py    синхронізація, нагадування, дедлайни, анкети (Europe/Kyiv)
-  api/                 HTTP API для сайту: orders.py — замовлення магазину
+  api/                 HTTP API: orders.py — замовлення магазину, panel.py — вхід у вебпанель
   data/                doctors.yaml, clinic.yaml — каталог лікарів і контакти
 migrations/            Alembic
 tests/                 pytest
@@ -56,7 +56,25 @@ tests/                 pytest
 
 ## Локальний запуск
 
-Для локального запуску потрібен **окремий тестовий бот**. Режим polling знімає webhook, тож бойовий токен локально зупинить бота на Render.
+### У Docker
+З кореня репозиторію, Python не потрібен:
+
+```bash
+docker compose up --build -d      # бекенд http://localhost:8000/health, панель http://localhost:5180
+docker compose logs -f backend    # журнал
+docker compose down               # зупинити; дані в базі лишаються
+docker compose down -v            # зупинити й стерти локальну базу
+```
+
+Піднімаються бекенд і Postgres 17, як на Render; міграції виконуються під час старту. Без додаткових налаштувань `BOT_RUN_MODE=off`: працюють лише API й база, а Telegram і фонові задачі вимкнено.
+
+Щоб увімкнути бота, створіть `backend/.env.local` з `.env.example`, впишіть токен **тестового** бота і свій ID, тоді ще раз `docker compose up -d`. Кореневий `.env.local` Docker навмисно не читає: у ньому може бути бойовий токен. Тому для `CLINICCARDS_MODE=live` ключ ClinicCards теж треба вписати в `backend/.env.local`.
+
+Увійти в панель без бота: `docker compose exec backend python -m app.dev_login`.
+
+Запит до бази: `docker compose exec db psql -U bright`.
+
+### Без Docker
 
 ```bash
 cd backend
@@ -66,6 +84,7 @@ cp .env.example .env.local                            # заповнити BRIGH
 .venv/Scripts/python -m uvicorn app.main:app --port 8000
 ```
 
+- Потрібен **окремий тестовий бот**. Якщо в бота є webhook, тобто він уже працює на сервері, локальний запуск зупиниться з помилкою і нічого в ньому не змінить.
 - Локально таблиці SQLite створюються автоматично.
 - `CLINICCARDS_MODE=demo` дає вигаданого пацієнта й два візити. Щоб прив'язати демо-картку, поділіться будь-яким номером у «👤 Мій профіль» і підтвердіть запит як адмін.
 - `CLINICCARDS_API_KEY` бот бере з кореневого `../.env.local`. З `CLINICCARDS_MODE=live` бот читає справжній API. Змінювати він може лише статус візиту (`PUT /visits`), і лише з `CLINICCARDS_WRITE_ENABLED=true`. Решту полів візиту бот бере зі свіжого GET і надсилає без змін.
@@ -155,6 +174,8 @@ rm gen.db
 | `CC_EMPTY_NOTE_TEXT` | `Bright Bot` | ClinicCards не міняє статус візиту з порожнім коментарем. Бот підставляє цей текст лише в зовсім порожній коментар, наявний не змінює. Порожнє значення — рецепція отримає сповіщення змінити статус вручну |
 | `SURVEYS_ENABLED` | `false` | автоматичні анкети після статусу VISITED |
 | `CALL_QUEUE_AUTOFILL_ENABLED` | `false` | о 18:00 у чергу дзвінків потрапляють завтрашні пацієнти без бота |
+| `PANEL_URL` | порожньо | Адреса вебпанелі. Порожньо — панель вимкнено: немає ні кнопки в боті, ні `/api/panel` |
+| `PANEL_SESSION_HOURS` | `12` | Скільки годин діє вхід у панель |
 | `PHONE_AUTOCONFIRM_SINGLE` | `false` | автопідтвердження прив'язки, якщо за номером знайдено одну картку |
 
 **Що варто знати про Render:**

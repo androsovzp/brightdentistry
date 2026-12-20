@@ -1,0 +1,57 @@
+# Локальний запуск у Docker: docker compose up --build -d
+#   панель  http://localhost:5180
+#   бекенд  http://localhost:8000/health
+# Лише для свого комп'ютера; магазин працює на Vercel, бекенд — на Render.
+name: bright-dentistry
+
+services:
+  panel:
+    build:
+      context: .
+      dockerfile: panel/Dockerfile
+    ports:
+      - "127.0.0.1:5180:80"   # доступно лише з цього комп'ютера
+    develop:
+      watch:                  # docker compose watch — перезбирає після змін у коді
+        - action: rebuild
+          path: ./panel
+          ignore: [node_modules/, dist/]
+        - action: rebuild
+          path: ./styles
+
+  backend:
+    build: ./backend
+    # Кореневий .env.local сюди навмисно не підключено: у ньому може бути бойовий токен бота.
+    env_file:
+      - path: ./backend/.env.local
+        required: false       # без файлу бекенд працює без Telegram, на демо-даних ClinicCards
+    environment:
+      DATABASE_URL: postgresql://bright:bright@db:5432/bright
+      PANEL_URL: http://localhost:5180
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8000:8000"
+    stop_grace_period: 30s    # бот встигає обробити отримані повідомлення
+    develop:
+      watch:
+        - action: rebuild
+          path: ./backend
+          ignore: [.venv/, tests/, "**/__pycache__/", .pytest_cache/, .ruff_cache/]
+
+  db:
+    image: postgres:17-alpine # та сама версія, що на Render
+    environment:
+      POSTGRES_USER: bright
+      POSTGRES_PASSWORD: bright   # база доступна лише всередині Docker
+      POSTGRES_DB: bright
+    volumes:
+      - db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "bright"]
+      interval: 2s
+      retries: 30
+
+volumes:
+  db:

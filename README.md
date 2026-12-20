@@ -48,6 +48,7 @@ styles/
   globals.css        базові стилі й класи компонентів
 tests/               npm test
 backend/             Telegram-бот і API замовлень (Python)
+panel/               панель для адміністраторів бота (Vite), поки на вигаданих даних
 docs/design-system/  правила й візуальний еталон дизайн-системи
 ```
 
@@ -84,6 +85,12 @@ NEXT_PUBLIC_SITE_URL=http://localhost:3000
 npm run dev
 ```
 Відкрийте [http://localhost:3000](http://localhost:3000) у вашому браузері.
+
+### Бот, база й панель команди
+```bash
+docker compose up --build -d
+```
+Панель — http://localhost:5180, бекенд — http://localhost:8000/health. Подробиці: [backend/README.md](backend/README.md), [panel/README.md](panel/README.md). Магазин запускається окремо, через `npm run dev`.
 
 ### 5. Перевірка перед публікацією
 ```bash

@@ -11,6 +11,7 @@ from functools import lru_cache
 from typing import Literal
 from zoneinfo import ZoneInfo
 
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -33,7 +34,7 @@ class Settings(BaseSettings):
 
     # Telegram
     bright_bot_token: str = ""
-    bot_run_mode: Literal["webhook", "polling"] = "webhook"
+    bot_run_mode: Literal["webhook", "polling", "off"] = "webhook"  # off — без Telegram: лише API й база (Docker без тестового бота)
     public_url: str = ""  # якщо порожньо — RENDER_EXTERNAL_URL
     render_external_url: str = ""
     webhook_secret: str = ""
@@ -42,6 +43,10 @@ class Settings(BaseSettings):
     # Магазин: сайт передає замовлення в POST /api/orders, бот надсилає їх у чат замовлень
     site_api_secret: str = ""  # той самий, що BACKEND_API_SECRET у Vercel
     orders_chat_id: str = ""  # ID групи (від'ємне число)
+
+    # Панель команди: адреса, за якою її відкривають. Порожньо — панель вимкнено (ні кнопки в боті, ні API)
+    panel_url: str = ""
+    panel_session_hours: int = 12  # приблизно одна зміна: комп'ютер на рецепції спільний
 
     # База
     database_url: str = "sqlite+aiosqlite:///./bright_local.db"
@@ -96,6 +101,12 @@ class Settings(BaseSettings):
     price_url: str = "https://bright-dentistry.com/price"
     fsm_state_ttl_minutes: int = 120  # незавершене введення (коментар, відгук, номер) скасовується через 2 год
 
+    @field_validator("bright_duty_admin_id", "error_chat_id", mode="before")
+    @classmethod
+    def _blank_id(cls, value: object) -> object:
+        """`BRIGHT_DUTY_ADMIN_ID=` у .env-файлі означає «не задано», а не помилку."""
+        return None if isinstance(value, str) and not value.strip() else value
+
     # ---- похідні значення ----
     @property
     def tz(self) -> ZoneInfo:
@@ -135,6 +146,10 @@ class Settings(BaseSettings):
     @property
     def webhook_base(self) -> str:
         return (self.public_url or self.render_external_url).rstrip("/")
+
+    @property
+    def panel_base(self) -> str:
+        return self.panel_url.strip().rstrip("/")
 
     @property
     def reminder_window(self) -> tuple[time, time]:

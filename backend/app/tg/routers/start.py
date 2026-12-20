@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.clock import now_utc
 from app.db.models import CcPatient, Staff, TgUser
-from app.services import linking, traffic
+from app.services import linking, panel, traffic
 from app.services import staff as staff_svc
 from app.services.notify import notify_staff
 from app.services.staff import active_staff
@@ -28,6 +28,11 @@ router.my_chat_member.filter(F.chat.type == "private")  # бот є і в гру
 async def start_deep_link(message: Message, command: CommandObject, session: AsyncSession, state: FSMContext,
                           staff: Staff | None, tg_user: TgUser) -> None:
     payload = command.args or ""
+    if payload == panel.START_PAYLOAD:
+        from app.tg.routers.admin.panel import send_login
+
+        await send_login(message, session, staff)
+        return
     if payload.startswith(staff_svc.STAFF_INVITE_PREFIX):
         member, token = await staff_svc.consume_staff_invite(session, payload, tg_user)
         if member is None:

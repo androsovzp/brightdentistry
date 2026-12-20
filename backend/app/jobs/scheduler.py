@@ -11,7 +11,7 @@ from sqlalchemy import select
 from app.clock import now_local, now_utc, today_local
 from app.config import get_settings
 from app.db.helpers import try_advisory_lock
-from app.db.models import DeepLinkToken, SyncRun
+from app.db.models import DeepLinkToken, PanelSession, SyncRun
 from app.db.session import session_scope
 from app.services import orders, reminders, runtime, surveys, sync
 from app.services.cliniccards import get_cc
@@ -133,6 +133,7 @@ async def job_cleanup() -> None:
     removed = await cleanup_fsm()
     async with session_scope() as session:
         await session.execute(delete(DeepLinkToken).where(DeepLinkToken.expires_at < now_utc() - timedelta(days=30)))
+        await session.execute(delete(PanelSession).where(PanelSession.expires_at < now_utc()))
     log.info("Cleanup: %d stale FSM states", removed)
 
 

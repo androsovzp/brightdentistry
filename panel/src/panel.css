@@ -1,0 +1,250 @@
+/*
+ * Класи панелі команди (дизайн-система v0.2). Підключаються після styles/globals.css.
+ * Відмінності від макетного globals.panel.css: меню з 768 px (а не 1024), рядок черги у два рядки,
+ * крапка непрочитаного не ховається за довгим іменем, сповіщення вміщується на телефоні.
+ */
+
+/* ── Щільність ─────────────────────────────────────────────
+ * Компактно — для миші (за замовчуванням на комп'ютері), «Для дотику» — на телефоні й планшеті.
+ * Перемикач у меню профілю ставить <html data-density="compact|touch">; без атрибута рішення приймає медіазапит. */
+@layer base {
+  :root { --row-h: 2.25rem; --row-2l-h: 3.75rem; --control-h: 2rem; }
+  [data-density='touch'] { --row-h: 2.75rem; --row-2l-h: 4.5rem; --control-h: 2.75rem; }
+  @media (pointer: coarse), (max-width: 767px) {
+    :root:not([data-density='compact']) { --row-h: 2.75rem; --row-2l-h: 4.5rem; --control-h: 2.75rem; }
+  }
+  .panel-app { @apply bg-surface-app text-ink text-row; }
+  .panel-app :where(h1, h2, h3) { text-wrap: balance; }
+  .num { @apply tabular-nums whitespace-nowrap; }
+}
+
+@layer components {
+  /* ── Кнопки панелі (доповнюють .btn-* магазину) ──────────── */
+  .btn-ghost { @apply btn bg-transparent text-ink-soft hover:bg-surface-hover hover:text-ink; }
+  .btn-danger { @apply btn bg-white text-status-error border-status-error-line hover:bg-status-error-soft; }
+  .btn-danger-solid { @apply btn bg-status-error text-white hover:bg-status-error-hover; }
+  /* Розміри — після всіх варіантів: кожен варіант несе відступи .btn і інакше перекрив би їх */
+  .btn-xs { @apply min-h-control px-3 gap-1.5 text-sm border-[1.5px]; }
+  .btn-square { @apply w-control px-0; }
+
+  /* ── 3. Бейдж статусу: іконка + слово, ніколи лише колір ─── */
+  .status { @apply inline-flex items-center gap-1 h-6 pl-1.5 pr-2 rounded-md text-micro font-extrabold leading-none whitespace-nowrap; }
+  .status > svg { @apply w-3.5 h-3.5 shrink-0; stroke-width: 2; }
+  .status-new { @apply text-status-new bg-status-new-soft; }
+  .status-progress { @apply text-status-progress bg-status-progress-soft; }
+  .status-waiting { @apply text-status-waiting bg-status-waiting-soft; }
+  .status-success { @apply text-status-success bg-status-success-soft; }
+  .status-attention { @apply text-status-attention bg-status-attention-soft; }
+  .status-error { @apply text-status-error bg-status-error-soft; }
+  .status-done { @apply text-status-done bg-status-done-soft; }
+  .status-source { @apply text-micro text-ink-muted mr-0.5; } /* «Бот ·», «Дзвінок ·», «ClinicCards ·» перед «Підтверджено» */
+
+  /* ── 4. Лічильник ────────────────────────────────────────── */
+  .counter { @apply inline-grid place-items-center min-w-5 h-5 px-1.5 rounded-full bg-pink-600 text-white text-micro font-extrabold tabular-nums leading-none; }
+  .counter-quiet { @apply bg-status-done-soft text-ink-soft; }
+
+  /* ── 1. Каркас ───────────────────────────────────────────── */
+  /* < 768: нижня навігація · 768–1279: меню згорнуте до 64 px · ≥ 1280: 240 px (можна згорнути вручну) */
+  .app-shell { @apply grid h-full min-h-0 grid-cols-1 grid-rows-[minmax(0,1fr)_auto] md:grid-rows-1 md:grid-cols-[theme(spacing.sidebar-collapsed)_minmax(0,1fr)] xl:grid-cols-[theme(spacing.sidebar)_minmax(0,1fr)]; }
+  .app-shell[data-collapsed='true'] { @apply xl:grid-cols-[theme(spacing.sidebar-collapsed)_minmax(0,1fr)]; }
+  .nav-label { @apply truncate md:max-xl:sr-only; } /* у згорнутому меню підпис лишається для читача екрана й у підказці */
+  .app-shell[data-collapsed='true'] .nav-label { @apply sr-only; }
+  .sidebar { @apply hidden md:flex flex-col gap-0.5 bg-surface-panel border-r border-ink-line px-2.5 py-3 min-h-0 overflow-y-auto; }
+  .nav-item { @apply relative flex items-center gap-2.5 h-10 max-md:h-tap px-2.5 rounded-field text-sm font-bold text-ink-soft hover:bg-surface-hover hover:text-ink; }
+  .nav-item[aria-current='page'] { @apply bg-surface-selected text-pink-800; }
+  .nav-item[aria-current='page']::before { content: ''; @apply absolute -left-2.5 top-2 bottom-2 w-[3px] rounded-r bg-pink-600; }
+  .nav-item > .counter { @apply ml-auto md:max-xl:absolute md:max-xl:-right-1 md:max-xl:-top-1; }
+  .app-shell[data-collapsed='true'] .nav-item > .counter { @apply absolute -right-1 -top-1; }
+  .nav-item[aria-disabled='true'] { @apply text-ink-disabled cursor-not-allowed hover:bg-transparent; } /* розділ без прав: замок + підказка «Потрібен доступ …» */
+  .nav-group { @apply px-2.5 pt-3 pb-1 text-micro text-ink-muted; }
+  .bottom-nav { @apply grid grid-cols-5 bg-surface-panel border-t border-ink-line md:hidden; padding-bottom: max(0.25rem, env(safe-area-inset-bottom)); }
+  .bottom-nav :is(a, button) { @apply relative grid justify-items-center gap-0.5 min-h-14 pt-2 pb-1 text-micro text-ink-soft; }
+  .bottom-nav :is(a, button)[aria-current='page'] { @apply text-pink-700; }
+
+  /* ── 2. Верхній рядок ────────────────────────────────────── */
+  .topbar { @apply flex flex-wrap items-center gap-3 min-h-topbar px-4 py-2 bg-surface-panel border-b border-ink-line; }
+  .screen-title { @apply text-screen-title mr-auto flex items-center gap-1.5; }
+  .duty-chip { @apply inline-flex items-center gap-1.5 rounded-full bg-surface-app py-1 pl-1 pr-2.5 text-small font-bold text-ink-soft; }
+  .freshness { @apply inline-flex items-center gap-1 text-micro text-ink-muted; }
+  .freshness-stale { @apply text-status-attention; }
+
+  /* ── 21. Смуга стану ─────────────────────────────────────── */
+  .status-strip { @apply flex flex-wrap items-center gap-2.5 px-4 py-2 text-sm font-bold border-b; }
+  .status-strip-attention { @apply bg-status-attention-soft text-status-attention-ink border-status-attention-line; }
+  .status-strip-error { @apply bg-status-error-soft text-status-error-ink border-status-error-line; }
+  .status-strip-test { @apply bg-status-new-soft text-status-new-ink border-status-new-line; }
+
+  /* ── 5. Вкладки ──────────────────────────────────────────── */
+  .tabs { @apply flex gap-1 overflow-x-auto px-3 bg-surface-panel border-b border-ink-line; scrollbar-width: none; }
+  .tab { @apply relative shrink-0 inline-flex items-center gap-1.5 h-11 px-2.5 text-sm font-bold text-ink-soft hover:text-ink; }
+  .tab[aria-selected='true'] { @apply text-pink-800; }
+  .tab[aria-selected='true']::after { content: ''; @apply absolute left-2 right-2 -bottom-px h-[3px] rounded-t bg-pink-600; }
+  .tab > .counter { @apply bg-status-done-soft text-ink-soft; }
+  .tab[aria-selected='true'] > .counter { @apply bg-pink-600 text-white; }
+
+  .tabs-queue { @apply gap-0 px-1; }
+  .tabs-queue .tab { @apply min-w-control justify-center gap-1 px-1 text-small font-bold xl:gap-1.5 xl:px-1.5; } /* три вкладки вміщуються в колонку 320–340 px */
+
+  /* ── 6. Рядок списку ─────────────────────────────────────── */
+  .list-row { @apply relative grid w-full grid-cols-[2rem_minmax(0,1fr)] items-center gap-x-2.5 gap-y-0.5 min-h-row-2l py-1.5 pl-3.5 pr-3 text-left bg-surface-panel border-b border-ink-line hover:bg-surface-hover; }
+  .list-row[aria-selected='true'] { @apply bg-surface-selected; }
+  .list-row[aria-selected='true']::before { content: ''; @apply absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r bg-pink-600; }
+  .list-row > .avatar { @apply row-span-2; }
+  .list-row-line { @apply col-start-2 flex min-w-0 items-center gap-2; }
+  .list-row-name { @apply min-w-0 truncate text-row-strong; }
+  .list-row-dot { @apply h-2 w-2 shrink-0 rounded-full bg-pink-600; }
+  .list-row-preview { @apply min-w-0 flex-1 truncate text-small text-ink-soft; }
+  .list-row-time { @apply ml-auto shrink-0 text-micro text-ink-muted tabular-nums whitespace-nowrap; }
+  .list-row[data-unread='true'] { @apply bg-surface-unread; }
+  .list-row[data-unread='true'] .list-row-preview { @apply text-ink font-bold; }
+  .list-row[data-late='true'] .list-row-time { @apply text-status-error; } /* «чекає довго»: час червоний + підказка з хвилинами */
+  .list-row[data-closed='true'] :is(.list-row-name, .list-row-preview) { @apply text-ink-muted; }
+
+  /* ── 7. Таблиця ──────────────────────────────────────────── */
+  .table-wrap { @apply overflow-auto rounded-thumb border border-ink-line bg-surface-panel; }
+  .data-table { @apply w-full border-separate border-spacing-0 text-row; }
+  .data-table th { @apply sticky top-0 z-[2] h-9 px-2.5 text-left text-micro font-extrabold text-ink-soft bg-surface-head border-b border-ink-line whitespace-nowrap; }
+  .data-table th[aria-sort] { @apply text-pink-800; }
+  .data-table td { @apply h-row px-2.5 py-1 align-middle border-b border-ink-line; }
+  .data-table tr:hover td { @apply bg-surface-hover; }
+  .data-table tr[aria-selected='true'] td { @apply bg-surface-selected; }
+  .data-table tr[aria-selected='true'] td:first-child { box-shadow: inset 3px 0 0 theme('colors.pink.600'); }
+  .data-table .row-group td { @apply sticky top-9 z-[1] h-[34px] bg-surface-group text-small font-extrabold; }
+  .phone-link { @apply inline-flex min-h-6 whitespace-nowrap items-center gap-1 rounded-md px-1 py-0.5 font-bold tabular-nums hover:bg-pink-50 hover:text-pink-800; }
+  .cc-flag { @apply inline-flex items-center gap-1 text-micro text-status-attention; } /* «Змінити в ClinicCards» */
+
+  /* ── 9. Повідомлення ─────────────────────────────────────── */
+  .chat-feed { @apply flex flex-col gap-2 p-4 bg-surface-chat; }
+  .msg { @apply relative max-w-[min(78%,35rem)] px-3 pt-2 pb-1.5 rounded-bubble text-msg; }
+  .msg-meta { @apply mt-0.5 flex items-center justify-end gap-1.5 text-micro text-ink-muted tabular-nums; }
+  .msg-patient { @apply self-start bg-chat-patient border border-ink-line rounded-bl-sm; }
+  .msg-team { @apply self-end bg-chat-team rounded-br-sm; }
+  .msg-team .msg-meta { @apply text-ink-soft; }
+  .msg-author { @apply mb-0.5 text-micro font-extrabold text-pink-800; }
+  .msg-system { @apply self-center flex items-center gap-1.5 rounded-full bg-chat-system px-3 py-1 text-small font-bold text-ink-soft; }
+  .msg-internal { @apply self-stretch max-w-none bg-chat-internal border-[1.5px] border-dashed border-chat-internal-line text-sm; }
+  .msg-failed { @apply border-[1.5px] border-status-error; }
+  .day-sep { @apply self-center text-micro font-extrabold text-ink-muted; }
+
+  /* ── 10. Вкладення ───────────────────────────────────────── */
+  .attachment { @apply flex w-[16.25rem] items-center gap-2.5 rounded-thumb border border-ink-line bg-surface-panel px-2.5 py-2 text-small; }
+  .attachment-off { @apply bg-status-done-soft text-ink-muted; } /* файл недоступний / завеликий */
+
+  /* ── 11. Поле відповіді ──────────────────────────────────── */
+  .composer { @apply grid gap-1.5 rounded-bubble border-[1.5px] border-ink-field bg-surface-panel p-2 focus-within:border-pink-600 focus-within:ring-[3px] focus-within:ring-pink-100; }
+  .composer[aria-invalid='true'] { @apply border-status-error; }
+  .composer textarea { @apply w-full min-h-11 resize-none bg-transparent px-1.5 py-1 text-msg text-ink outline-none; }
+  .composer-bar { @apply flex flex-wrap items-center gap-1.5; }
+  .composer-hint { @apply flex items-center gap-1 px-1.5 text-micro text-ink-muted; } /* рядок стану над текстом; колір — за станом (status-*) */
+  .composer-off { @apply bg-status-done-soft border-dashed; } /* писати не можна: пояснення + дія «Подзвонити» */
+  .undo-bar { @apply flex items-center gap-2.5 rounded-field bg-ink py-1.5 pl-3 pr-1.5 text-sm font-bold text-white; }
+  .kbd { @apply rounded-[5px] border border-b-2 border-ink-field bg-white px-1.5 text-micro text-ink-soft; }
+
+  /* ── 12. Фільтри · 13. Вибір дати · 14. Вибір працівника ─── */
+  .select-btn { @apply inline-flex items-center gap-1.5 h-control rounded-field border-[1.5px] border-ink-field bg-white pl-3 pr-2.5 text-sm font-bold; }
+  .select-btn[data-active='true'] { @apply border-pink-600 bg-pink-50 text-pink-800; }
+  .filter-chip { @apply chip min-h-control h-control px-3 text-sm; }
+  .switch { @apply inline-flex min-h-control items-center gap-2 text-sm font-bold; }
+  .switch > i { @apply relative h-5 w-9 shrink-0 rounded-full bg-ink-field transition-colors duration-fast; }
+  .switch > i::after { content: ''; @apply absolute left-0.5 top-0.5 h-4 w-4 rounded-full bg-white transition-[left] duration-fast; }
+  .switch[aria-checked='true'] > i { @apply bg-pink-600; }
+  .switch[aria-checked='true'] > i::after { @apply left-[18px]; }
+  .calendar { @apply grid grid-cols-7 gap-0.5 text-center text-small font-bold; }
+  .calendar button { @apply h-9 rounded-field tabular-nums hover:bg-surface-hover; }
+  .calendar [aria-current='date'] { @apply text-pink-800 ring-[1.5px] ring-inset ring-pink-600; }
+  .calendar [aria-pressed='true'] { @apply bg-pink-600 text-white hover:bg-pink-700; }
+  .calendar button:disabled { @apply text-ink-faint line-through cursor-not-allowed hover:bg-transparent; }
+
+  /* ── Аватар з ініціалами (ink на рожевому: 14:1) ─────────── */
+  .avatar { @apply grid h-8 w-8 shrink-0 place-items-center rounded-full bg-pink-100 text-micro font-extrabold text-pink-800; }
+  .avatar-lg { @apply h-10 w-10 text-small font-extrabold; }
+  .avatar-quiet { @apply bg-status-done-soft text-ink-soft; }
+
+  /* ── Порожній стан ───────────────────────────────────────── */
+  .empty { @apply grid h-full place-content-center justify-items-center gap-2 p-6 text-center text-small text-ink-soft; }
+  .empty-icon { @apply grid h-12 w-12 place-items-center rounded-full bg-surface-app text-ink-muted; }
+  .empty-title { @apply text-msg font-extrabold text-ink; }
+
+  /* ── Вхід ─────────────────────────────────────────────────── */
+  .login { @apply grid min-h-dvh place-items-center bg-surface-app p-6; }
+  .login-card { @apply grid w-full max-w-[25rem] justify-items-center gap-4 rounded-card border border-ink-line bg-white px-6 py-7 text-center; }
+  .login-icon { @apply grid h-14 w-14 place-items-center rounded-full bg-surface-app text-ink-muted; }
+
+  /* ── Сповіщення: угорі, щоб не закривати поле відповіді ──── */
+  .toast { @apply fixed inset-x-3 top-28 z-50 mx-auto flex w-fit max-w-[min(30rem,calc(100vw-1.5rem))] items-center gap-3 rounded-thumb bg-ink py-2 pl-4 pr-2 text-sm font-bold text-white shadow-overlay; }
+  .toast > .btn { @apply shrink-0; }
+
+  /* ── 15. Меню дій ────────────────────────────────────────── */
+  .popover { @apply w-full max-w-popover rounded-thumb border border-ink-line bg-surface-panel p-1.5 shadow-overlay; }
+  .menu-item { @apply flex w-full items-center gap-2.5 min-h-row rounded-field px-2.5 text-left text-row-strong text-ink hover:bg-surface-hover; }
+  .menu-item[aria-selected='true'] { @apply bg-surface-selected text-pink-800; }
+  .menu-item-danger { @apply text-status-error hover:bg-status-error-soft; }
+  .menu-item:disabled { @apply flex-wrap py-1.5 text-ink-muted cursor-not-allowed hover:bg-transparent; } /* під назвою — чому недоступно */
+  .menu-sep { @apply mx-1.5 my-1 h-px bg-ink-line; }
+
+  /* ── 16. Швидка відмітка результату дзвінка ──────────────── */
+  .result-btn { @apply inline-flex items-center gap-1 h-control rounded-field border-[1.5px] border-ink-line bg-white px-2 text-small font-bold text-ink-soft whitespace-nowrap hover:border-ink-field hover:text-ink; }
+  .result-btn[data-result='ok'][aria-pressed='true'] { @apply border-status-success bg-status-success-soft text-status-success; }
+  .result-btn[data-result='miss'][aria-pressed='true'] { @apply border-status-attention bg-status-attention-soft text-status-attention; }
+  .result-btn[data-result='move'][aria-pressed='true'] { @apply border-status-progress bg-status-progress-soft text-status-progress; }
+  .result-btn[data-result='cancel'][aria-pressed='true'] { @apply border-status-done bg-status-done-soft text-status-done; }
+
+  /* ── 17. Стрічка подій ───────────────────────────────────── */
+  .timeline { @apply relative m-0 list-none p-0; }
+  .timeline > li { @apply relative grid grid-cols-[1.75rem_minmax(0,1fr)_auto] gap-2 py-1.5 text-row; }
+  .timeline > li:not(:last-child)::before { content: ''; @apply absolute left-[13px] top-[30px] -bottom-1.5 w-0.5 bg-ink-line; }
+  .timeline time { @apply text-micro text-ink-muted tabular-nums whitespace-nowrap; }
+
+  /* ── 18. Картка пацієнта ─────────────────────────────────── */
+  .patient-card { @apply grid content-start gap-3 rounded-card border border-ink-line bg-surface-panel p-4; }
+  .patient-card[data-archived='true'] { @apply bg-surface-chat; }
+  .kv { @apply m-0 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-row; }
+  .kv dt { @apply text-small font-bold text-ink-muted; }
+  .kv dd { @apply m-0 font-bold; }
+  .reach { @apply flex flex-wrap gap-x-2.5 gap-y-1 text-small font-bold; } /* три ознаки: бот · дзвінки · розсилки */
+  .reach-yes { @apply inline-flex items-center gap-1 text-status-success; }
+  .reach-no { @apply inline-flex items-center gap-1 text-status-error; }
+  .tag { @apply rounded-md bg-surface-app px-2 py-0.5 text-micro text-ink-soft; }
+
+  /* ── 19. Показник · 20. Графік ───────────────────────────── */
+  .kpi { @apply grid gap-0.5 rounded-card border border-ink-line bg-surface-panel px-4 py-3.5; }
+  .kpi-value { @apply text-kpi-sm md:text-kpi tabular-nums; }
+  .chart-box { @apply rounded-card border border-ink-line bg-surface-panel px-4 py-3.5; }
+  .chart-legend { @apply mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-micro text-ink-soft; }
+  .chart-tip { @apply pointer-events-none absolute whitespace-nowrap rounded-field bg-ink px-2 py-1.5 text-micro text-white; }
+
+  /* ── 22. Підтвердження ───────────────────────────────────── */
+  .confirm { @apply dialog grid w-[calc(100%-2rem)] max-w-dialog gap-2.5 rounded-card p-5 m-auto; }
+  .confirm-actions { @apply mt-1.5 flex flex-wrap justify-end gap-2; }
+  @media (max-width: 767px) {
+    .confirm { @apply mb-0 w-full max-w-none rounded-b-none rounded-t-tile px-4 pb-6 pt-3; }
+    .confirm-actions { @apply flex-col-reverse; }
+    .confirm-actions > .btn { @apply w-full; }
+  }
+  .spinner { @apply inline-block h-4 w-4 animate-spin rounded-full border-[2.5px] border-white/40 border-t-white; }
+  .spinner-pink { @apply border-pink-200 border-t-pink-600; }
+
+  /* ── 23. Заглушка завантаження ───────────────────────────── */
+  .skeleton { @apply h-3 rounded-md bg-surface-skeleton; }
+  .skeleton-shimmer {
+    background: linear-gradient(90deg, theme('colors.surface.skeleton') 0, theme('colors.surface.shimmer') 40%, theme('colors.surface.skeleton') 80%);
+    background-size: 300% 100%;
+    animation: panel-shimmer 1.6s linear infinite;
+  }
+
+  /* ── 24. Редактор тексту бота ────────────────────────────── */
+  .bot-editor { @apply min-h-[8.75rem] rounded-thumb border-[1.5px] border-ink-field bg-white p-3 text-msg leading-relaxed; }
+  .bot-editor[aria-invalid='true'] { @apply border-status-error; }
+  .var-chip { @apply inline-flex items-center gap-0.5 whitespace-nowrap rounded-md bg-status-progress-soft px-1.5 text-small font-extrabold text-status-progress select-all; } /* {ім'я}, {дата}: не редагується по літерах */
+  .var-chip-bad { @apply bg-status-error-soft text-status-error underline decoration-wavy; }
+  .tg-preview { @apply grid content-start gap-1.5 rounded-card bg-tg-bg p-3.5; }
+  .tg-bubble { @apply max-w-[92%] rounded-bubble rounded-bl-sm bg-white px-3 py-2 text-sm shadow-card; }
+  .tg-key { @apply rounded-field bg-white/75 p-1.5 text-center text-small font-bold text-tg-key; }
+  .len-counter { @apply text-micro text-ink-muted tabular-nums; }
+  .len-counter[data-over='true'] { @apply text-status-error; }
+}
+
+@keyframes panel-shimmer {
+  from { background-position: 100% 0; }
+  to { background-position: -50% 0; }
+}
