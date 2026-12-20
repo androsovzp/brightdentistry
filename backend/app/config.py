@@ -96,7 +96,7 @@ class Settings(BaseSettings):
     invite_ttl_hours: int = 72
 
     # Посилання
-    shop_url: str = "https://bright-dentistry.vercel.app"
+    shop_url: str = "https://shop.bright-dentistry.com"
     site_url: str = "https://bright-dentistry.com"
     price_url: str = "https://bright-dentistry.com/price"
     fsm_state_ttl_minutes: int = 120  # незавершене введення (коментар, відгук, номер) скасовується через 2 год

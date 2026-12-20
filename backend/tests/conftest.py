@@ -201,3 +201,15 @@ async def link_demo_patient(tg_id: int = PATIENT) -> None:
     from app.tg.dispatcher import get_bot
 
     await sync.sync_short(get_bot())
+
+
+async def dlg_button(dialog_id: int, a: str, x: int = 0):
+    """Кнопка розмови такою, якою її видно на щойно відкритому екрані. Збережена наперед — це кнопка застарілого екрана."""
+    from app.db.models import SupportDialog
+    from app.db.session import session_scope
+    from app.services import support
+    from app.tg.callbacks import DlgActCb
+
+    async with session_scope() as s:
+        dialog = await s.get(SupportDialog, dialog_id)
+        return DlgActCb(a=a, d=dialog_id, s=dialog.assignee_staff_id or 0, m=await support.last_in_id(s, dialog_id), x=x)

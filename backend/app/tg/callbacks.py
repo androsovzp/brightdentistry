@@ -21,7 +21,7 @@ class DoctorCb(CallbackData, prefix="doc"):
 
 
 class ProfileCb(CallbackData, prefix="pf"):
-    a: str  # mkt (перемкнути маркетинг) | unlink_ask | unlink | notme
+    a: str  # mkt (v: 1 — увімкнути, 0 — вимкнути) | unlink_ask | unlink | notme
     v: str = ""
 
 
@@ -48,9 +48,18 @@ class QueueCb(CallbackData, prefix="dq"):
 
 
 class DlgCb(CallbackData, prefix="dg"):
-    a: str  # open | take | reply | send | edit | cancel | ho | to | close | media | hist
-    d: int
+    a: str  # open | send | media (take | reply | ho | to | close — лише на старих повідомленнях, тепер DlgActCb)
+    d: int  # send: 0 — розмови ще немає, пишемо першими
     x: int = 0
+
+
+class DlgActCb(CallbackData, prefix="da"):
+    """Дія в розмові. Несе те, що людина бачила на екрані: за цей час колега чи пацієнт могли все змінити."""
+    a: str  # take | reply | ho | to | close
+    d: int
+    s: int = 0  # staff.id відповідального на екрані, 0 — немає
+    m: int = 0  # id останнього повідомлення пацієнта на екрані
+    x: int = 0  # to: кому передати
 
 
 class PatCb(CallbackData, prefix="pt"):
@@ -74,7 +83,7 @@ class VisitAdmCb(CallbackData, prefix="va"):
 
 
 class CallCb(CallbackData, prefix="cq"):
-    a: str  # list | open | take | done | dismiss
+    a: str  # list | open | take | grab (забрати в колеги) | done | dismiss
     t: int = 0
     p: int = 0
     f: str = "open"
@@ -100,8 +109,8 @@ class TrCb(CallbackData, prefix="tr"):
 
 class SetCb(CallbackData, prefix="st"):
     a: str  # home | flag | flagok | launch | testers | tdel | tadd | staff | sm | inv | invr | sig | role | duty | off | offok | txt
-    x: str = ""
-    i: int = 0
+    x: str = ""  # flag, flagok — назва; duty, txt — «1» увімкнути, «0» вимкнути
+    i: int = 0  # flag, flagok — 1 увімкнути, 2 вимкнути; решта — staff.id
 
 
 class TxCb(CallbackData, prefix="tx"):

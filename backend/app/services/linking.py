@@ -69,6 +69,21 @@ async def confirm_link(session: AsyncSession, patient_id: str, tg_user_id: int, 
     return link
 
 
+async def is_linked(session: AsyncSession, patient_id: str, tg_user_id: int) -> bool:
+    return await session.scalar(select(PatientLink.id).where(
+        PatientLink.patient_id == patient_id, PatientLink.tg_user_id == tg_user_id, PatientLink.status == "confirmed")) is not None
+
+
+async def lock_request(session: AsyncSession, request_id: int) -> LinkRequest | None:
+    """Запит під блокуванням: двоє, що відкрили його одночасно, не надішлють пацієнтові двох повідомлень."""
+    return await session.get(LinkRequest, request_id, with_for_update=True, populate_existing=True)
+
+
+async def linked_by_request(session: AsyncSession, request_id: int) -> bool:
+    return await session.scalar(select(PatientLink.id).where(
+        PatientLink.request_id == request_id, PatientLink.status == "confirmed").limit(1)) is not None
+
+
 async def revoke_link(session: AsyncSession, link: PatientLink, by_tg_id: int) -> None:
     link.status = "revoked"
     link.revoked_at = now_utc()

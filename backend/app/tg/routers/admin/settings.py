@@ -54,6 +54,11 @@ def _flag_line(name: str) -> str:
     return f"{runtime.FLAGS[name]}: <b>{ON if runtime.flag(name) else OFF}</b>"
 
 
+def _flag_cb(name: str) -> SetCb:
+    """Кнопка каже, яке значення поставити, а не «змінити на протилежне»: друге натискання нічого не скасує."""
+    return SetCb(a="flag", x=name, i=2 if runtime.flag(name) else 1)
+
+
 async def render_home(event: CallbackQuery | Message, session: AsyncSession, note: str = "") -> None:
     test_mode = runtime.flag("patient_send_restricted")
     n_staff = len(await active_staff(session))
@@ -66,10 +71,9 @@ async def render_home(event: CallbackQuery | Message, session: AsyncSession, not
             "\n\n<i>Зміни діють одразу. Інші головні адміністратори отримують сповіщення.</i>")
     rows = [
         [btn(f"🧪 Тестувальники ({len(runtime.testers())})", SetCb(a="testers"))],
-        *[[btn(f"{runtime.FLAGS[n]}: {ON if runtime.flag(n) else OFF}", SetCb(a="flag", x=n))]
+        *[[btn(f"{runtime.FLAGS[n]}: {ON if runtime.flag(n) else OFF}", _flag_cb(n))]
           for n in ("auto_reminders_enabled", "surveys_enabled", "cliniccards_write_enabled", "phone_autoconfirm_single")],
-        [btn("🌍 Відкрити бот для всіх", SetCb(a="flag", x="patient_send_restricted")) if test_mode
-         else btn("🧪 Повернути тестовий режим", SetCb(a="flag", x="patient_send_restricted"))],
+        [btn("🌍 Відкрити бот для всіх" if test_mode else "🧪 Повернути тестовий режим", _flag_cb("patient_send_restricted"))],
         [btn(f"👥 Працівники ({n_staff})", SetCb(a="staff")), btn("📝 Тексти бота", TxCb(a="home"))],
     ]
     await show(event, text, nav(*rows))
@@ -93,13 +97,17 @@ async def toggle(cb: CallbackQuery, callback_data: SetCb, session: AsyncSession,
     if _deny(staff) or name not in runtime.FLAGS:
         await cb.answer()
         return
-    target = not runtime.flag(name)
+    target = callback_data.i == 1
+    if callback_data.i not in (1, 2) or runtime.flag(name) == target:  # старий екран, друге натискання або колега вже змінив
+        await cb.answer(f"Уже {'увімкнено' if target else 'вимкнено'}" if callback_data.i else "Екран оновлено — натисніть ще раз")
+        await render_home(cb, session)
+        return
     warning = CONFIRM.get((name, target))
     if warning and callback_data.a == "flag":
         await cb.answer()
         title = "Відкрити бот для всіх?" if name == "patient_send_restricted" else f"Увімкнути «{runtime.FLAGS[name]}»?"
         await show(cb, f"⚠️ <b>{esc(title)}</b>\n\n{warning}",
-                   nav([btn("✅ Так", SetCb(a="flagok", x=name)), btn("✖️ Скасувати", SetCb(a="home"))], back=None))
+                   nav([btn("✅ Так", SetCb(a="flagok", x=name, i=callback_data.i)), btn("✖️ Скасувати", SetCb(a="home"))], back=None))
         return
     await runtime.set_flag(session, name, target, staff.tg_user_id)
     if name == "patient_send_restricted":
@@ -236,10 +244,10 @@ async def render_member(event: CallbackQuery | Message, session: AsyncSession, m
             "<i>ПІБ бачать колеги в адмінці; пацієнт бачить підпис «Відділ турботи Bright».</i>")
     rows = [
         [btn("✏️ Змінити ПІБ", SetCb(a="sig", i=member.id))],
-        [btn("🟢 Зняти чергування" if member.is_duty else "🟢 Призначити черговим", SetCb(a="duty", i=member.id))],
+        [btn("🟢 Зняти чергування" if member.is_duty else "🟢 Призначити черговим", SetCb(a="duty", i=member.id, x="0" if member.is_duty else "1"))],
     ]
     if not member.is_head:
-        rows.append([btn(f"📝 Редагує тексти: {'так' if member.can_edit_texts else 'ні'}", SetCb(a="txt", i=member.id))])
+        rows.append([btn(f"📝 Редагує тексти: {'так' if member.can_edit_texts else 'ні'}", SetCb(a="txt", i=member.id, x="0" if member.can_edit_texts else "1"))])
     if not env:
         rows.append([btn("👤 Зробити адміністратором" if member.is_head else "👑 Зробити головним",
                          SetCb(a="role", i=member.id, x="admin" if member.is_head else "head"))])
@@ -273,7 +281,11 @@ async def member_duty(cb: CallbackQuery, callback_data: SetCb, session: AsyncSes
     m = await _member(session, cb, staff, callback_data.i)
     if m is None:
         return
-    await staff_svc.set_duty(session, None if m.is_duty else m.id, staff.tg_user_id)
+    if callback_data.x not in ("0", "1") or m.is_duty == (callback_data.x == "1"):
+        await cb.answer("Екран оновлено")
+        await render_member(cb, session, m)
+        return
+    await staff_svc.set_duty(session, m.id if callback_data.x == "1" else None, staff.tg_user_id)
     await cb.answer("Збережено")
     await _notify_heads(cb.bot, session, staff, f"черговий — {esc(m.signature) if m.is_duty else 'не призначено'}")
     await render_member(cb, session, m)
@@ -284,7 +296,8 @@ async def member_texts(cb: CallbackQuery, callback_data: SetCb, session: AsyncSe
     m = await _member(session, cb, staff, callback_data.i)
     if m is None:
         return
-    m.can_edit_texts = not m.can_edit_texts
+    if callback_data.x in ("0", "1"):
+        m.can_edit_texts = callback_data.x == "1"
     await cb.answer("Збережено")
     await render_member(cb, session, m)
 
