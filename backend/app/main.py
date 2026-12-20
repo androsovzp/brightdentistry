@@ -1,4 +1,4 @@
-"""FastAPI: GET /health, POST /tg/webhook. Запуск на Render: uvicorn app.main:app."""
+"""FastAPI: GET /health, POST /tg/webhook, POST /api/orders. Запуск на Render: uvicorn app.main:app."""
 from __future__ import annotations
 
 import asyncio
@@ -10,6 +10,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Header, HTTPException, Request
 
+from app.api import orders as orders_api
 from app.config import get_settings
 from app.db.session import create_all, dispose_engine, session_scope
 from app.services import runtime, texts_store
@@ -77,6 +78,7 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="Bright Backend", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+app.include_router(orders_api.router)
 
 
 @app.get("/health")

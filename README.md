@@ -106,8 +106,10 @@ npm install
 Створіть файл `.env.local` у корені проекту за зразком `.env.example`:
 
 ```env
-TELEGRAM_BOT_TOKEN=your_telegram_bot_token
-TELEGRAM_CHAT_ID=your_telegram_chat_id
+BACKEND_URL=https://bright-backend-umt1.onrender.com
+BACKEND_API_SECRET=same_value_as_SITE_API_SECRET_on_Render
+ADMIN_PASSWORD=your_admin_password
+GITHUB_TOKEN=your_github_token
 NEXT_PUBLIC_SITE_URL=http://localhost:3000
 ```
 
@@ -130,7 +132,7 @@ npm run start
 Проект повністю оптимізовано для публікації на [Vercel](https://vercel.com/):
 
 1. Підключіть ваш GitHub репозиторій `androsovzp/brightdentistry` у панелі Vercel.
-2. Вкажіть змінні оточення `TELEGRAM_BOT_TOKEN` та `TELEGRAM_CHAT_ID` у налаштуваннях проекту (Environment Variables).
+2. Вкажіть змінні оточення `BACKEND_URL`, `BACKEND_API_SECRET`, `ADMIN_PASSWORD` та `GITHUB_TOKEN` у налаштуваннях проекту (Environment Variables). Замовлення приймає бекенд, а в Telegram їх надсилає бот — див. [backend/README.md](backend/README.md).
 3. Натисніть **Deploy**.
 
 ---

@@ -21,6 +21,7 @@ from app.tg.ui import send_main_menu
 
 router = Router(name="start")
 router.message.filter(F.chat.type == "private")
+router.my_chat_member.filter(F.chat.type == "private")  # бот є і в групі замовлень
 
 
 @router.message(CommandStart(deep_link=True))
