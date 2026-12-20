@@ -125,7 +125,7 @@ async def sync_screen(cb: CallbackQuery, callback_data: SyncCb, session: AsyncSe
                 else f"❌ Немає зв'язку: {esc(run.error)}")
     elif callback_data.a in ("run", "patients") and staff.is_head:
         await session.commit()  # звільняємо блокування перед синхронізацією в окремій сесії
-        run = await (sync.sync_short(cb.bot) if callback_data.a == "run" else sync.sync_patients_full())
+        run = await (sync.sync_ahead(cb.bot) if callback_data.a == "run" else sync.sync_patients_full())
         note = ("✅ Синхронізацію виконано." if run and run.ok else f"❌ Помилка: {esc(run.error) if run else 'вже виконується'}")
     await cb.answer()
     runs = await sync.last_runs(session)
@@ -135,7 +135,8 @@ async def sync_screen(cb: CallbackQuery, callback_data: SyncCb, session: AsyncSe
         (f"{note}\n\n" if note else "") +
         f"🔄 <b>Синхронізація з ClinicCards</b>\nРежим: {mode}\n\n"
         f"<b>Розклад (кожні 5 хв):</b> {_run_line(runs['visits']['last_ok'])}\n"
-        f"<b>Горизонт −30…+60 днів (щодня):</b> {_run_line(runs['horizon']['last_ok'])}\n"
+        f"<b>Рік наперед (кожні 10 хв):</b> {_run_line(runs['ahead']['last_ok'])}\n"
+        f"<b>Горизонт −30 днів…+рік (щодня):</b> {_run_line(runs['horizon']['last_ok'])}\n"
         f"<b>Пацієнти (щоночі):</b> {_run_line(runs['patients']['last_ok'])}\n"
         f"<b>Перевірка зв'язку:</b> {_run_line(runs['check']['last'])}"
         f"{' ✅' if runs['check']['last'] and runs['check']['last'].ok else ''}\n\n"
