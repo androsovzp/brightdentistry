@@ -86,6 +86,23 @@ def _deadline(visit_start, sent_at):
     return max(deadline, sent_at + timedelta(minutes=30))
 
 
+async def _claim(session: AsyncSession, visit: CcVisit, tg_id: int, kind: str, sent_by: int | None) -> int | None:
+    """Рядок нагадування перед надсиланням, одразу з commit. None — таке вже надсилали.
+
+    Без commit збій посеред розсилки скасував би рядки вже надісланих нагадувань, і вони пішли б удруге.
+    """
+    keys = {"visit_id": visit.visit_id, "tg_user_id": tg_id, "kind": kind, "fingerprint": visit.fingerprint}
+    rid = await insert_ignore(session, Reminder, {
+        **keys, "patient_id": visit.patient_id, "visit_start_at": visit.start_at, "sent_by": sent_by}, list(keys))
+    if rid is None:  # візит перенесли й повернули на той самий час: у старому повідомленні кнопок уже немає
+        rid = await session.scalar(update(Reminder).where(
+            *(getattr(Reminder, k) == v for k, v in keys.items()), Reminder.status == "stale", Reminder.response.is_(None))
+            .values(status="sending", sent_by=sent_by, created_at=now_utc(), tg_message_id=None, deadline_at=None, error=None)
+            .returning(Reminder.id))
+    await session.commit()
+    return rid
+
+
 @dataclass
 class SendReport:
     sent: int = 0
@@ -113,10 +130,7 @@ async def send_reminder(session: AsyncSession, bot: Bot, cc: ClinicCardsPort, vi
         if blocked := pilot_blocked(tg_id):  # без рядка в БД: після пілоту цей візит ще отримає нагадування
             report.errors.append(blocked)
             continue
-        rid = await insert_ignore(session, Reminder, {
-            "visit_id": visit.visit_id, "patient_id": visit.patient_id, "tg_user_id": tg_id, "kind": kind,
-            "fingerprint": visit.fingerprint, "visit_start_at": visit.start_at, "sent_by": sent_by,
-        }, ["visit_id", "tg_user_id", "kind", "fingerprint"])
+        rid = await _claim(session, visit, tg_id, kind, sent_by)
         if rid is None:
             report.skipped += 1
             continue
@@ -130,6 +144,7 @@ async def send_reminder(session: AsyncSession, bot: Bot, cc: ClinicCardsPort, vi
             await session.execute(update(Reminder).where(Reminder.id == rid).values(status="failed", error=result.error))
             report.errors.append(result.error or "Не доставлено")
             await _call_task(session, bot, visit, "undelivered", tg_id, rid, notify=False)
+        await session.commit()
     return report
 
 
@@ -139,11 +154,15 @@ async def _call_task(session: AsyncSession, bot: Bot, visit: CcVisit, reason: st
         "patient_id": visit.patient_id, "tg_user_id": tg_id, "visit_id": visit.visit_id,
         "reminder_id": reminder_id, "reason": reason,
     }, ["visit_id", "reason"])
-    if task_id is None:  # такий запит уже в черзі
-        await session.execute(update(CallTask).where(
+    key = f"call:{task_id}"
+    if task_id is None:  # уже був: відкритий лишаємо як є, опрацьований відкриваємо знову як новий
+        task_id = await session.scalar(update(CallTask).where(
             CallTask.visit_id == visit.visit_id, CallTask.reason == reason, CallTask.status.in_(("done", "dismissed")))
-            .values(status="open", updated_at=now_utc()))
-        return None
+            .values(status="open", assignee_tg_id=None, outcome=None, reminder_id=reminder_id, updated_at=now_utc())
+            .returning(CallTask.id))
+        if task_id is None:
+            return None
+        key = f"call:{task_id}:{reminder_id}"
     if notify:
         patient = await session.get(CcPatient, visit.patient_id)
         name = patient.full_name if patient else f"картка {visit.patient_id}"
@@ -152,7 +171,7 @@ async def _call_task(session: AsyncSession, bot: Bot, visit: CcVisit, reason: st
                 f"📅 {fmt_date(visit.start_at)}, {fmt_time(visit.start_at)} — {esc(visit.doctor_name)}\n🦷 {esc(visit.title)}")
         kb = InlineKeyboardBuilder()
         kb.button(text="📋 Відкрити в черзі дзвінків", callback_data=CallCb(a="open", t=task_id))
-        await notify_staff(bot, session, f"call:{task_id}", [s.tg_user_id for s in await fallback_recipients(session)],
+        await notify_staff(bot, session, key, [s.tg_user_id for s in await fallback_recipients(session)],
                            body, kb.as_markup())
     return task_id
 
@@ -201,13 +220,31 @@ async def handle_press(session: AsyncSession, bot: Bot, cc: ClinicCardsPort, rid
     # Будь-яка відповідь пацієнта прибирає візит з обдзвону «без відповіді» (якщо до дзвінка ще не дійшло)
     outcome = "Пацієнт підтвердив у боті" if response == "confirm" else f"Пацієнт відповів у боті: {RESPONSE_LABELS[response]}"
     await session.execute(update(CallTask).where(
-        CallTask.visit_id == visit.visit_id, CallTask.reason == "no_response", CallTask.status.in_(("open", "in_progress")))
+        CallTask.visit_id == visit.visit_id, CallTask.reason.in_(("no_response", "undelivered")), CallTask.status.in_(("open", "in_progress")))
         .values(status="done", outcome=outcome, updated_at=now))
-    if response == "confirm":
+    if response == "confirm" and await _asked_to_change(session, visit.visit_id):
+        await _notify_conflict(session, bot, visit, rid)
+    elif response == "confirm":
         await push_status(session, bot, cc, visit, get_settings().cc_status_confirmed, CONFIRM_FROM)
     else:
         await _call_task(session, bot, visit, response, tg_user_id, rid)
     return PressResult(None, _final_text(reminder, visit), answered_kb(rid))
+
+
+async def _asked_to_change(session: AsyncSession, visit_id: str) -> bool:
+    """Із другого чату (напр., інший із батьків) уже просили перенести чи скасувати, і запит ще не опрацювали."""
+    return await session.scalar(select(CallTask.id).where(
+        CallTask.visit_id == visit_id, CallTask.reason.in_(("reschedule", "cancel")),
+        CallTask.status.in_(("open", "in_progress"))).limit(1)) is not None
+
+
+async def _notify_conflict(session: AsyncSession, bot: Bot, visit: CcVisit, rid: int) -> None:
+    patient = await session.get(CcPatient, visit.patient_id)
+    body = (f"⚠️ <b>Відповіді про візит різні</b>\n👤 {esc(patient.full_name if patient else f'картка {visit.patient_id}')}\n"
+            f"📅 {fmt_date(visit.start_at)}, {fmt_time(visit.start_at)} — {esc(visit.doctor_name)}\n\n"
+            "Спершу просили перенести або скасувати, тепер з іншого нагадування візит підтвердили. "
+            "Статус у ClinicCards не змінено — уточніть телефоном.")
+    await notify_staff(bot, session, f"conflict:{rid}", [s.tg_user_id for s in await fallback_recipients(session)], body)
 
 
 def _final_text(reminder: Reminder, visit: CcVisit | None) -> str:
@@ -249,20 +286,45 @@ async def due_auto(session: AsyncSession) -> list[CcVisit]:
     s = get_settings()
     now = now_utc()
     already = exists().where(and_(Reminder.visit_id == CcVisit.visit_id, Reminder.kind == "auto",
-                                  Reminder.fingerprint == CcVisit.fingerprint))
+                                  Reminder.fingerprint == CcVisit.fingerprint, Reminder.status != "stale"))
     linked = exists().where(and_(PatientLink.patient_id == CcVisit.patient_id, PatientLink.status == "confirmed", pilot_links()))
     rows = await session.scalars(select(CcVisit).where(
         CcVisit.start_at >= now + timedelta(hours=s.reminder_min_lead_hours),
         CcVisit.start_at <= now + timedelta(hours=s.reminder_lead_hours),
         CcVisit.status.in_(ACTIVE_STATUSES), CcVisit.missing_since.is_(None), linked, ~already,
     ).order_by(CcVisit.start_at))
-    return list(rows)
+    visits = list(rows)
+    by_hand = await _reminded_by_hand(session, visits)
+    return [v for v in visits if v.visit_id not in by_hand]
+
+
+async def _reminded_by_hand(session: AsyncSession, visits: list[CcVisit]) -> set[str]:
+    """Візити, де автоматичне нагадування зайве: на ручне вже відповіли або його надіслали менш ніж за добу до автоматичного."""
+    counts_from = timedelta(hours=get_settings().reminder_lead_hours + 24)
+    fingerprints = {v.visit_id: v.fingerprint for v in visits}
+    rows = await session.scalars(select(Reminder).where(
+        Reminder.visit_id.in_(fingerprints), Reminder.kind == "manual", Reminder.status.not_in(("stale", "failed"))))
+    return {r.visit_id for r in rows if r.fingerprint == fingerprints[r.visit_id]
+            and (r.response or r.created_at >= r.visit_start_at - counts_from)}
+
+
+async def _recover_interrupted(session: AsyncSession, bot: Bot) -> None:
+    """Сервер зупинився під час надсилання: невідомо, чи дійшло. Удруге не надсилаємо, а передаємо в чергу дзвінків."""
+    now = now_utc()
+    rows = (await session.execute(
+        select(Reminder, CcVisit).join(CcVisit, CcVisit.visit_id == Reminder.visit_id)
+        .where(Reminder.status == "sending", Reminder.created_at <= now - timedelta(minutes=10)))).all()
+    for reminder, visit in rows:
+        reminder.status, reminder.error = "failed", "Надсилання перервалося: невідомо, чи дійшло"
+        if reminder.response is None and visit.start_at > now and visit.status in ACTIVE_STATUSES and visit.missing_since is None:
+            await _call_task(session, bot, visit, "undelivered", reminder.tg_user_id, reminder.id, notify=False)
 
 
 async def process_deadlines(session: AsyncSession, bot: Bot, cc: ClinicCardsPort | None = None) -> int:
     """Немає відповіді за 24 год до прийому → черга дзвінків. Статус у CC змінюємо, лише якщо задано CC_STATUS_NO_ANSWER
     (клініка вирішила не чіпати: «Не додзвонилися» ставить адміністратор після власного дзвінка)."""
     cc = cc or get_cc()
+    await _recover_interrupted(session, bot)
     no_answer_status = get_settings().cc_status_no_answer
     now = now_utc()
     rows = (await session.execute(

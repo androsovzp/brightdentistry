@@ -1,6 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import { verifyAdminAuth } from '@/lib/adminAuth';
+import { decodeImage, safeNamePart } from '@/lib/uploadImage';
 
 export const config = {
   api: {
@@ -91,14 +92,10 @@ async function commitImageToGitHub(fileName, base64Content, retries = 3) {
   return { success: false, reason: 'Max retries exceeded' };
 }
 
-async function processSingleImage(cleanCode, fileBase64, filename, suffix = null) {
-  const base64Data = fileBase64.replace(/^data:image\/\w+;base64,/, '');
-  const buffer = Buffer.from(base64Data, 'base64');
+async function processSingleImage(cleanCode, buffer, filename, suffix) {
   const sizeKb = Math.round(buffer.length / 1024);
 
-  const timestamp = Date.now();
-  const fileSuffix = suffix !== null && suffix !== undefined ? `_${suffix}` : `_${timestamp}`;
-  const prodFileName = `prod_${cleanCode}${fileSuffix}.webp`;
+  const prodFileName = `prod_${cleanCode}_${safeNamePart(suffix, Date.now())}.webp`;
   const targetDir = path.join(process.cwd(), 'public', 'images', 'products');
   const prodFilePath = path.join(targetDir, prodFileName);
 
@@ -124,7 +121,7 @@ async function processSingleImage(cleanCode, fileBase64, filename, suffix = null
   }
 
   // Commit the image file to GitHub
-  const githubResult = await commitImageToGitHub(prodFileName, base64Data);
+  const githubResult = await commitImageToGitHub(prodFileName, buffer.toString('base64'));
   const relativeUrl = `/images/products/${prodFileName}`;
 
   return {
@@ -161,19 +158,22 @@ export default async function handler(req, res) {
 
   try {
     const { code, fileBase64, filename, suffix, files } = req.body || {};
-    const cleanCode = code ? String(code).trim() : Date.now().toString();
+    const cleanCode = safeNamePart(code, Date.now());
+    const notImage = 'Це не зображення. Підходять файли JPG, PNG, WebP або GIF';
 
     // 1. Batch upload mode
     if (Array.isArray(files) && files.length > 0) {
       console.log(`📦 [Upload API] Batch uploading ${files.length} images for product "${cleanCode}"...`);
       const results = [];
       const timestamp = Date.now();
+      const items = files.filter((item) => item?.fileBase64).map((item) => ({ ...item, buffer: decodeImage(item.fileBase64) }));
+      if (items.some((item) => !item.buffer)) {
+        return res.status(400).json({ message: notImage });
+      }
 
-      for (let i = 0; i < files.length; i++) {
-        const item = files[i];
-        if (!item || !item.fileBase64) continue;
-        const itemSuffix = item.suffix !== undefined ? item.suffix : `${timestamp}_${i}`;
-        const result = await processSingleImage(cleanCode, item.fileBase64, item.filename, itemSuffix);
+      for (let i = 0; i < items.length; i++) {
+        const item = items[i];
+        const result = await processSingleImage(cleanCode, item.buffer, item.filename, item.suffix ?? `${timestamp}_${i}`);
         results.push(result);
       }
 
@@ -204,7 +204,11 @@ export default async function handler(req, res) {
       return res.status(400).json({ message: 'Файл зображення не надано' });
     }
 
-    const result = await processSingleImage(cleanCode, fileBase64, filename, suffix);
+    const buffer = decodeImage(fileBase64);
+    if (!buffer) {
+      return res.status(400).json({ message: notImage });
+    }
+    const result = await processSingleImage(cleanCode, buffer, filename, suffix);
     if (!isImagePersisted(result)) {
       return res.status(502).json({ message: imagePersistErrorMessage(result), result });
     }

@@ -12,8 +12,8 @@ from app.services.cliniccards import get_cc
 from app.services.notify import pilot_blocked
 from app.services.staff import seed_staff
 from app.tg import texts
-from app.tg.callbacks import AdmCb, DlgCb, PatCb, RemCb, SetCb, TxCb
-from tests.conftest import ADMIN, HEAD, OUTSIDER, PATIENT, cb_update, feed, link_demo_patient, msg_update
+from app.tg.callbacks import AdmCb, PatCb, RemCb, SetCb, TxCb
+from tests.conftest import ADMIN, HEAD, OUTSIDER, PATIENT, cb_update, dlg_button, feed, link_demo_patient, msg_update
 
 
 def _edits(env, uid: int | None = None) -> list:
@@ -39,7 +39,7 @@ async def test_only_head_opens_settings(env):
 
 async def test_toggle_flag_is_stored_and_survives_restart(env):
     assert runtime.flag("surveys_enabled") is False
-    await feed(env, cb_update(HEAD, SetCb(a="flag", x="surveys_enabled").pack()))
+    await feed(env, cb_update(HEAD, SetCb(a="flag", x="surveys_enabled", i=1).pack()))
     assert runtime.flag("surveys_enabled") is True
     runtime.reset()  # «перезапуск»: кеш порожній — значення з БД
     async with session_scope() as s:
@@ -50,9 +50,9 @@ async def test_toggle_flag_is_stored_and_survives_restart(env):
 
 async def test_cc_writes_need_confirmation_then_confirm_press_writes_status(env):
     await link_demo_patient()
-    await feed(env, cb_update(HEAD, SetCb(a="flag", x="cliniccards_write_enabled").pack()))
+    await feed(env, cb_update(HEAD, SetCb(a="flag", x="cliniccards_write_enabled", i=1).pack()))
     assert runtime.flag("cliniccards_write_enabled") is False and "⚠️" in _edits(env, HEAD)[-1].text
-    await feed(env, cb_update(HEAD, SetCb(a="flagok", x="cliniccards_write_enabled").pack()))
+    await feed(env, cb_update(HEAD, SetCb(a="flagok", x="cliniccards_write_enabled", i=1).pack()))
     assert runtime.flag("cliniccards_write_enabled") is True
     async with session_scope() as s:
         await reminders.send_reminder(s, env["bot"], get_cc(), await s.get(CcVisit, "demo-v1"), kind="manual")
@@ -63,11 +63,11 @@ async def test_cc_writes_need_confirmation_then_confirm_press_writes_status(env)
 
 async def test_open_for_all_and_back_to_test_mode(env):
     assert pilot_blocked(OUTSIDER)
-    await feed(env, cb_update(HEAD, SetCb(a="flag", x="patient_send_restricted").pack()))  # спершу — підтвердження
+    await feed(env, cb_update(HEAD, SetCb(a="flag", x="patient_send_restricted", i=2).pack()))  # спершу — підтвердження
     assert pilot_blocked(OUTSIDER)
-    await feed(env, cb_update(HEAD, SetCb(a="flagok", x="patient_send_restricted").pack()))
+    await feed(env, cb_update(HEAD, SetCb(a="flagok", x="patient_send_restricted", i=2).pack()))
     assert pilot_blocked(OUTSIDER) is None
-    await feed(env, cb_update(HEAD, SetCb(a="flag", x="patient_send_restricted").pack()))  # назад — без підтвердження
+    await feed(env, cb_update(HEAD, SetCb(a="flag", x="patient_send_restricted", i=1).pack()))  # назад — без підтвердження
     assert pilot_blocked(OUTSIDER)
 
 
@@ -114,7 +114,7 @@ async def test_deactivate_signature_duty_and_restart_keeps_bot_changes(env):
     assert (await _staff(HEAD)).active
     await feed(env, cb_update(HEAD, SetCb(a="sig", i=admin.id).pack()))
     await feed(env, msg_update(HEAD, "Адміністратор Вікторія"))
-    await feed(env, cb_update(HEAD, SetCb(a="duty", i=head.id).pack()))
+    await feed(env, cb_update(HEAD, SetCb(a="duty", i=head.id, x="1").pack()))
     assert (await _staff(HEAD)).is_duty and not (await _staff(ADMIN)).is_duty
     await feed(env, cb_update(HEAD, SetCb(a="offok", i=admin.id).pack()))
     assert not (await _staff(ADMIN)).active
@@ -144,7 +144,7 @@ async def test_text_editor_needs_permission_from_head(env):
     await feed(env, cb_update(ADMIN, TxCb(a="home").pack()))
     assert not _edits(env, ADMIN)
     admin = await _staff(ADMIN)
-    await feed(env, cb_update(HEAD, SetCb(a="txt", i=admin.id).pack()))
+    await feed(env, cb_update(HEAD, SetCb(a="txt", i=admin.id, x="1").pack()))
     assert (await _staff(ADMIN)).can_edit_texts
     await feed(env, cb_update(ADMIN, TxCb(a="home").pack()))
     assert "Тексти бота" in _edits(env, ADMIN)[-1].text
@@ -222,7 +222,7 @@ async def test_staff_shown_by_name_instead_of_default_signature(env):
         s.add(dialog)
         await s.flush()
         dialog_id = dialog.id
-    await feed(env, cb_update(5003, DlgCb(a="ho", d=dialog_id).pack()))
+    await feed(env, cb_update(5003, (await dlg_button(dialog_id, "ho")).pack()))
     screen = _edits(env, 5003)[-1]
     buttons = [b.text for row in screen.reply_markup.inline_keyboard for b in row]
     assert "Зараз відповідальний: <b>Олена Коваленко</b>" in screen.text

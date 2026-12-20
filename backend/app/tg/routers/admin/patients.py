@@ -30,7 +30,7 @@ from app.services.support import esc
 from app.tg import texts
 from app.tg.callbacks import AdmCb, DlgCb, LinkReqCb, PatCb, VisitAdmCb
 from app.tg.routers.admin.common import btn, nav, pager
-from app.tg.routers.admin.messages import render_dialog
+from app.tg.routers.admin.messages import ask_reply, render_dialog
 from app.tg.states import AdminSt
 from app.tg.ui import show
 
@@ -226,12 +226,19 @@ async def write(cb: CallbackQuery, callback_data: PatCb, session: AsyncSession, 
             rows.append([btn(f"✍️ {u.display_name if u else tg}", PatCb(a="write", p=callback_data.p, x=str(tg)))])
         await show(cb, "Картку прив'язано до кількох чатів. Кому написати?", nav(*rows, back="patients"))
         return
+    # Розмова переходить до працівника під час надсилання, а не зараз: «Скасувати» нічого не змінює
+    dialog = await session.scalar(select(SupportDialog).where(SupportDialog.tg_user_id == target))
+    if dialog is None:
+        await cb.answer()
+        await ask_reply(cb, state, PatCb(a="card", p=callback_data.p), tg_user_id=target, pid=callback_data.p, last_in=0)
+        return
+    if support.leader_id(dialog) not in (None, staff.id):
+        await cb.answer("Розмову з цим пацієнтом веде колега. Щоб написати, спершу візьміть її собі", show_alert=True)
+        await render_dialog(cb, session, dialog, staff)
+        return
     await cb.answer()
-    dialog = await support.start_outgoing(session, target, staff)
-    await state.set_state(AdminSt.reply_text)
-    await state.set_data({"dialog_id": dialog.id})
-    await show(cb, "✍️ Напишіть повідомлення пацієнту.\nПеред надсиланням покажу, як його побачить пацієнт.",
-               nav([btn("✖️ Скасувати", DlgCb(a="open", d=dialog.id))], back="msgs"))
+    # last_in=0: пишемо з картки, повідомлень пацієнта на екрані не було
+    await ask_reply(cb, state, DlgCb(a="open", d=dialog.id), dialog_id=dialog.id, seen=dialog.assignee_staff_id or 0, last_in=0)
 
 
 @router.callback_query(PatCb.filter(F.a == "hist"))
@@ -306,18 +313,18 @@ async def delnote(cb: CallbackQuery, callback_data: PatCb, session: AsyncSession
 @router.callback_query(PatCb.filter(F.a.in_({"tags", "tag"})))
 async def tags(cb: CallbackQuery, callback_data: PatCb, session: AsyncSession, staff: Staff) -> None:
     pid = callback_data.p
-    if callback_data.a == "tag" and callback_data.x.isdigit():
-        tag_id = int(callback_data.x)
-        existing = await session.get(PatientTag, (pid, tag_id))
-        if existing:
+    sign, raw = callback_data.x[:1], callback_data.x[1:]
+    if callback_data.a == "tag" and sign in ("+", "-") and raw.isdigit():  # дія, а не перемикач: подвійне натискання її не скасує
+        existing = await session.get(PatientTag, (pid, int(raw)))
+        if sign == "-" and existing:
             await session.delete(existing)
-        else:
-            session.add(PatientTag(patient_id=pid, tag_id=tag_id, assigned_by=cb.from_user.id))
+        elif sign == "+" and not existing:
+            session.add(PatientTag(patient_id=pid, tag_id=int(raw), assigned_by=cb.from_user.id))
         await session.flush()
     await cb.answer()
     assigned = set((await session.scalars(select(PatientTag.tag_id).where(PatientTag.patient_id == pid))).all())
     all_tags = (await session.scalars(select(Tag).where(Tag.active.is_(True)).order_by(Tag.name))).all()
-    rows = [[btn(("✅ " if t.id in assigned else "▫️ ") + t.name, PatCb(a="tag", p=pid, x=str(t.id)))] for t in all_tags]
+    rows = [[btn(("✅ " if t.id in assigned else "▫️ ") + t.name, PatCb(a="tag", p=pid, x=f"{'-' if t.id in assigned else '+'}{t.id}"))] for t in all_tags]
     if staff.is_head:
         rows.append([btn("➕ Новий тег", PatCb(a="newtag", p=pid))])
     rows.append([btn("↩️ До картки", PatCb(a="card", p=pid))])
@@ -425,8 +432,8 @@ async def linkchat_search(message: Message, session: AsyncSession, state: FSMCon
     users = (await session.scalars(select(TgUser).where(TgUser.search_text.contains(q)).limit(6))).all()
     rows = []
     for u in users:
-        rows.append([btn(f"✅ {u.display_name} — сам(а)", PatCb(a="linkto", p=pid, x=f"{u.tg_user_id}:s")),
-                     btn("👨‍👧 опікун", PatCb(a="linkto", p=pid, x=f"{u.tg_user_id}:g"))])
+        rows.append([btn(f"✅ {u.display_name} — сам(а)", PatCb(a="linkto", p=pid, x=f"{u.tg_user_id}-s")),
+                     btn("👨‍👧 опікун", PatCb(a="linkto", p=pid, x=f"{u.tg_user_id}-g"))])
     rows.append([btn("↩️ До картки", PatCb(a="card", p=pid))])
     await message.answer("Оберіть чат:" if users else "Не знайдено. Людина має спершу натиснути Start у боті.",
                          reply_markup=nav(*rows, back="patients"))
@@ -434,17 +441,22 @@ async def linkchat_search(message: Message, session: AsyncSession, state: FSMCon
 
 @router.callback_query(PatCb.filter(F.a == "linkto"))
 async def linkto(cb: CallbackQuery, callback_data: PatCb, session: AsyncSession, state: FSMContext) -> None:
-    tg_raw, _, rel = callback_data.x.partition(":")
+    tg_raw, _, rel = callback_data.x.partition("-")  # «:» у callback_data — роздільник полів
     if not tg_raw.isdigit():
         await cb.answer()
         return
     tg_id = int(tg_raw)
+    known = await linking.is_linked(session, callback_data.p, tg_id)
     await linking.confirm_link(session, callback_data.p, tg_id, relation="guardian" if rel == "g" else "self",
                                source="manual", staff_tg_id=cb.from_user.id)
+    await state.set_state(None)
+    if known:  # подвійне натискання або зміна «сам» ↔ «опікун»: пацієнта вже сповіщено
+        await cb.answer("Збережено")
+        await render_card(cb, session, callback_data.p, note="🔗 Чат уже прив'язано.")
+        return
     p = await session.get(CcPatient, callback_data.p)
     await send_to_patient(cb.bot, session, tg_id, texts.LINK_CONFIRMED.format(name=esc(p.short_name if p else "картка")))
     await cb.answer("Прив'язано ✅")
-    await state.set_state(None)
     await render_card(cb, session, callback_data.p, note="🔗 Чат прив'язано, пацієнт отримав повідомлення.")
 
 
@@ -497,9 +509,13 @@ async def request_open(cb: CallbackQuery, callback_data: LinkReqCb, session: Asy
 
 @router.callback_query(LinkReqCb.filter(F.a.in_({"self", "guard"})))
 async def request_confirm(cb: CallbackQuery, callback_data: LinkReqCb, session: AsyncSession) -> None:
-    req = await session.get(LinkRequest, callback_data.r)
+    req = await linking.lock_request(session, callback_data.r)
     if req is None or req.status != "open" or callback_data.p not in [str(c) for c in req.candidates]:
         await cb.answer("Запит уже опрацьовано", show_alert=True)
+        return
+    if await linking.is_linked(session, callback_data.p, req.tg_user_id):
+        await cb.answer("Цю картку вже прив'язано")
+        await render_request(cb, session, req)
         return
     await linking.confirm_link(session, callback_data.p, req.tg_user_id,
                                relation="guardian" if callback_data.a == "guard" else "self", source="phone",
@@ -514,9 +530,13 @@ async def request_confirm(cb: CallbackQuery, callback_data: LinkReqCb, session: 
 
 @router.callback_query(LinkReqCb.filter(F.a.in_({"done", "reject"})))
 async def request_close(cb: CallbackQuery, callback_data: LinkReqCb, session: AsyncSession) -> None:
-    req = await session.get(LinkRequest, callback_data.r)
+    req = await linking.lock_request(session, callback_data.r)
     if req is None or req.status != "open":
         await cb.answer("Запит уже закрито")
+        return
+    if callback_data.a == "reject" and await linking.linked_by_request(session, req.id):
+        await cb.answer("Картку за цим запитом уже підключено. Якщо інших немає, натисніть «✔️ Готово»", show_alert=True)
+        await render_request(cb, session, req)
         return
     req.status = "rejected" if callback_data.a == "reject" else "done"
     req.handled_by, req.handled_at = cb.from_user.id, now_utc()
