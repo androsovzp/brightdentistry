@@ -1,44 +1,57 @@
-import React, { useEffect } from 'react';
-import { CheckCircle2, Info, X } from 'lucide-react';
+import { useEffect } from 'react';
+import Link from 'next/link';
+import { useRouter } from 'next/router';
+import { AlertCircle, Check, Info, X } from 'lucide-react';
 import { useCart } from '@/lib/store';
+import { PHONE } from '@/lib/site';
+
+const HIDE_AFTER_MS = 4000;
+const LOOK = {
+  added: 'bg-ink text-white',
+  info: 'border border-ink-line bg-white text-ink',
+  error: 'bg-danger-soft text-ink',
+};
 
 export default function Toast() {
+  const { pathname } = useRouter();
   const { toast, setToast } = useCart();
+  const isError = toast?.type === 'error';
 
-  // Auto-dismiss timer after 3.2 seconds
   useEffect(() => {
-    if (!toast) return;
-    const timer = setTimeout(() => {
-      if (setToast) setToast(null);
-    }, 3200);
+    if (!toast || isError) return undefined; // помилку закриває людина
+    const timer = setTimeout(() => setToast(null), HIDE_AFTER_MS);
     return () => clearTimeout(timer);
-  }, [toast, setToast]);
-
-  if (!toast) return null;
+  }, [toast, isError, setToast]);
 
   return (
-    <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 w-[calc(100%-2rem)] max-w-md animate-in slide-in-from-bottom-5 fade-in duration-300 px-2 pointer-events-auto">
-      <div className="bg-slate-900/95 text-white backdrop-blur-md border border-brand-400/40 px-4 py-3 rounded-2xl shadow-2xl flex items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5 min-w-0">
-          {toast.type === 'info' ? (
-            <Info className="w-5 h-5 text-sky-400 shrink-0" />
-          ) : (
-            <CheckCircle2 className="w-5 h-5 text-brand-400 shrink-0" />
+    <div
+      role={isError ? 'alert' : 'status'}
+      className="pointer-events-none fixed inset-x-4 bottom-4 z-50 flex justify-center md:bottom-auto md:left-auto md:right-6 md:top-header-full md:pt-4 print:hidden"
+    >
+      {toast && (
+        <div className={`pointer-events-auto flex w-full max-w-sm items-center gap-3 rounded-thumb p-3 shadow-overlay ${LOOK[toast.type]}`}>
+          {toast.type === 'added' && (
+            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-success">
+              <Check size={20} aria-hidden="true" />
+            </span>
           )}
-          <div className="text-xs font-semibold text-slate-100 leading-snug line-clamp-2">
+          {toast.type === 'info' && <Info size={24} aria-hidden="true" className="shrink-0 text-pink-600" />}
+          {isError && <AlertCircle size={24} aria-hidden="true" className="shrink-0 text-danger" />}
+          <p className="min-w-0 flex-1 text-sm font-bold">
             {toast.message}
-          </div>
+            {isError && <a href={PHONE.href} className="mt-1 block underline underline-offset-4">{PHONE.label}</a>}
+          </p>
+          {toast.type === 'added' && pathname !== '/checkout' ? (
+            <Link href="/checkout" onClick={() => setToast(null)} className="btn-on-pink btn-sm">
+              Оформити
+            </Link>
+          ) : (
+            <button type="button" onClick={() => setToast(null)} aria-label="Закрити сповіщення" className="-m-1 flex h-tap w-tap shrink-0 items-center justify-center rounded-full">
+              <X size={20} />
+            </button>
+          )}
         </div>
-
-        <button
-          onClick={() => setToast && setToast(null)}
-          className="p-1 rounded-full text-slate-400 hover:text-white hover:bg-white/10 transition-colors shrink-0"
-          title="Закрити"
-        >
-          <X className="w-4 h-4" />
-        </button>
-      </div>
+      )}
     </div>
   );
 }
-

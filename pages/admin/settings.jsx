@@ -30,7 +30,7 @@ export default function AdminSettingsPage() {
       <div className="max-w-3xl mx-auto space-y-6">
         <div className="bg-white rounded-3xl border border-rose-100 p-6 sm:p-8 shadow-sm space-y-6">
           <div className="border-b border-rose-100 pb-4">
-            <h2 className="font-heading font-bold text-lg text-slate-900">
+            <h2 className="font-bold text-lg text-slate-900">
               Контактна інформація клініки
             </h2>
             <p className="text-xs text-slate-500">
@@ -48,37 +48,37 @@ export default function AdminSettingsPage() {
 
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-1 flex items-center gap-1.5">
-                <Phone className="w-4 h-4 text-brand-500" /> Телефон для зв’язку:
+                <Phone className="w-4 h-4 text-pink-600" /> Телефон для зв’язку:
               </label>
               <input
                 type="text"
                 value={formData.phone}
                 onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
-                className="w-full px-4 py-2.5 bg-rose-50/50 hover:bg-rose-50 focus:bg-white border border-rose-200 rounded-2xl text-xs font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-400"
+                className="w-full px-4 py-2.5 bg-rose-50/50 hover:bg-rose-50 focus:bg-white border border-rose-200 rounded-2xl text-xs font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-pink-400"
               />
             </div>
 
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-1 flex items-center gap-1.5">
-                <MapPin className="w-4 h-4 text-brand-500" /> Адреса клініки:
+                <MapPin className="w-4 h-4 text-pink-600" /> Адреса клініки:
               </label>
               <input
                 type="text"
                 value={formData.address}
                 onChange={(e) => setFormData({ ...formData, address: e.target.value })}
-                className="w-full px-4 py-2.5 bg-rose-50/50 hover:bg-rose-50 focus:bg-white border border-rose-200 rounded-2xl text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-400"
+                className="w-full px-4 py-2.5 bg-rose-50/50 hover:bg-rose-50 focus:bg-white border border-rose-200 rounded-2xl text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-pink-400"
               />
             </div>
 
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-1 flex items-center gap-1.5">
-                <Clock className="w-4 h-4 text-brand-500" /> Графік роботи:
+                <Clock className="w-4 h-4 text-pink-600" /> Графік роботи:
               </label>
               <input
                 type="text"
                 value={formData.workHours}
                 onChange={(e) => setFormData({ ...formData, workHours: e.target.value })}
-                className="w-full px-4 py-2.5 bg-rose-50/50 hover:bg-rose-50 focus:bg-white border border-rose-200 rounded-2xl text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-400"
+                className="w-full px-4 py-2.5 bg-rose-50/50 hover:bg-rose-50 focus:bg-white border border-rose-200 rounded-2xl text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-pink-400"
               />
             </div>
 
@@ -90,12 +90,12 @@ export default function AdminSettingsPage() {
                 type="text"
                 value={formData.instagram}
                 onChange={(e) => setFormData({ ...formData, instagram: e.target.value })}
-                className="w-full px-4 py-2.5 bg-rose-50/50 hover:bg-rose-50 focus:bg-white border border-rose-200 rounded-2xl text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-400"
+                className="w-full px-4 py-2.5 bg-rose-50/50 hover:bg-rose-50 focus:bg-white border border-rose-200 rounded-2xl text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-pink-400"
               />
             </div>
 
             <div className="pt-4 border-t border-rose-100 space-y-4">
-              <h3 className="font-heading font-bold text-sm text-slate-900 flex items-center gap-2">
+              <h3 className="font-bold text-sm text-slate-900 flex items-center gap-2">
                 <Send className="w-4 h-4 text-blue-500" /> Інтеграція Telegram Bot API
               </h3>
 
@@ -130,7 +130,7 @@ export default function AdminSettingsPage() {
             <div className="flex justify-end pt-4">
               <button
                 type="submit"
-                className="px-6 py-2.5 bg-gradient-to-r from-brand-500 to-rosebrand-500 hover:from-brand-600 hover:to-rosebrand-600 text-white rounded-2xl font-bold text-xs shadow-pink-soft transition-all flex items-center gap-2"
+                className="px-6 py-2.5 bg-gradient-to-r from-pink-600 to-pink-500 hover:from-pink-700 hover:to-pink-700 text-white rounded-2xl font-bold text-xs shadow-card transition-all flex items-center gap-2"
               >
                 <Save className="w-4 h-4" /> Зберегти налаштування
               </button>

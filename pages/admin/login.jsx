@@ -46,10 +46,10 @@ export default function AdminLoginPage() {
         <div className="w-full max-w-md bg-white rounded-3xl p-8 border border-rose-100 shadow-xl space-y-6">
           {/* Logo & Header */}
           <div className="text-center space-y-3">
-            <div className="w-16 h-16 bg-rose-100 text-brand-600 rounded-3xl flex items-center justify-center mx-auto shadow-inner">
+            <div className="w-16 h-16 bg-rose-100 text-pink-600 rounded-3xl flex items-center justify-center mx-auto shadow-inner">
               <Lock className="w-8 h-8" />
             </div>
-            <h1 className="font-heading font-extrabold text-2xl text-slate-900">
+            <h1 className="font-extrabold text-2xl text-slate-900">
               Bright Dentistry Admin
             </h1>
             <p className="text-xs text-slate-500 max-w-xs mx-auto">
@@ -70,9 +70,9 @@ export default function AdminLoginPage() {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   required
-                  className="w-full pl-4 pr-10 py-3 bg-rose-50/50 hover:bg-rose-50 focus:bg-white border border-rose-200 rounded-2xl text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-400 transition-all"
+                  className="w-full pl-4 pr-10 py-3 bg-rose-50/50 hover:bg-rose-50 focus:bg-white border border-rose-200 rounded-2xl text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-pink-400 transition-all"
                 />
-                <ShieldCheck className="w-5 h-5 text-brand-400 absolute right-3 top-3.5" />
+                <ShieldCheck className="w-5 h-5 text-pink-400 absolute right-3 top-3.5" />
               </div>
             </div>
 
@@ -85,7 +85,7 @@ export default function AdminLoginPage() {
             <button
               type="submit"
               disabled={loading}
-              className="w-full py-3 bg-gradient-to-r from-brand-500 to-rosebrand-500 hover:from-brand-600 hover:to-rosebrand-600 text-white rounded-2xl font-bold text-sm shadow-pink-soft hover:shadow-pink-glow transition-all flex items-center justify-center gap-2"
+              className="w-full py-3 bg-gradient-to-r from-pink-600 to-pink-500 hover:from-pink-700 hover:to-pink-700 text-white rounded-2xl font-bold text-sm shadow-card hover:shadow-raised transition-all flex items-center justify-center gap-2"
             >
               {loading ? (
                 <span>Вхід...</span>

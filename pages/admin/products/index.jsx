@@ -22,7 +22,7 @@ import {
   X,
   Percent,
 } from 'lucide-react';
-import { getProductCategories, productInCategory, getDiscountPercent, isOnSale } from '@/lib/productUtils';
+import { getProductCategories, productInCategory, getDiscountPercent, getDiscountLabel, isOnSale } from '@/lib/productUtils';
 
 export default function AdminProductsPage() {
   const [products, setProducts] = useState([]);
@@ -264,9 +264,9 @@ export default function AdminProductsPage() {
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 disabled={sortMode}
-                className="w-full pl-10 pr-4 py-2.5 bg-rose-50/50 hover:bg-rose-50 focus:bg-white border border-rose-200 rounded-full text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-400"
+                className="w-full pl-10 pr-4 py-2.5 bg-rose-50/50 hover:bg-rose-50 focus:bg-white border border-rose-200 rounded-full text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-pink-400"
               />
-              <Search className="w-4 h-4 text-brand-400 absolute left-3.5 top-3" />
+              <Search className="w-4 h-4 text-pink-400 absolute left-3.5 top-3" />
             </div>
 
             {/* Category & Stock Selectors */}
@@ -308,7 +308,7 @@ export default function AdminProductsPage() {
 
               <Link
                 href="/admin/products/editor"
-                className="px-4 py-2.5 bg-brand-500 hover:bg-brand-600 text-white rounded-2xl text-xs font-bold shadow-pink-soft transition-all flex items-center gap-1.5 shrink-0"
+                className="px-4 py-2.5 bg-pink-600 hover:bg-pink-700 text-white rounded-2xl text-xs font-bold shadow-card transition-all flex items-center gap-1.5 shrink-0"
               >
                 <PlusCircle className="w-4 h-4" />
                 <span>Додати товар</span>
@@ -319,12 +319,12 @@ export default function AdminProductsPage() {
           {/* Results Summary Bar */}
           <div className="flex items-center justify-between text-xs text-slate-500 font-semibold pt-2 border-t border-rose-50">
             <span>
-              Знайдено товарів: <strong className="text-brand-600">{filteredProducts.length}</strong> із {products.length}
+              Знайдено товарів: <strong className="text-pink-600">{filteredProducts.length}</strong> із {products.length}
             </span>
             <button
               onClick={fetchProducts}
               disabled={sortMode}
-              className="text-xs text-slate-400 hover:text-brand-600 flex items-center gap-1"
+              className="text-xs text-slate-400 hover:text-pink-700 flex items-center gap-1"
             >
               <RefreshCw className="w-3.5 h-3.5" /> Оновити список
             </button>
@@ -386,7 +386,7 @@ export default function AdminProductsPage() {
             </div>
           ) : filteredProducts.length === 0 ? (
             <div className="text-center py-12 space-y-3">
-              <div className="w-12 h-12 bg-rose-50 text-brand-400 rounded-full flex items-center justify-center mx-auto text-xl font-bold">
+              <div className="w-12 h-12 bg-rose-50 text-pink-400 rounded-full flex items-center justify-center mx-auto text-xl font-bold">
                 🔍
               </div>
               <p className="text-xs font-semibold text-slate-600">
@@ -434,7 +434,7 @@ export default function AdminProductsPage() {
                               onClick={() => moveVisible(index, 0)}
                               disabled={index === 0}
                               title="На самий верх"
-                              className="p-1.5 rounded-lg text-slate-500 hover:text-brand-600 hover:bg-rose-100 disabled:opacity-25"
+                              className="p-1.5 rounded-lg text-slate-500 hover:text-pink-700 hover:bg-rose-100 disabled:opacity-25"
                             >
                               <ArrowUpToLine className="w-4 h-4" />
                             </button>
@@ -442,7 +442,7 @@ export default function AdminProductsPage() {
                               onClick={() => moveVisible(index, index - 1)}
                               disabled={index === 0}
                               title="Вище"
-                              className="p-1.5 rounded-lg text-slate-500 hover:text-brand-600 hover:bg-rose-100 disabled:opacity-25"
+                              className="p-1.5 rounded-lg text-slate-500 hover:text-pink-700 hover:bg-rose-100 disabled:opacity-25"
                             >
                               <ArrowUp className="w-4 h-4" />
                             </button>
@@ -450,7 +450,7 @@ export default function AdminProductsPage() {
                               onClick={() => moveVisible(index, index + 1)}
                               disabled={index === filteredProducts.length - 1}
                               title="Нижче"
-                              className="p-1.5 rounded-lg text-slate-500 hover:text-brand-600 hover:bg-rose-100 disabled:opacity-25"
+                              className="p-1.5 rounded-lg text-slate-500 hover:text-pink-700 hover:bg-rose-100 disabled:opacity-25"
                             >
                               <ArrowDown className="w-4 h-4" />
                             </button>
@@ -469,7 +469,7 @@ export default function AdminProductsPage() {
                               }}
                             />
                             {Array.isArray(p.images) && p.images.length > 1 && (
-                              <span className="absolute -bottom-1 -right-1 bg-brand-600 text-white text-[9px] font-bold px-1.5 py-0.2 rounded-full shadow-xs">
+                              <span className="absolute -bottom-1 -right-1 bg-pink-600 text-white text-[9px] font-bold px-1.5 py-0.2 rounded-full ">
                                 📸 {p.images.length}
                               </span>
                             )}
@@ -484,7 +484,7 @@ export default function AdminProductsPage() {
                           </div>
                         </div>
                       </td>
-                      <td className="py-3 px-2 font-mono font-bold text-brand-700">{p.code}</td>
+                      <td className="py-3 px-2 font-mono font-bold text-pink-700">{p.code}</td>
                       <td className="py-3 px-2 text-slate-600">{getProductCategories(p).join(', ')}</td>
                       <td className="py-3 px-2 font-bold text-slate-900 whitespace-nowrap">
                         {getDiscountPercent(p) > 0 && (
@@ -492,7 +492,7 @@ export default function AdminProductsPage() {
                         )}
                         <span className={getDiscountPercent(p) > 0 ? 'text-rose-600' : ''}>{p.priceFormatted}</span>
                         {getDiscountPercent(p) > 0 && (
-                          <span className="ml-1 text-[10px] font-extrabold text-rose-600">−{getDiscountPercent(p)}%</span>
+                          <span className="ml-1 text-[10px] font-extrabold text-rose-600">{getDiscountLabel(p)}</span>
                         )}
                       </td>
                       <td className="py-3 px-2">
@@ -523,7 +523,7 @@ export default function AdminProductsPage() {
                         <div className="flex items-center justify-end gap-1">
                           <Link
                             href={`/admin/products/editor?id=${p.id}`}
-                            className="p-2 text-slate-600 hover:text-brand-600 hover:bg-rose-100 rounded-xl transition-colors"
+                            className="p-2 text-slate-600 hover:text-pink-700 hover:bg-rose-100 rounded-xl transition-colors"
                             title="Редагувати"
                           >
                             <Edit className="w-4 h-4" />

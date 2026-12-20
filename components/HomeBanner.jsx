@@ -1,107 +1,88 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { ChevronLeft, ChevronRight, Pause, Play } from 'lucide-react';
 import { useCart } from '@/lib/store';
 
 const AUTOPLAY_MS = 5000;
+const CONTROL = 'flex h-tap w-tap items-center justify-center rounded-full text-white hover:bg-white/20';
 
 /**
- * HomeBanner — the owner's own banner images, rotating in a loop.
- * slides: [{ id, image, product }] — clicking a slide opens its product.
+ * Банери власниці: slides — [{ id, image, product }], клік відкриває товар.
+ * Картинку показуємо повністю (object-contain): власниця завантажує банери різних пропорцій.
  */
 export default function HomeBanner({ slides }) {
   const { setActiveModalProduct } = useCart();
+  const scroller = useRef(null);
   const [active, setActive] = useState(0);
-  const [paused, setPaused] = useState(false);
-  const touchStartX = useRef(null);
-  const count = slides?.length || 0;
+  const [stopped, setStopped] = useState(false);
+  const [hovered, setHovered] = useState(false);
+  const count = slides.length;
 
-  const go = (index) => setActive((index + count) % count);
+  const go = (index) => {
+    const el = scroller.current;
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    el.scrollTo({ left: ((index + count) % count) * el.clientWidth, behavior: reduced ? 'auto' : 'smooth' });
+  };
 
   useEffect(() => {
-    if (count < 2 || paused) return undefined;
-    const timer = setInterval(() => setActive((i) => (i + 1) % count), AUTOPLAY_MS);
-    return () => clearInterval(timer);
-  }, [count, paused, active]);
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) setStopped(true);
+  }, []);
+
+  useEffect(() => {
+    if (count < 2 || stopped || hovered) return undefined;
+    const timer = setTimeout(() => go(active + 1), AUTOPLAY_MS);
+    return () => clearTimeout(timer);
+  });
 
   if (count === 0) return null;
 
-  const handleTouchEnd = (e) => {
-    if (touchStartX.current === null) return;
-    const dx = e.changedTouches[0].clientX - touchStartX.current;
-    touchStartX.current = null;
-    if (Math.abs(dx) > 40) go(active + (dx < 0 ? 1 : -1));
-  };
-
   return (
-    <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6">
-      <div
-        className="relative rounded-3xl overflow-hidden shadow-md bg-rose-50 group"
-        onMouseEnter={() => setPaused(true)}
-        onMouseLeave={() => setPaused(false)}
-        onTouchStart={(e) => {
-          touchStartX.current = e.touches[0].clientX;
-        }}
-        onTouchEnd={handleTouchEnd}
+    <section
+      aria-roledescription="карусель"
+      aria-label="Акції та новинки"
+      className="relative"
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+      onFocus={() => setHovered(true)}
+      onBlur={() => setHovered(false)}
+    >
+      <ul
+        ref={scroller}
+        onScroll={(e) => setActive(Math.round(e.currentTarget.scrollLeft / e.currentTarget.clientWidth))}
+        className="no-scrollbar flex snap-x snap-mandatory overflow-x-auto rounded-tile bg-pink-100"
       >
-        {/* All slides share one grid cell, so the banner takes the height of the tallest image */}
-        <div className="grid">
-          {slides.map((slide, i) => (
-            <button
-              key={slide.id}
-              type="button"
-              onClick={() => slide.product && setActiveModalProduct(slide.product)}
-              tabIndex={i === active ? 0 : -1}
-              aria-hidden={i !== active}
-              aria-label={slide.product ? `Відкрити товар: ${slide.product.title}` : `Банер ${i + 1}`}
-              className={`[grid-area:1/1] transition-opacity duration-700 ${
-                i === active ? 'opacity-100 z-10' : 'opacity-0 z-0 pointer-events-none'
-              } ${slide.product ? 'cursor-pointer' : 'cursor-default'}`}
-            >
-              <img
-                src={slide.image}
-                alt={slide.product ? slide.product.title : ''}
-                className="w-full h-auto block"
-                loading={i === 0 ? 'eager' : 'lazy'}
-              />
-            </button>
-          ))}
+        {slides.map(({ id, image, product }, i) => {
+          const picture = (
+            <img
+              src={image}
+              alt={product ? '' : `Банер ${i + 1}`}
+              loading={i === 0 ? 'eager' : 'lazy'}
+              className="h-full w-full object-contain"
+            />
+          );
+          return (
+            <li key={id} className="aspect-banner-d w-full shrink-0 snap-start">
+              {product ? (
+                <button type="button" onClick={() => setActiveModalProduct(product)} aria-label={`Відкрити товар: ${product.title}`} className="block h-full w-full rounded-tile">
+                  {picture}
+                </button>
+              ) : (
+                picture
+              )}
+            </li>
+          );
+        })}
+      </ul>
+
+      {count > 1 && (
+        <div className="mx-auto mt-2 flex w-fit items-center rounded-full bg-ink/70 px-1 text-white md:absolute md:inset-x-0 md:bottom-4">
+          <button type="button" onClick={() => go(active - 1)} aria-label="Попередній банер" className={CONTROL}><ChevronLeft size={20} /></button>
+          <span className="px-1 text-micro tabular-nums">{active + 1} / {count}</span>
+          <button type="button" onClick={() => setStopped(!stopped)} aria-label={stopped ? 'Увімкнути прокрутку' : 'Зупинити прокрутку'} className={CONTROL}>
+            {stopped ? <Play size={20} /> : <Pause size={20} />}
+          </button>
+          <button type="button" onClick={() => go(active + 1)} aria-label="Наступний банер" className={CONTROL}><ChevronRight size={20} /></button>
         </div>
-
-        {count > 1 && (
-          <>
-            <button
-              type="button"
-              onClick={() => go(active - 1)}
-              aria-label="Попередній банер"
-              className="absolute left-3 top-1/2 -translate-y-1/2 z-20 w-9 h-9 rounded-full bg-white/80 hover:bg-white text-slate-700 shadow flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
-            >
-              <ChevronLeft className="w-5 h-5" />
-            </button>
-            <button
-              type="button"
-              onClick={() => go(active + 1)}
-              aria-label="Наступний банер"
-              className="absolute right-3 top-1/2 -translate-y-1/2 z-20 w-9 h-9 rounded-full bg-white/80 hover:bg-white text-slate-700 shadow flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
-            >
-              <ChevronRight className="w-5 h-5" />
-            </button>
-
-            <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-20 flex gap-1.5">
-              {slides.map((slide, i) => (
-                <button
-                  key={slide.id}
-                  type="button"
-                  onClick={() => go(i)}
-                  aria-label={`Банер ${i + 1}`}
-                  className={`h-2 rounded-full transition-all ${
-                    i === active ? 'w-6 bg-white' : 'w-2 bg-white/60 hover:bg-white/90'
-                  }`}
-                />
-              ))}
-            </div>
-          </>
-        )}
-      </div>
+      )}
     </section>
   );
 }

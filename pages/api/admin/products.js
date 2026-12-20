@@ -33,13 +33,16 @@ function normalizeCategories(categories, category) {
 }
 
 // Old (crossed-out) price is kept only when it is higher than the current price.
-function applyOldPrice(product, oldPrice) {
+// discountType says how the badge reads on the site: 'percent' (−20%) or 'amount' (−50 грн).
+function applyOldPrice(product, oldPrice, discountType) {
   const numOld = Number(oldPrice);
   const result = { ...product };
   if (numOld && numOld > result.price) {
     result.oldPrice = numOld;
+    result.discountType = discountType === 'amount' ? 'amount' : 'percent';
   } else {
     delete result.oldPrice;
+    delete result.discountType;
   }
   return result;
 }
@@ -64,7 +67,7 @@ export default async function handler(req, res) {
   const { products, sha } = await getLiveProducts();
 
   if (req.method === 'POST') {
-    const { code, title, category, categories, price, oldPrice, description, image, images, inStock } = req.body || {};
+    const { code, title, category, categories, price, oldPrice, discountType, description, image, images, inStock } = req.body || {};
     const cleanCategories = normalizeCategories(categories, category);
 
     console.log('➕ [Products API POST] Creating new product:', { code, title, categories: cleanCategories, price, oldPrice });
@@ -113,7 +116,8 @@ export default async function handler(req, res) {
         images: sanitizedImages,
         inStock: inStock !== undefined ? Boolean(inStock) : true,
       },
-      oldPrice
+      oldPrice,
+      discountType
     );
 
     // Never silently overwrite another product with the same code
@@ -142,7 +146,7 @@ export default async function handler(req, res) {
   }
 
   if (req.method === 'PUT') {
-    const { id, code, title, category, categories, price, oldPrice, description, image, images, inStock } = req.body || {};
+    const { id, code, title, category, categories, price, oldPrice, discountType, description, image, images, inStock } = req.body || {};
 
     console.log('✏️ [Products API PUT] Updating product:', { id, code, title, category, categories, price, oldPrice, inStock });
 
@@ -204,7 +208,10 @@ export default async function handler(req, res) {
       updatedProduct.categories = cleanCategories;
     }
     // Partial updates (e.g. stock toggle) don't send oldPrice — keep the current one
-    updatedProduct = applyOldPrice(updatedProduct, oldPrice !== undefined ? oldPrice : current.oldPrice);
+    updatedProduct =
+      oldPrice !== undefined
+        ? applyOldPrice(updatedProduct, oldPrice, discountType)
+        : applyOldPrice(updatedProduct, current.oldPrice, current.discountType);
 
     products[index] = updatedProduct;
 
