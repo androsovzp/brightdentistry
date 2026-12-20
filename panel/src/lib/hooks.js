@@ -98,7 +98,7 @@ export function useOutbox(send) {
   const drop = (id) => setPending(({ [id]: _, ...rest }) => rest);
   const setError = useCallback((id, text) => setErrors(({ [id]: _, ...rest }) => (text ? { ...rest, [id]: text } : rest)), []);
 
-  const enqueue = useCallback((id, text) => {
+  const enqueue = useCallback((id, text, lastIn) => {
     if (timers.current.has(id)) return;
     setError(id, null);
     setPending((all) => ({ ...all, [id]: { text, deadline: Date.now() + UNDO_MS } }));
@@ -106,7 +106,7 @@ export function useOutbox(send) {
       timers.current.delete(id);
       drop(id);
       try {
-        await sendRef.current(id, text);
+        await sendRef.current(id, text, lastIn);
       } catch (e) {
         setError(id, e.message);
       }

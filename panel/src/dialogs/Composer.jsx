@@ -65,8 +65,8 @@ export function Composer({ dialog, owner, foreign, draft, pending, error, newSin
   if (over) hint = <Hint icon={AlertCircle} tone="!text-status-error">Текст задовгий: {text.length} з {REPLY_LIMIT} символів</Hint>;
   else if (error) hint = <Hint icon={AlertCircle} tone="!text-status-error">Не вдалося надіслати: {error}. Текст збережено</Hint>;
   else if (newSinceDraft) hint = <Hint icon={ArrowDown} tone="!text-pink-800">Пацієнт написав, поки ви друкували. Перегляньте перед надсиланням</Hint>;
+  else if (dialog.status === 'closed') hint = <Hint icon={Info}>Відповідь знову відкриє розмову й візьме її на вас</Hint>;
   else if (!dialog.assigneeId) hint = <Hint icon={UserCheck}>Відповідь візьме розмову на вас · пацієнт бачить «Відділ турботи Bright»</Hint>;
-  else if (dialog.status === 'closed') hint = <Hint icon={Info}>Відповідь знову відкриє розмову</Hint>;
 
   return (
     <div className="composer" aria-invalid={Boolean(error) || over}>

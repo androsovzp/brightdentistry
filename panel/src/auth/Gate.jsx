@@ -15,7 +15,7 @@ function takeCode() {
 
 const BAD_CODE = 'Код не підійшов або вже не діє. Візьміть новий у боті.';
 
-// Показує панель лише працівникові з чинним входом. children(me, logout)
+// Показує панель лише працівникові з чинним входом. children(me, logout, check)
 export function Gate({ children }) {
   // view: checking | entering | browser | expired | off | net | in
   const [state, setState] = useState({ view: 'checking' });
@@ -89,7 +89,7 @@ export function Gate({ children }) {
 
   useEffect(() => { if (state.view !== 'in') document.title = 'Вхід · Команда'; }, [state.view]);
 
-  if (state.view === 'in') return children(state.me, logout);
+  if (state.view === 'in') return children(state.me, logout, check);
   return <LoginScreen view={state.view} loginUrl={state.loginUrl} error={error} onCode={login} onRetry={check} />;
 }
 

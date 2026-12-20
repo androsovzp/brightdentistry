@@ -79,9 +79,11 @@ async def send_to_patient(bot: Bot, session: AsyncSession, tg_user_id: int, text
         return SendResult(False, error=describe_error(exc))
 
 
-async def notify_staff(bot: Bot, session: AsyncSession, idem_key: str, staff_tg_ids: list[int], text: str,
+async def notify_staff(bot: Bot | None, session: AsyncSession, idem_key: str, staff_tg_ids: list[int], text: str,
                        reply_markup: InlineKeyboardMarkup | None = None) -> int:
     """Службове сповіщення. Повторний виклик з тим самим idem_key нічого не надсилає. Повертає кількість надісланих."""
+    if bot is None:  # BOT_RUN_MODE=off
+        return 0
     sent = 0
     for tg_id in dict.fromkeys(staff_tg_ids):
         row_id = await insert_ignore(session, StaffNotification, {"idem_key": idem_key[:96], "staff_tg_id": tg_id},

@@ -35,6 +35,15 @@ def same_site(x_panel: Annotated[str, Header()] = "") -> None:
 router = APIRouter(prefix=COOKIE_PATH, dependencies=[Depends(enabled)])
 
 
+async def current_staff_id(token: Token = None) -> int:
+    """401 — панель сама з'ясує чому (сеанс завершився чи доступ вимкнено) і покаже потрібний екран."""
+    async with session_scope() as session:
+        staff = await panel.session_staff(session, token)
+        if staff is None or not staff.active:
+            raise HTTPException(status_code=401, detail="session")
+        return staff.id
+
+
 class LoginIn(BaseModel):
     code: Annotated[str, StringConstraints(min_length=1, max_length=32)]
 

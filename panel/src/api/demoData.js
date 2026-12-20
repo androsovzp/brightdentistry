@@ -13,7 +13,8 @@ export const STAFF = [
   { id: 5, name: 'Роман Колишній', role: 'admin', active: false },
 ];
 
-export const SOURCES = ['Instagram', 'Google Maps', 'Платна реклама', 'Рекомендація знайомих', 'Направлення лікаря', 'Партнери'];
+export const SOURCES = ['Instagram', 'Google Maps', 'Платна реклама', 'Рекомендація знайомих', 'Направлення лікаря', 'Партнери']
+  .map((label, i) => ({ id: i + 1, label }));
 
 let seq = 1000;
 export const nextId = () => (seq += 1);
@@ -37,7 +38,7 @@ export function buildDialogs(now) {
   const dialog = (p, status, assigneeId, items, extra) => {
     const last = items.findLast((i) => i.dir === 'in' || i.dir === 'out');
     const awaitingReply = status !== 'closed' && last?.dir === 'in' && !extra?.answered;
-    return { id: (id += 1), patient: p, status, assigneeId, items, awaitingReply, unread: awaitingReply, source: null, ...extra };
+    return { id: (id += 1), patient: p, status, assigneeId, items, awaitingReply, unread: awaitingReply, source: null, sourceId: null, ...extra };
   };
   const simple = (name, n, min, text, reply) => dialog(patient(name, n), 'in_work', ME, [
     inn(min + 9, text), ev(min + 6, 'taken', ME), out(min, reply),
@@ -52,7 +53,7 @@ export function buildDialogs(now) {
     ]),
     dialog(patient('Олег Зразковий', 2, { card: null, birthday: null, linked: false, username: '@user_00071' }), 'new', null, [
       ev(18, 'opened'), inn(18, 'Добрий день, де можна припаркуватися біля клініки?'),
-    ], { source: 'Instagram' }),
+    ], { source: 'Instagram', sourceId: 1 }),
     dialog(patient('Світлана Пробна', 3), 'new', null, [ev(7, 'opened'), inn(7, 'А можна оплатити карткою на місці?')]),
     dialog(patient('Ірина Прикладна', 4), 'new', null, [ev(3, 'opened'), inn(3, 'Скільки коштує консультація?')]),
 
@@ -80,7 +81,7 @@ export function buildDialogs(now) {
       out(22, 'Достатньо за 10 хвилин до початку.'),
       inn(15, 'Дякую, буду вчасно'),
       out(14, 'Чекаємо на вас.'),
-    ], { source: 'Instagram' }),
+    ], { source: 'Instagram', sourceId: 1 }),
     dialog(patient('Катерина Взірцева', 9, { blocked: true, reminder: 'failed', preferred: 'Дзвінок, 10:00–18:00', visit: visit(2, '12:00', 'Прикладний Олексій Іванович') }), 'in_work', ME, [
       inn(30, 'Нагадайте, будь ласка, адресу клініки'), ev(25, 'taken', ME),
       out(22, 'Адреса клініки: вул. Вигадана, 1. Вхід з двору.', ME, { delivery: 'failed', error: 'пацієнт заблокував бота' }),

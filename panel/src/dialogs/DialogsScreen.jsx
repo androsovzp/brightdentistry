@@ -55,7 +55,7 @@ export function DialogsScreen({ api, snap, now, route, navigate, drafts, setDraf
       await fn();
       if (done) notify(done);
     } catch (e) {
-      notify({ text: `Не вдалося: ${e.message}. Спробуйте ще раз` });
+      notify({ text: `Не вдалося: ${e.message}${e.status ? '' : '. Спробуйте ще раз'}` }); // відмова сервера — не збій: повтор не допоможе
     }
   }, [notify]);
 
@@ -188,9 +188,9 @@ export function DialogsScreen({ api, snap, now, route, navigate, drafts, setDraf
       )}
       {modal === 'source' && dialog && (
         <PickDialog
-          title="Звідки прийшов пацієнт?" action="Зберегти" current={dialog.source} onClose={() => setModal(null)}
-          options={snap.sources.map((s) => ({ value: s, label: s }))}
-          onPick={(s) => run(() => api.setSource(dialog.id, s), { text: `Джерело: ${s}` })}
+          title="Звідки прийшов пацієнт?" action="Зберегти" current={dialog.sourceId} onClose={() => setModal(null)}
+          options={snap.sources.map((s) => ({ value: s.id, label: s.label }))}
+          onPick={(id) => run(() => api.setSource(dialog.id, id), { text: `Джерело: ${snap.sources.find((s) => s.id === id).label}` })}
         />
       )}
     </>

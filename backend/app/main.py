@@ -12,6 +12,7 @@ from fastapi import FastAPI, Header, HTTPException, Request
 
 from app.api import orders as orders_api
 from app.api import panel as panel_api
+from app.api import panel_dialogs
 from app.config import get_settings
 from app.db.session import create_all, dispose_engine, session_scope
 from app.services import runtime, texts_store
@@ -86,6 +87,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="Bright Backend", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
 app.include_router(orders_api.router)
 app.include_router(panel_api.router)
+app.include_router(panel_dialogs.router)
 
 
 @app.get("/health")

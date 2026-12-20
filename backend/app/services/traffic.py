@@ -104,6 +104,14 @@ async def create_source(session: AsyncSession, category: str, label: str, staff_
     return src
 
 
+async def manual_choices(session: AsyncSession) -> list[TrafficSource]:
+    """Джерела, які адміністратор може обрати вручну: спершу ті, про які дізнаються з розмови."""
+    order = {c: n for n, c in enumerate(("recommendation", "doctor", "partner", "paid", "organic"))}
+    rows = await session.scalars(select(TrafficSource).where(
+        TrafficSource.active.is_(True), TrafficSource.category.in_(ATTRIBUTING)))
+    return sorted(rows, key=lambda s: (order[s.category], s.id))
+
+
 async def source_label(session: AsyncSession, user: TgUser | None) -> str:
     if user is None or user.source_id is None:
         return UNKNOWN

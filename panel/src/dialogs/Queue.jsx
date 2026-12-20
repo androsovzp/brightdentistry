@@ -118,6 +118,7 @@ export function Queue({
             draft={d.id === selectedId ? null : drafts[d.id]?.text} meId={snap.meId} staffById={staffById} now={now} onOpen={onOpen}
           />
         ))}
+        {tab === 'closed' && snap.closedMore && visible.length > 0 && <p className="p-3 text-center text-small text-ink-muted">Показано лише останні закриті розмови</p>}
         {!snap.loading && visible.length === 0 && (query.trim()
           ? <EmptyState icon={SearchX} title="Нічого не знайдено" action={<button type="button" className="btn-secondary btn-xs" onClick={() => setQuery('')}>Скинути пошук</button>}>Шукаємо лише в цій черзі. Спробуйте іншу вкладку або «Закриті».</EmptyState>
           : <EmptyState icon={Inbox} title={EMPTY[tab][0]}>{EMPTY[tab][1]}</EmptyState>)}

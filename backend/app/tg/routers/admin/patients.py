@@ -232,13 +232,13 @@ async def write(cb: CallbackQuery, callback_data: PatCb, session: AsyncSession, 
         await cb.answer()
         await ask_reply(cb, state, PatCb(a="card", p=callback_data.p), tg_user_id=target, pid=callback_data.p, last_in=0)
         return
-    if support.leader_id(dialog) not in (None, staff.id):
+    if support.led_by_other(dialog, staff.id):
         await cb.answer("Розмову з цим пацієнтом веде колега. Щоб написати, спершу візьміть її собі", show_alert=True)
         await render_dialog(cb, session, dialog, staff)
         return
     await cb.answer()
     # last_in=0: пишемо з картки, повідомлень пацієнта на екрані не було
-    await ask_reply(cb, state, DlgCb(a="open", d=dialog.id), dialog_id=dialog.id, seen=dialog.assignee_staff_id or 0, last_in=0)
+    await ask_reply(cb, state, DlgCb(a="open", d=dialog.id), dialog_id=dialog.id, seen=support.leader_id(dialog) or 0, last_in=0)
 
 
 @router.callback_query(PatCb.filter(F.a == "hist"))

@@ -70,6 +70,11 @@ def leader_id(dialog: SupportDialog) -> int | None:
     return None if dialog.status == "closed" else dialog.assignee_staff_id
 
 
+def led_by_other(dialog: SupportDialog, staff_id: int, seen: int | None = None) -> bool:
+    """Розмову веде колега, і автор дії цього не бачив. seen — хто вів її на екрані (None — ніхто або була закрита)."""
+    return leader_id(dialog) not in (None, staff_id, seen)
+
+
 async def last_in_id(session: AsyncSession, dialog_id: int) -> int:
     return await session.scalar(select(func.max(SupportMessage.id)).where(
         SupportMessage.dialog_id == dialog_id, SupportMessage.direction == "in")) or 0
@@ -182,9 +187,7 @@ def format_reply(text: str) -> str:
 async def reply(session: AsyncSession, bot: Bot, dialog: SupportDialog, staff: Staff, text: str, last_seen: int) -> SendResult:
     """dialog — з lock_dialog, і його не веде колега. last_seen — останнє повідомлення пацієнта, яке бачив автор:
     на новіші він ще не відповів, тож розмова далі чекає."""
-    was_awaiting = dialog.awaiting_reply
     result = await send_to_patient(bot, session, dialog.tg_user_id, format_reply(text), purpose="reply")
-    now = now_utc()
     session.add(SupportMessage(
         dialog_id=dialog.id, direction="out", staff_id=staff.id, tg_message_id=result.message_id, text=text,
         delivery_status="ok" if result.ok else "failed", delivery_error=result.error))
@@ -197,18 +200,65 @@ async def reply(session: AsyncSession, bot: Bot, dialog: SupportDialog, staff: S
         prev, dialog.assignee_staff_id = dialog.assignee_staff_id, staff.id
         await _event(session, dialog, "taken", actor_staff_id=staff.id, from_staff_id=prev, to_staff_id=staff.id)
     dialog.status = "in_work"
+    await _answered(session, dialog, staff.id)
     dialog.awaiting_reply = dialog.awaiting_reply and await wrote_after(session, dialog.id, last_seen)
-    dialog.last_out_at = now
-    if dialog.episode_first_response_at is None:
-        dialog.episode_first_response_at = now
-        if was_awaiting:  # час першої відповіді рахуємо лише для звернень пацієнта
-            secs = int((now - dialog.episode_opened_at).total_seconds())
-            await _event(session, dialog, "first_response", actor_staff_id=staff.id, meta={"seconds": secs})
     await session.flush()
     return result
 
 
-async def handover(session: AsyncSession, bot: Bot, dialog: SupportDialog, actor: Staff, to: Staff) -> bool:
+async def _answered(session: AsyncSession, dialog: SupportDialog, staff_id: int) -> None:
+    """Відповідь доставлено. Викликати до зміни awaiting_reply: час першої відповіді — лише для звернень пацієнта."""
+    now = now_utc()
+    dialog.last_out_at = now
+    if dialog.episode_first_response_at is None:
+        dialog.episode_first_response_at = now
+        if dialog.awaiting_reply:
+            secs = int((now - dialog.episode_opened_at).total_seconds())
+            await _event(session, dialog, "first_response", actor_staff_id=staff_id, meta={"seconds": secs})
+
+
+async def queue_reply(session: AsyncSession, dialog: SupportDialog, staff: Staff, text: str, request_id: str) -> int | None:
+    """Відповідь із панелі, крок 1: записати й узяти розмову. Після commit — deliver_reply.
+
+    None — цей запит уже був (зв'язок обірвався, і панель повторила): вдруге не надсилаємо.
+    """
+    now = now_utc()  # в історії «взято в роботу» стоїть перед відповіддю
+    msg_id = await insert_ignore(session, SupportMessage, {
+        "dialog_id": dialog.id, "direction": "out", "staff_id": staff.id, "text": text,
+        "delivery_status": "sending", "request_id": request_id}, ["request_id"])
+    if msg_id is None:
+        return None
+    if dialog.status == "closed":
+        _start_episode(dialog)
+    if dialog.assignee_staff_id != staff.id:
+        prev, dialog.assignee_staff_id = dialog.assignee_staff_id, staff.id
+        await _event(session, dialog, "taken", actor_staff_id=staff.id, from_staff_id=prev, to_staff_id=staff.id, created_at=now)
+    dialog.status = "in_work"
+    await session.flush()
+    return msg_id
+
+
+async def deliver_reply(session: AsyncSession, bot: Bot | None, message_id: int, last_seen: int | None) -> None:
+    """Відповідь із панелі, крок 2: надіслати й записати результат. bot=None — Telegram вимкнено (локальний запуск).
+
+    last_seen — останнє повідомлення пацієнта, яке бачив автор відповіді: на новіші він ще не відповів.
+    """
+    msg = await session.get(SupportMessage, message_id)
+    dialog = await session.get(SupportDialog, msg.dialog_id)
+    result = (await send_to_patient(bot, session, dialog.tg_user_id, format_reply(msg.text), purpose="reply")
+              if bot else SendResult(False, error="Telegram вимкнено (локальний запуск)"))
+    # Поки надсилали, пацієнт міг написати, а колега — закрити розмову: беремо свіжий стан
+    await session.refresh(dialog, with_for_update=True)
+    msg.tg_message_id = result.message_id
+    msg.delivery_status, msg.delivery_error = ("ok", None) if result.ok else ("failed", result.error)
+    if not result.ok:
+        await _event(session, dialog, "delivery_failed", actor_staff_id=msg.staff_id, meta={"error": result.error})
+        return
+    await _answered(session, dialog, msg.staff_id)
+    dialog.awaiting_reply = dialog.awaiting_reply and await wrote_after(session, dialog.id, last_seen)
+
+
+async def handover(session: AsyncSession, bot: Bot | None, dialog: SupportDialog, actor: Staff, to: Staff) -> bool:
     if dialog.assignee_staff_id == to.id:
         return False
     prev = dialog.assignee_staff_id

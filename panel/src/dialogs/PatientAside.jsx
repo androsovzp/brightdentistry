@@ -33,7 +33,7 @@ export function PatientAside({ dialog, snap, staffById, now, narrow, notify }) {
         <Avatar name={p.name} className="avatar-lg" />
         <div className="min-w-0">
           <h2 className="break-words text-base font-extrabold leading-tight">{p.name}</h2>
-          <p className="text-small tabular-nums text-ink-muted">{p.linked ? `Картка ${p.card} · ${p.birthday}` : `Telegram ${p.username || ''}`}</p>
+          <p className="text-small tabular-nums text-ink-muted">{p.card ? [`Картка ${p.card}`, p.birthday].filter(Boolean).join(' · ') : `Telegram ${p.username || ''}`}</p>
         </div>
       </div>
 
@@ -53,7 +53,7 @@ export function PatientAside({ dialog, snap, staffById, now, narrow, notify }) {
       <dl className="kv">
         <dt className={narrow ? 'self-center' : undefined}>Телефон</dt>
         <dd>
-          {p.phones.length === 0 && <span className="flex items-start gap-1 text-status-attention"><AlertTriangle size={16} aria-hidden="true" className="mt-px shrink-0" />немає в ClinicCards</span>}
+          {p.phones.length === 0 && <span className="flex items-start gap-1 text-status-attention"><AlertTriangle size={16} aria-hidden="true" className="mt-px shrink-0" />{p.card ? 'немає в ClinicCards' : 'невідомий'}</span>}
           {p.phones.map((phone) => (narrow
             ? <a key={phone} className="phone-link -ml-1 min-h-control" href={tel(phone)}>{phone}<Phone size={14} aria-hidden="true" /><span className="sr-only">Подзвонити</span></a>
             : <button key={phone} type="button" className="phone-link -ml-1" title="Скопіювати номер" onClick={() => copy(phone)}>{phone}<Copy size={14} aria-hidden="true" /><span className="sr-only">Скопіювати</span></button>))}
@@ -61,12 +61,13 @@ export function PatientAside({ dialog, snap, staffById, now, narrow, notify }) {
         <dt>Візит</dt>
         <dd>
           {p.visit ? formatVisit(p.visit.at) : 'не заплановано'}
+          {p.visit?.who && <span className="block text-small font-medium text-ink-soft">Пацієнт: {p.visit.who}</span>}
           {p.visit && <span className="block text-small font-medium text-ink-soft">{p.visit.doctor}</span>}
           {p.visit && <span className="block text-small font-medium text-ink-soft">ClinicCards: {p.visit.status}</span>}
           {p.visit && snap.staleCards && <span className="flex items-center gap-1 text-micro text-status-attention"><AlertTriangle size={14} aria-hidden="true" />станом на {formatTime(snap.cardsUpdatedAt)}</span>}
         </dd>
         {p.reminder && <><dt className="col-span-2">Відповідь на нагадування</dt><dd className="col-span-2 mb-1"><ReminderBadge status={p.reminder} /></dd></>}
-        <dt>Зв&apos;язок</dt><dd>{p.preferred}</dd>
+        <dt>Зв&apos;язок</dt><dd>{p.preferred || 'не вказано'}</dd>
         {p.alsoWritesFor && <><dt className="col-span-2">Пише також за іншого пацієнта</dt><dd className="col-span-2 mb-1">{p.alsoWritesFor}</dd></>}
         <dt>Джерело</dt><dd>{dialog.source || 'невідомо'}</dd>
       </dl>

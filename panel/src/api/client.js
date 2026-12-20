@@ -1,4 +1,6 @@
 // Запити до бекенда. Адреса та сама, що й у панелі: /api/ передає nginx (у Docker) або Vite (npm run dev).
+import { leaderOf } from '../lib/dialogs.js';
+
 export class OfflineError extends Error {
   constructor() {
     super("немає зв'язку");
@@ -6,40 +8,177 @@ export class OfflineError extends Error {
   }
 }
 
+const REASON = {
+  taken: 'розмову вже веде колега',
+  changed: 'розмову щойно змінив колега',
+  message: 'пацієнт щойно написав',
+  staff: 'цей працівник більше не має доступу',
+  source: 'це джерело вимкнено',
+  dialog: 'розмову не знайдено',
+  cards: 'ClinicCards не відповідає',
+  session: 'сеанс завершився',
+};
+
 export class ApiError extends Error {
-  constructor(status) {
-    super(`помилка сервера (${status})`);
+  constructor(status, detail) {
+    super(REASON[detail] || `помилка сервера (${status})`);
     this.name = 'ApiError';
     this.status = status;
   }
 }
 
-async function call(path, body) {
+async function request(path, init) {
   let res;
   try {
-    res = await fetch(`/api/panel${path}`, body === undefined ? { cache: 'no-store' } : {
-      method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Panel': '1' }, body: JSON.stringify(body),
-    });
+    res = await fetch(`/api/panel${path}`, { cache: 'no-store', ...init });
   } catch {
     throw new OfflineError();
   }
   if (res.status >= 502) throw new OfflineError(); // сервер перезапускається або вимкнений
-  if (!res.ok) throw new ApiError(res.status);
-  return res.json();
+  if (res.ok || res.status === 304) return res;
+  const { detail } = await res.json().catch(() => ({}));
+  throw new ApiError(res.status, detail);
 }
 
+const get = async (path) => (await request(path)).json();
+const post = async (path, body = {}) => (await request(path, {
+  method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Panel': '1' }, body: JSON.stringify(body),
+})).json();
+
 export const auth = {
-  session: () => call('/session'),
-  login: (code) => call('/login', { code }),
-  logout: () => call('/logout', {}),
+  session: () => get('/session'),
+  login: (code) => post('/login', { code }),
+  logout: () => post('/logout'),
 };
 
-// Поки бекенд уміє лише вхід: імена й роль справжні, розмов ще немає.
-// Далі цей об'єкт отримає ті самі методи, що й демо-сервер (перелік — у panel/README.md).
-export function createServer(me) {
-  const state = {
-    loading: false, online: true, testMode: false, staleCards: false, cardsUpdatedAt: null,
-    meId: me.id, role: me.role, staff: [{ id: me.id, name: me.name, canEditTexts: me.canEditTexts }], sources: [], dialogs: [],
+export const POLL_MS = 4000;
+
+// Що вже прочитано — у цьому браузері: { номер розмови: час останнього побаченого повідомлення }.
+function readMarks(key) {
+  let marks;
+  try { marks = JSON.parse(localStorage.getItem(key)) || {}; } catch { marks = {}; }
+  return {
+    get: (id) => marks[id] || 0,
+    set(id, at) {
+      marks = { ...marks, [id]: at };
+      try { localStorage.setItem(key, JSON.stringify(marks)); } catch { /* без збереження */ }
+    },
   };
-  return { pending: true, subscribe: () => () => {}, getState: () => state };
+}
+
+const lastIn = (d) => d.items.findLast((i) => i.dir === 'in')?.at || 0;
+
+// Справжній сервер: ті самі методи, що й у демо (перелік — у panel/README.md).
+// onAuthLost — сервер більше не впускає: сеанс завершився або доступ вимкнено.
+export function createServer(me, { onAuthLost = () => {} } = {}) {
+  const read = readMarks(`panel.read.${me.id}`);
+  const listeners = new Set();
+  let state = {
+    loading: true, online: true, testMode: false, staleCards: false, cardsUpdatedAt: null, closedMore: false,
+    meId: me.id, role: me.role, staff: [{ id: me.id, name: me.name, canEditTexts: me.canEditTexts, active: true }], sources: [], dialogs: [],
+  };
+  let etag = '';
+  let started = 0; // номер останнього початого запиту стану
+  let applied = 0; // номер запиту, чию відповідь показано
+  let failures = 0;
+  let timer = null;
+
+  const set = (patch) => {
+    state = { ...state, ...patch };
+    listeners.forEach((l) => l());
+  };
+  const unread = (d) => ({
+    ...d, unread: d.awaitingReply && (!d.assigneeId || d.assigneeId === state.meId) && lastIn(d) > read.get(d.id),
+  });
+  const find = (id) => state.dialogs.find((d) => d.id === id);
+
+  function failed(e) {
+    if (e instanceof ApiError && e.status === 401) onAuthLost();
+    // Одна невдача під час опитування буває й від перезапуску сервера — смугу показуємо з другої поспіль
+    failures += 1;
+    if (failures >= 2 && state.online) set({ online: false });
+  }
+
+  async function load() {
+    started += 1;
+    const mine = started;
+    try {
+      const res = await request('/state', { headers: etag ? { 'If-None-Match': etag } : {} });
+      const next = res.status === 304 ? null : await res.json();
+      failures = 0;
+      if (mine < applied) return; // новіша відповідь уже на екрані
+      applied = mine;
+      if (next) {
+        etag = res.headers.get('ETag') || '';
+        state = { ...state, meId: next.meId };
+        set({ ...next, dialogs: next.dialogs.map(unread), loading: false, online: true });
+      } else if (!state.online) set({ online: true });
+    } catch (e) {
+      failed(e);
+      throw e;
+    }
+  }
+  const poll = () => { if (document.visibilityState === 'visible') load().catch(() => {}); };
+
+  // Дія, а за нею одразу свіжий стан. Якщо дія вдалася, а стан не оновився, це не помилка дії.
+  async function act(path, body) {
+    try {
+      await post(path, body);
+    } catch (e) {
+      if (e instanceof OfflineError) { failures = 1; failed(e); } else if (e.status === 401) onAuthLost();
+      else load().catch(() => {}); // сервер відмовив, бо щось змінилося: показуємо, що саме
+      throw e;
+    }
+    await load().catch(() => {});
+  }
+  const seen = (id) => (find(id) ? leaderOf(find(id)) : null);
+
+  // Повтор після обриву зв'язку йде з тим самим ключем: сервер не надішле відповідь удруге
+  const attempts = new Map();
+
+  return {
+    subscribe(listener) {
+      if (listeners.size === 0) {
+        poll();
+        timer = setInterval(poll, POLL_MS);
+        document.addEventListener('visibilitychange', poll);
+      }
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+        if (listeners.size > 0) return;
+        clearInterval(timer);
+        document.removeEventListener('visibilitychange', poll);
+      };
+    },
+    getState: () => state,
+
+    markRead(id) {
+      const d = find(id);
+      if (!d?.unread) return;
+      read.set(id, lastIn(d));
+      set({ dialogs: state.dialogs.map((x) => (x.id === id ? { ...x, unread: false } : x)) });
+    },
+    take: (id) => act(`/dialogs/${id}/take`, { seen: seen(id) }),
+    handover: (id, staffId) => act(`/dialogs/${id}/handover`, { seen: seen(id), to: staffId }),
+    close: (id) => act(`/dialogs/${id}/close`, { seen: seen(id), last_in: find(id)?.lastIn ?? null }),
+    setSource: (id, source) => act(`/dialogs/${id}/source`, { source }),
+    // lastIn — останнє повідомлення пацієнта на екрані, коли натиснули «Надіслати»: новіші лишаться без відповіді
+    async reply(id, text, lastIn = null) {
+      const before = attempts.get(id);
+      const attempt = before?.text === text ? before : { text, key: crypto.randomUUID() };
+      attempts.set(id, attempt);
+      try {
+        await act(`/dialogs/${id}/reply`, { text, request_id: attempt.key, last_in: lastIn });
+        attempts.delete(id);
+      } catch (e) {
+        if (!(e instanceof OfflineError)) attempts.delete(id);
+        throw e;
+      }
+      // Результат доставки з'являється за мить — не чекаємо чергового опитування
+      setTimeout(poll, 1000);
+    },
+    reconnect: () => load().catch(() => {}),
+    refreshCards: () => act('/refresh-cards'),
+  };
 }

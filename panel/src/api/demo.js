@@ -58,9 +58,9 @@ export function createDemoServer({ now = () => Date.now(), latency = 600 } = {})
       guard();
       update(id, (d) => ({ ...d, status: 'closed', awaitingReply: false, unread: false, items: [...d.items, event('closed', state.meId)] }));
     },
-    async setSource(id, source) {
+    async setSource(id, sourceId) {
       guard();
-      update(id, (d) => ({ ...d, source }));
+      update(id, (d) => ({ ...d, sourceId, source: SOURCES.find((s) => s.id === sourceId).label }));
     },
     // Відповідь у нічийній розмові бере її на вас — так само, як у боті.
     // Проміс завершується, коли сервер прийняв текст; результат доставки приходить пізніше зі станом.
@@ -68,8 +68,8 @@ export function createDemoServer({ now = () => Date.now(), latency = 600 } = {})
       guard();
       const msg = { id: nextId(), dir: 'out', at: now(), text, staffId: state.meId, delivery: 'sending' };
       update(id, (d) => ({
-        ...d, status: 'in_work', assigneeId: d.assigneeId || state.meId, unread: false,
-        items: [...d.items, ...(d.assigneeId ? [] : [event('taken', state.meId, { toId: state.meId })]), msg],
+        ...d, status: 'in_work', assigneeId: state.meId, unread: false,
+        items: [...d.items, ...(d.assigneeId === state.meId ? [] : [event('taken', state.meId, { toId: state.meId })]), msg],
       }));
       delivery = wait().then(() => {
         const blocked = get(id)?.patient.blocked;

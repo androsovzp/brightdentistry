@@ -28,7 +28,7 @@ app/
     cliniccards/       клієнт API (лише GET), демо-режим
   tg/                  роутери, клавіатури, тексти (усі українські рядки — у tg/texts.py)
   jobs/scheduler.py    синхронізація, нагадування, дедлайни, анкети (Europe/Kyiv)
-  api/                 HTTP API: orders.py — замовлення магазину, panel.py — вхід у вебпанель
+  api/                 HTTP API: orders.py — замовлення магазину, panel.py — вхід у вебпанель, panel_dialogs.py — її розмови
   data/                doctors.yaml, clinic.yaml — каталог лікарів і контакти
 migrations/            Alembic
 tests/                 pytest

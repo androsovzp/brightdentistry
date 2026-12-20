@@ -16,8 +16,11 @@ export function queueOf(dialog, meId) {
   return dialog.assigneeId === meId ? 'mine' : 'others';
 }
 
+// Хто веде розмову. Закриту не веде ніхто: відповісти може кожен (як у боті).
+export const leaderOf = (dialog) => (dialog.status === 'closed' ? null : dialog.assigneeId ?? null);
+
 // Розмову веде колега: читати можна, писати — ні.
-export const isForeign = (dialog, meId) => Boolean(dialog.assigneeId) && dialog.assigneeId !== meId;
+export const isForeign = (dialog, meId) => ![null, meId].includes(leaderOf(dialog));
 
 const isMessage = (item) => item.dir === 'in' || item.dir === 'out';
 
@@ -34,7 +37,8 @@ export function waitingSince(dialog) {
     if (item.kind === 'closed' || (item.dir === 'out' && item.delivery === 'ok')) break;
     if (item.dir === 'in') since = item.at;
   }
-  return since;
+  // Відповідь пішла, поки приходило ще одне повідомлення: воно стоїть перед нею, але досі чекає
+  return since ?? dialog.items.findLast((i) => i.dir === 'in')?.at ?? null;
 }
 
 const lastActivity = (dialog) => dialog.items.at(-1)?.at ?? 0;
@@ -71,7 +75,7 @@ export function needsReplyCount(dialogs, meId) {
   return dialogs.filter((d) => d.awaitingReply && ['unassigned', 'mine'].includes(queueOf(d, meId))).length;
 }
 
-const MEDIA = { photo: 'Фото', document: 'Документ', voice: 'Голосове повідомлення', video: 'Відео', audio: 'Аудіо', sticker: 'Стікер' };
+const MEDIA = { photo: 'Фото', document: 'Документ', voice: 'Голосове повідомлення', video: 'Відео', video_note: 'Відеоповідомлення', audio: 'Аудіо', sticker: 'Стікер' };
 export const mediaLabel = (media) => MEDIA[media?.type] || 'Вкладення';
 
 export const shortName = (name) => {
