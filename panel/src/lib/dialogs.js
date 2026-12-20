@@ -34,7 +34,8 @@ export function waitingSince(dialog) {
     if (item.kind === 'closed' || (item.dir === 'out' && item.delivery === 'ok')) break;
     if (item.dir === 'in') since = item.at;
   }
-  return since;
+  // Відповідь пішла, поки приходило ще одне повідомлення: воно стоїть перед нею, але досі чекає
+  return since ?? dialog.items.findLast((i) => i.dir === 'in')?.at ?? null;
 }
 
 const lastActivity = (dialog) => dialog.items.at(-1)?.at ?? 0;
@@ -71,7 +72,7 @@ export function needsReplyCount(dialogs, meId) {
   return dialogs.filter((d) => d.awaitingReply && ['unassigned', 'mine'].includes(queueOf(d, meId))).length;
 }
 
-const MEDIA = { photo: 'Фото', document: 'Документ', voice: 'Голосове повідомлення', video: 'Відео', audio: 'Аудіо', sticker: 'Стікер' };
+const MEDIA = { photo: 'Фото', document: 'Документ', voice: 'Голосове повідомлення', video: 'Відео', video_note: 'Відеоповідомлення', audio: 'Аудіо', sticker: 'Стікер' };
 export const mediaLabel = (media) => MEDIA[media?.type] || 'Вкладення';
 
 export const shortName = (name) => {

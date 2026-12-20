@@ -104,12 +104,8 @@ async def pick(cb: CallbackQuery, callback_data: TrCb, session: AsyncSession) ->
         return
     user = await session.get(TgUser, dialog.tg_user_id)
     current = await traffic.source_label(session, user)
-    sources = list(await session.scalars(select(TrafficSource).where(
-        TrafficSource.active.is_(True), TrafficSource.category.in_(traffic.ATTRIBUTING))))
-    order = {c: n for n, c in enumerate(("recommendation", "doctor", "partner", "paid", "organic"))}
-    sources.sort(key=lambda s: (order.get(s.category, 9), s.id))
     rows = [[btn(f"{traffic.CATEGORIES[s.category].split(' ', 1)[0]} {s.label}", TrCb(a="set", d=dialog.id, i=s.id))]
-            for s in sources]
+            for s in await traffic.manual_choices(session)]
     rows.append([btn("↩️ До діалогу", DlgCb(a="open", d=dialog.id))])
     await show(cb, f"🧭 <b>Звідки прийшов пацієнт?</b>\n\nЗараз: {esc(current)}\n\n"
                    "Оберіть, якщо це з'ясувалося під час спілкування. Ручний вибір має пріоритет над міткою посилання.",

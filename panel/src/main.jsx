@@ -8,8 +8,8 @@ import App from './App.jsx';
 import { createServer } from './api/client.js';
 import { Gate } from './auth/Gate.jsx';
 
-function Live({ me, logout }) {
-  const api = useMemo(() => createServer(me), [me]);
+function Live({ me, logout, check }) {
+  const api = useMemo(() => createServer(me, { onAuthLost: check }), [me, check]);
   return <App api={api} onLogout={logout} />;
 }
 
@@ -21,5 +21,5 @@ if (new URLSearchParams(window.location.search).has('demo')) {
   import('./api/demo.js').then(({ createDemoServer }) => render(<App api={createDemoServer()} />));
 } else {
   // key: інша людина в тій самій вкладці починає з чистого екрана
-  render(<Gate>{(me, logout) => <Live key={me.id} me={me} logout={logout} />}</Gate>);
+  render(<Gate>{(me, logout, check) => <Live key={me.id} me={me} logout={logout} check={check} />}</Gate>);
 }

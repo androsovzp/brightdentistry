@@ -29,7 +29,7 @@ function Attachment({ media }) {
   return (
     <div className="attachment mb-1 max-w-full">
       <span className="grid h-10 w-10 shrink-0 place-items-center rounded-field bg-surface-app text-ink-soft"><Icon size={20} aria-hidden="true" /></span>
-      <span className="grid min-w-0"><b className="truncate">{media.name || mediaLabel(media)}</b><span className="text-micro text-ink-muted">{media.size || media.duration}</span></span>
+      <span className="grid min-w-0"><b className="truncate">{media.name || mediaLabel(media)}</b><span className="text-micro text-ink-muted">{media.size || media.duration || 'Відкрити можна в боті'}</span></span>
     </div>
   );
 }
@@ -158,6 +158,7 @@ export function Conversation({ dialog, snap, staffById, now, narrow, showCard, d
           }}
         >
           <div className="chat-feed mx-auto min-h-full w-full max-w-chat justify-end">
+            {dialog.more && <p className="msg-system"><span>Старіші повідомлення тут не показано</span></p>}
             {dialog.items.map((item, i) => (
               <div key={item.id} className="contents">
                 {(i === 0 || dayKey(item.at) !== dayKey(dialog.items[i - 1].at)) && <p className="day-sep">{formatDay(item.at, now)}</p>}
@@ -166,7 +167,7 @@ export function Conversation({ dialog, snap, staffById, now, narrow, showCard, d
                     {plural(unseen.length, 'нове повідомлення', 'нові повідомлення', 'нових повідомлень')}
                   </p>
                 )}
-                <Message item={item} ctx={ctx} blocked={patient.blocked} canResend={!patient.blocked && !foreign && !pending} onResend={(text) => outbox.enqueue(dialog.id, text)} />
+                <Message item={item} ctx={ctx} blocked={patient.blocked} canResend={!patient.blocked && !foreign && !pending} onResend={(text) => outbox.enqueue(dialog.id, text, dialog.lastIn)} />
               </div>
             ))}
           </div>
@@ -177,7 +178,7 @@ export function Conversation({ dialog, snap, staffById, now, narrow, showCard, d
       <div className="mx-auto w-full max-w-chat shrink-0 px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-1 md:px-4 md:pb-4">
         <Composer
           dialog={dialog} owner={owner} foreign={foreign} draft={draft} pending={pending} error={error} newSinceDraft={newSinceDraft} narrow={narrow} inputRef={inputRef}
-          setText={setText} onSend={(text) => outbox.enqueue(dialog.id, text)} onCancel={() => outbox.cancel(dialog.id)} onTake={actions.take}
+          setText={setText} onSend={(text) => outbox.enqueue(dialog.id, text, dialog.lastIn)} onCancel={() => outbox.cancel(dialog.id)} onTake={actions.take}
         />
       </div>
     </section>

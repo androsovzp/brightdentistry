@@ -35,6 +35,11 @@ def get_bot() -> Bot:
     return _BOT
 
 
+def bot_or_none() -> Bot | None:
+    """None — Telegram вимкнено (BOT_RUN_MODE=off)."""
+    return None if get_settings().bot_run_mode == "off" else get_bot()
+
+
 def set_bot(bot: Bot | None) -> None:
     """Для тестів."""
     global _BOT

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
-import { Hammer, MessageCircle } from 'lucide-react';
+import { Hammer } from 'lucide-react';
 import { DemoBar } from './components/DemoBar.jsx';
 import { canOpen, SECTIONS, Shell, StatusStrips, Topbar } from './components/Shell.jsx';
 import { EmptyState, Modal, Toast } from './components/ui.jsx';
@@ -28,13 +28,13 @@ export default function App({ api, onLogout }) {
   const closeToast = useCallback(() => setToast(null), []);
   const showKeys = useCallback(() => setKeys(true), []);
 
-  const outbox = useOutbox(useCallback(async (id, text) => {
+  const outbox = useOutbox(useCallback(async (id, text, lastIn) => {
     const { dialogs, meId } = api.getState();
     const dialog = dialogs.find((d) => d.id === id);
     if (!dialog) throw new Error('розмову не знайдено');
     // За 5 секунд розмову міг узяти колега: двох відповідей пацієнт не отримає
     if (isForeign(dialog, meId)) throw new Error('розмову вже веде колега');
-    await api.reply(id, text); // сервер прийняв; чи доставлено — видно біля самого повідомлення
+    await api.reply(id, text, lastIn); // сервер прийняв; чи доставлено — видно біля самого повідомлення
     setDraft(id, '');
   }, [api, setDraft]));
 
@@ -79,15 +79,9 @@ export default function App({ api, onLogout }) {
           {!inConversation && <Topbar title={section.label} snap={snap} now={now} />}
           <StatusStrips snap={snap} onRetry={api.reconnect} onRefreshCards={refreshCards} refreshing={refreshing} />
           <main className="flex min-h-0 flex-1 flex-col">
-            {isDialogs && api.pending ? (
-              <EmptyState
-                icon={MessageCircle} title="Розмови ще підключаємо"
-                action={<a className="btn-secondary btn-xs" href="?demo#/dialogs">Подивитися на вигаданих даних</a>}
-              >
-                Вхід уже справжній. Пацієнтам поки відповідайте в боті.
-              </EmptyState>
-            ) : isDialogs ? (
+            {isDialogs ? (
               <DialogsScreen
+                key={snap.loading ? 'loading' : 'ready'} // першу чергу обираємо, коли розмови вже завантажено
                 api={api} snap={snap} now={now} route={route} navigate={navigate} drafts={drafts} setDraft={setDraft} outbox={outbox}
                 notify={setToast} wide={wide} narrow={narrow} onKeys={showKeys}
               />
