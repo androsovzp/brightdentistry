@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import Head from 'next/head';
 import { useRouter } from 'next/router';
 import AdminLayout from '@/components/AdminLayout';
-import { getProductCategories, getDiscountPercent } from '@/lib/productUtils';
+import { getProductCategories, getDiscountPercent, getDiscountLabel, isOnSale, applyDiscount } from '@/lib/productUtils';
 import { compressImageFile } from '@/lib/imageCompress';
 import {
   ArrowLeft,
@@ -22,13 +22,38 @@ import {
   Sparkles,
 } from 'lucide-react';
 
+// The form edits the regular price + a discount in % or UAH; the product stores
+// the final `price`, the crossed-out `oldPrice` and the chosen `discountType`.
+function discountFormFromProduct(product) {
+  if (!isOnSale(product)) {
+    return { basePrice: product.price, discountType: 'none', discountValue: '' };
+  }
+  const isAmount = product.discountType === 'amount';
+  return {
+    basePrice: product.oldPrice,
+    discountType: isAmount ? 'amount' : 'percent',
+    discountValue: isAmount ? product.oldPrice - product.price : getDiscountPercent(product),
+  };
+}
+
+function getDiscountError({ basePrice, discountType, discountValue }) {
+  if (discountType === 'none') return '';
+  const base = Number(basePrice);
+  const value = Number(discountValue);
+  if (!value || value <= 0) return 'Вкажіть розмір знижки';
+  if (discountType === 'percent' && value >= 100) return 'Знижка має бути меншою за 100%';
+  if (discountType === 'amount' && value >= base) return 'Знижка має бути меншою за ціну товару';
+  return '';
+}
+
 const EMPTY_FORM = {
   id: '',
   code: '',
   title: '',
   categories: [],
-  price: '',
-  oldPrice: '',
+  basePrice: '',
+  discountType: 'none',
+  discountValue: '',
   description: '',
   image: '',
   images: [],
@@ -103,8 +128,7 @@ export default function ProductEditorPage() {
                 code: found.code,
                 title: found.title,
                 categories: getProductCategories(found),
-                price: found.price,
-                oldPrice: found.oldPrice || '',
+                ...discountFormFromProduct(found),
                 description: found.description || '',
                 image: found.image || initialImages[0] || '',
                 images: initialImages,
@@ -295,13 +319,28 @@ export default function ProductEditorPage() {
       return;
     }
 
+    if (!(Number(formData.basePrice) > 0)) {
+      setMessage({ type: 'error', text: 'Вкажіть ціну товару' });
+      return;
+    }
+    const discountError = getDiscountError(formData);
+    if (discountError) {
+      setMessage({ type: 'error', text: discountError });
+      return;
+    }
+
     setSaving(true);
     setMessage({ type: '', text: '' });
 
     const method = isEditing ? 'PUT' : 'POST';
 
+    const { basePrice, discountType, discountValue, ...rest } = formData;
+    const hasDiscount = discountType !== 'none';
     const payload = {
-      ...formData,
+      ...rest,
+      price: applyDiscount(basePrice, discountType, discountValue),
+      oldPrice: hasDiscount ? Number(basePrice) : '',
+      discountType: hasDiscount ? discountType : '',
       image: formData.images[0] || formData.image || '',
     };
 
@@ -310,7 +349,7 @@ export default function ProductEditorPage() {
     console.log('Title:', payload.title);
     console.log('Price:', payload.price);
     console.log('Categories:', payload.categories);
-    console.log('Old Price:', payload.oldPrice);
+    console.log('Old Price:', payload.oldPrice, 'Discount Type:', payload.discountType);
     console.log('Primary Image:', payload.image);
     console.log('Total Images Count:', payload.images.length);
     console.log('Images List:', payload.images);
@@ -499,7 +538,7 @@ export default function ProductEditorPage() {
                 />
               </div>
 
-              {/* Price Input */}
+              {/* Price Input (regular price, before any discount) */}
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1">
                   Ціна (грн) <span className="text-rose-500">*</span>
@@ -507,39 +546,73 @@ export default function ProductEditorPage() {
                 <input
                   type="number"
                   placeholder="300"
-                  value={formData.price}
-                  onChange={(e) => {
-                    setFormData({ ...formData, price: e.target.value });
-                    console.log('💰 [Field: Price]:', e.target.value);
-                  }}
+                  value={formData.basePrice}
+                  onChange={(e) => setFormData({ ...formData, basePrice: e.target.value })}
                   required
                   min="0"
                   className="w-full px-4 py-2.5 bg-rose-50/50 hover:bg-rose-50 focus:bg-white border border-rose-200 rounded-2xl text-xs font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-400"
                 />
+                <span className="text-[10px] text-slate-400 mt-1 block">Звичайна ціна, без знижки</span>
               </div>
 
-              {/* Old Price (discount) Input */}
+              {/* Discount: none / % / UAH */}
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
-                  Стара ціна до знижки (грн)
-                </label>
-                <input
-                  type="number"
-                  placeholder="Залиште порожнім, якщо знижки немає"
-                  value={formData.oldPrice}
-                  onChange={(e) => setFormData({ ...formData, oldPrice: e.target.value })}
-                  min="0"
-                  className="w-full px-4 py-2.5 bg-rose-50/50 hover:bg-rose-50 focus:bg-white border border-rose-200 rounded-2xl text-xs font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-400"
-                />
+                <label className="block text-xs font-bold text-slate-700 mb-1">Знижка</label>
+                <div className="flex gap-2">
+                  <div className="flex rounded-2xl border border-rose-200 overflow-hidden shrink-0">
+                    {[
+                      { value: 'none', label: 'Немає' },
+                      { value: 'percent', label: '%' },
+                      { value: 'amount', label: 'грн' },
+                    ].map((option) => (
+                      <button
+                        key={option.value}
+                        type="button"
+                        onClick={() =>
+                          setFormData({
+                            ...formData,
+                            discountType: option.value,
+                            discountValue: option.value === 'none' ? '' : formData.discountValue,
+                          })
+                        }
+                        className={`px-3 py-2.5 text-xs font-bold transition-colors ${
+                          formData.discountType === option.value
+                            ? 'bg-brand-500 text-white'
+                            : 'bg-rose-50/50 text-slate-600 hover:bg-rose-50'
+                        }`}
+                      >
+                        {option.label}
+                      </button>
+                    ))}
+                  </div>
+                  {formData.discountType !== 'none' && (
+                    <input
+                      type="number"
+                      placeholder={formData.discountType === 'percent' ? 'Напр. 20' : 'Напр. 50'}
+                      value={formData.discountValue}
+                      onChange={(e) => setFormData({ ...formData, discountValue: e.target.value })}
+                      min="0"
+                      className="w-full px-4 py-2.5 bg-rose-50/50 hover:bg-rose-50 focus:bg-white border border-rose-200 rounded-2xl text-xs font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-400"
+                    />
+                  )}
+                </div>
                 <span className="text-[10px] mt-1 block">
-                  {getDiscountPercent(formData) > 0 ? (
-                    <span className="text-emerald-600 font-bold">
-                      На сайті: <s className="text-slate-400">{formData.oldPrice} грн</s> → {formData.price} грн (−{getDiscountPercent(formData)}%)
-                    </span>
-                  ) : formData.oldPrice ? (
-                    <span className="text-rose-500 font-semibold">Стара ціна має бути більшою за поточну — інакше знижка не покажеться</span>
+                  {formData.discountType === 'none' ? (
+                    <span className="text-slate-400">Оберіть % або грн, щоб поставити товар на знижку</span>
+                  ) : getDiscountError(formData) ? (
+                    formData.discountValue !== '' && (
+                      <span className="text-rose-500 font-semibold">{getDiscountError(formData)}</span>
+                    )
                   ) : (
-                    <span className="text-slate-400">Буде показана перекресленою поруч із поточною ціною</span>
+                    <span className="text-emerald-600 font-bold">
+                      На сайті: <s className="text-slate-400">{formData.basePrice} грн</s> →{' '}
+                      {applyDiscount(formData.basePrice, formData.discountType, formData.discountValue)} грн, бейдж{' '}
+                      {getDiscountLabel({
+                        oldPrice: formData.basePrice,
+                        price: applyDiscount(formData.basePrice, formData.discountType, formData.discountValue),
+                        discountType: formData.discountType,
+                      })}
+                    </span>
                   )}
                 </span>
               </div>

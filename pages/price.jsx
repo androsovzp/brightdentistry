@@ -4,7 +4,7 @@ import Link from 'next/link';
 import ProductCard from '@/components/ProductCard';
 import { useCart } from '@/lib/store';
 import { getProducts, getCategories, searchProducts } from '@/lib/data';
-import { productInCategory, getDiscountPercent, isOnSale } from '@/lib/productUtils';
+import { productInCategory, getDiscountPercent, getDiscountLabel, isOnSale } from '@/lib/productUtils';
 import {
   ShieldCheck,
   Stethoscope,
@@ -84,7 +84,7 @@ function PriceRow({ product }) {
         {discount > 0 && (
           <div className="flex items-center justify-end gap-1.5">
             <span className="text-[10px] sm:text-xs text-slate-400 line-through font-semibold">{product.oldPrice} грн</span>
-            <span className="text-[10px] font-extrabold text-white bg-rose-600 px-1.5 py-0.5 rounded-full">−{discount}%</span>
+            <span className="text-[10px] font-extrabold text-white bg-rose-600 px-1.5 py-0.5 rounded-full">{getDiscountLabel(product)}</span>
           </div>
         )}
         <div

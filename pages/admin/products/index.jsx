@@ -22,7 +22,7 @@ import {
   X,
   Percent,
 } from 'lucide-react';
-import { getProductCategories, productInCategory, getDiscountPercent, isOnSale } from '@/lib/productUtils';
+import { getProductCategories, productInCategory, getDiscountPercent, getDiscountLabel, isOnSale } from '@/lib/productUtils';
 
 export default function AdminProductsPage() {
   const [products, setProducts] = useState([]);
@@ -492,7 +492,7 @@ export default function AdminProductsPage() {
                         )}
                         <span className={getDiscountPercent(p) > 0 ? 'text-rose-600' : ''}>{p.priceFormatted}</span>
                         {getDiscountPercent(p) > 0 && (
-                          <span className="ml-1 text-[10px] font-extrabold text-rose-600">−{getDiscountPercent(p)}%</span>
+                          <span className="ml-1 text-[10px] font-extrabold text-rose-600">{getDiscountLabel(p)}</span>
                         )}
                       </td>
                       <td className="py-3 px-2">

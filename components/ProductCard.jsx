@@ -1,7 +1,7 @@
 import React from 'react';
 import { ShoppingBag, Eye } from 'lucide-react';
 import { useCart } from '@/lib/store';
-import { getDiscountPercent, productInCategory } from '@/lib/productUtils';
+import { getDiscountPercent, getDiscountLabel, productInCategory } from '@/lib/productUtils';
 
 // categoryContext: the category page/filter the card is shown in, so a product
 // that belongs to several categories is labelled with the one being browsed
@@ -44,7 +44,7 @@ export default function ProductCard({ product, categoryContext }) {
 
         {discount > 0 && (
           <div className="absolute top-2 left-2 bg-rose-600 text-white font-extrabold text-xs px-2.5 py-1 rounded-full shadow-sm z-10">
-            −{discount}%
+            {getDiscountLabel(product)}
           </div>
         )}
 

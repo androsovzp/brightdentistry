@@ -12,7 +12,7 @@ import {
   ImageIcon,
 } from 'lucide-react';
 import { useCart } from '@/lib/store';
-import { getDiscountPercent } from '@/lib/productUtils';
+import { getDiscountPercent, getDiscountLabel } from '@/lib/productUtils';
 
 export default function ProductModal() {
   const { activeModalProduct, setActiveModalProduct, addToCart } = useCart();
@@ -197,7 +197,7 @@ export default function ProductModal() {
                     <>
                       <span className="text-sm text-slate-400 font-semibold line-through">{activeModalProduct.oldPrice} грн</span>
                       <span className="bg-rose-600 text-white text-[11px] font-extrabold px-2 py-0.5 rounded-full">
-                        −{getDiscountPercent(activeModalProduct)}%
+                        {getDiscountLabel(activeModalProduct)}
                       </span>
                     </>
                   )}
