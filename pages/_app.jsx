@@ -34,7 +34,7 @@ export default function App({ Component, pageProps }) {
         <meta property="og:type" content="website" />
         <meta property="og:site_name" content="Bright Dentistry" />
         <meta property="og:locale" content="uk_UA" />
-        <meta property="og:image" content={`${SITE_URL}/images/og-image.png`} />
+        <meta key="og:image" property="og:image" content={`${SITE_URL}/images/og-image.png`} />
         <meta name="twitter:card" content="summary" />
         <link rel="icon" href="/images/logo.svg" />
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(STORE_SCHEMA) }} />

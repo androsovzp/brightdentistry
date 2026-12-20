@@ -3,6 +3,7 @@ import { X } from 'lucide-react';
 import { useCart } from '@/lib/store';
 import { useCatalog } from '@/lib/useCatalog';
 import { countProducts, formatPrice } from '@/lib/format';
+import { productHref } from '@/lib/productUtils';
 import Dialog from './ui/Dialog';
 import EmptyState from './ui/EmptyState';
 import Price from './ui/Price';
@@ -51,7 +52,9 @@ export default function CartDrawer() {
                     <ProductImage src={product.image} compact />
                   </span>
                   <div className="min-w-0 flex-1 space-y-2">
-                    <p className="line-clamp-2 text-card-title">{product.title}</p>
+                    <Link href={productHref(product)} onClick={close} className="line-clamp-2 text-card-title hover:text-pink-700">
+                      {product.title}
+                    </Link>
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <QuantityStepper value={quantity} label={product.title} onChange={(q) => setQuantity(product.id, q)} />
                       <Price product={product} quantity={quantity} size="sm" className="flex-col items-end" />

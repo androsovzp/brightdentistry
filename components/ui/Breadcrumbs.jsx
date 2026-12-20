@@ -12,7 +12,7 @@ export default function Breadcrumbs({ items }) {
       </Link>
       <ol className="hidden min-h-tap items-center gap-1 md:flex">
         {items.map(({ label, href }) => (
-          <li key={label} className="flex min-w-0 items-center gap-1">
+          <li key={label} className={`flex items-center gap-1 ${href ? 'shrink-0' : 'min-w-0'}`}>
             {href ? (
               <>
                 <Link href={href} className="flex min-h-tap items-center hover:text-pink-700">{label}</Link>

@@ -2,10 +2,10 @@ import { useId, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { Search, X } from 'lucide-react';
-import { useCart } from '@/lib/store';
 import { useCatalog } from '@/lib/useCatalog';
 import { INSTAGRAM } from '@/lib/site';
 import { countProducts } from '@/lib/format';
+import { productHref } from '@/lib/productUtils';
 import Price from './ui/Price';
 import ProductImage from './ui/ProductImage';
 
@@ -29,7 +29,6 @@ function Highlight({ text, query }) {
 export default function SearchBox({ inline = false, onDone }) {
   const router = useRouter();
   const listId = useId();
-  const { setActiveModalProduct } = useCart();
   const [query, setQuery] = useState('');
   const [isOpen, setIsOpen] = useState(!inline);
   const [active, setActive] = useState(-1);
@@ -45,7 +44,7 @@ export default function SearchBox({ inline = false, onDone }) {
   };
   const openProduct = (product) => {
     finish();
-    setActiveModalProduct(product);
+    router.push(productHref(product));
   };
   const change = (value) => {
     setQuery(value);
@@ -98,7 +97,6 @@ export default function SearchBox({ inline = false, onDone }) {
           placeholder="Назва, бренд або код"
           value={query}
           onChange={(e) => change(e.target.value)}
-          // Не onFocus: після закриття товару фокус повертається сюди, і список відкривався б знову
           onClick={() => setIsOpen(true)}
           onKeyDown={handleKeyDown}
           className="field rounded-full px-11"

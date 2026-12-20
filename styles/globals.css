@@ -89,7 +89,7 @@
   .product-photo img { @apply max-h-full object-contain mix-blend-multiply; }
   .product-title { @apply text-card-title min-h-[2.7em]; }
 
-  /* ── Діалоги: кошик, меню, пошук, швидкий перегляд ────── */
+  /* ── Діалоги: кошик, меню, пошук ────── */
   .dialog { @apply max-w-none max-h-none m-0 p-0 bg-paper text-ink shadow-overlay; }
   .dialog[open] { animation: dialog-in 180ms cubic-bezier(.2,.8,.2,1); }
   .dialog::backdrop { background: rgb(43 26 39 / .5); }

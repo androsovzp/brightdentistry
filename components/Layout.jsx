@@ -4,23 +4,21 @@ import { useCart } from '@/lib/store';
 import Header from './Header';
 import Footer from './Footer';
 import CartDrawer from './CartDrawer';
-import ProductModal from './ProductModal';
 import Toast from './Toast';
 
 export default function Layout({ children }) {
   const { events } = useRouter();
-  const { setIsCartOpen, setActiveModalProduct, setToast } = useCart();
+  const { setIsCartOpen, setToast } = useCart();
 
-  // Перехід на іншу сторінку (зокрема кнопкою «Назад») закриває відкриті вікна й сповіщення
+  // Перехід на іншу сторінку (зокрема кнопкою «Назад») закриває кошик і сповіщення
   useEffect(() => {
     const closeAll = () => {
       setIsCartOpen(false);
-      setActiveModalProduct(null);
       setToast(null);
     };
     events.on('routeChangeStart', closeAll);
     return () => events.off('routeChangeStart', closeAll);
-  }, [events, setIsCartOpen, setActiveModalProduct, setToast]);
+  }, [events, setIsCartOpen, setToast]);
 
   return (
     <div className="flex min-h-screen flex-col">
@@ -31,7 +29,6 @@ export default function Layout({ children }) {
       <main id="main" className="flex-1">{children}</main>
       <Footer />
       <CartDrawer />
-      <ProductModal />
       <Toast />
     </div>
   );

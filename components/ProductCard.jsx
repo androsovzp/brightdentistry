@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
+import Link from 'next/link';
 import { Check, Plus } from 'lucide-react';
 import { useCart } from '@/lib/store';
 import { INSTAGRAM } from '@/lib/site';
+import { productHref } from '@/lib/productUtils';
 import Price from './ui/Price';
 import ProductBadges from './ui/ProductBadges';
 import ProductImage from './ui/ProductImage';
@@ -45,7 +47,6 @@ export function AskButton({ className = '' }) {
 }
 
 export default function ProductCard({ product, headingLevel: Heading = 'h3' }) {
-  const { setActiveModalProduct } = useCart();
   const { title, code, image, inStock } = product;
 
   return (
@@ -58,13 +59,13 @@ export default function ProductCard({ product, headingLevel: Heading = 'h3' }) {
       <div className="flex flex-1 flex-col gap-2 p-3">
         <Heading className="product-title" title={title}>
           {/* Уся картка відкриває товар; кнопки лежать вище */}
-          <button
-            type="button"
-            onClick={() => setActiveModalProduct(product)}
-            className="text-left after:absolute after:inset-0 after:rounded-card hover:text-pink-700"
+          <Link
+            href={productHref(product)}
+            prefetch={false}
+            className="block after:absolute after:inset-0 after:rounded-card hover:text-pink-700"
           >
             <span className="line-clamp-3 md:line-clamp-2">{title}</span>
-          </button>
+          </Link>
         </Heading>
         <div className="mt-auto flex min-h-tap items-center justify-between gap-2">
           <Price product={product} />
