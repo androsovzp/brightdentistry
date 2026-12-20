@@ -79,6 +79,11 @@ module.exports = {
   maxWidth: {
     content: '75rem',   // 1200 px
     drawer: '26.25rem', // 420 px — кошик-панель, меню
+    dialog: 'min(56rem, calc(100vw - 4rem))', // вікно товару
+  },
+
+  maxHeight: {
+    dialog: 'min(44rem, calc(100dvh - 4rem))', // вікно товару: завжди з відступом від країв екрана
   },
 
   borderRadius: {

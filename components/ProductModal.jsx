@@ -22,8 +22,8 @@ function Gallery({ images, title }) {
   };
 
   return (
-    <div className="min-w-0 space-y-3" onKeyDown={handleKeyDown}>
-      <div className="relative flex aspect-product items-center justify-center rounded-card border border-ink-line bg-white p-6">
+    <div className="flex min-w-0 flex-col border-b border-ink-line md:w-1/2 md:shrink-0 md:border-b-0 md:border-r" onKeyDown={handleKeyDown}>
+      <div className="relative flex aspect-product items-center justify-center p-8 md:min-h-0 md:flex-1">
         <ProductImage key={images[index]} src={images[index]} alt={title} eager />
         {many && (
           <div className="absolute inset-x-2 flex justify-between">
@@ -37,7 +37,7 @@ function Gallery({ images, title }) {
         )}
       </div>
       {many && (
-        <ul className="no-scrollbar flex gap-2 overflow-x-auto p-1">
+        <ul className="no-scrollbar flex shrink-0 gap-2 overflow-x-auto px-4 pb-4 pt-1">
           {images.map((src, i) => (
             <li key={src} className="shrink-0">
               <button
@@ -64,53 +64,66 @@ function ProductDetails({ product, onClose }) {
   const images = photos.length ? [...new Set(photos)] : [product.image];
 
   return (
-    <div className="grid gap-6 p-4 pt-16 md:grid-cols-2 md:p-8 md:pt-16">
+    <div className="md:flex md:max-h-dialog">
       <Gallery images={images} title={product.title} />
 
-      <div className="min-w-0 space-y-4">
-        <ProductBadges product={product} />
-        <div className="space-y-1">
-          <h2 className="heading-2">{product.title}</h2>
-          <p className="text-small text-ink-muted">Код {product.code}</p>
-        </div>
-        <Price product={product} size="lg" />
-
-        {product.inStock ? (
-          <>
-            <p className="flex items-center gap-1.5 text-small font-bold text-success">
-              <Check size={20} aria-hidden="true" /> В наявності
-            </p>
-            <div className="flex flex-wrap items-center gap-3">
-              <QuantityStepper value={quantity} onChange={setQuantity} label={product.title} />
-              <button
-                type="button"
-                className="btn-primary flex-1"
-                onClick={() => {
-                  onClose();
-                  addToCart(product, quantity);
-                }}
-              >
-                <ShoppingBag size={20} aria-hidden="true" />
-                Додати в кошик
-              </button>
-            </div>
-            {quantity > 1 && (
-              <p className="text-small text-ink-soft">
-                {quantity} шт — {formatPrice(product.price * quantity)}
+      {/* Назва, ціна й кнопка лишаються на місці, прокручується лише опис */}
+      <div className="thin-scrollbar flex min-w-0 flex-1 flex-col md:overflow-y-auto">
+        <div className="shrink-0 space-y-4 p-4 md:p-6">
+          <ProductBadges product={product} className="md:pr-14" />
+          <div className="space-y-1 md:pr-14">
+            <h2 className="heading-2">{product.title}</h2>
+            <p className="text-small text-ink-muted">Код {product.code}</p>
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <Price product={product} size="lg" />
+            {product.inStock && (
+              <p className="flex items-center gap-1.5 text-small font-bold text-success">
+                <Check size={20} aria-hidden="true" /> В наявності
               </p>
             )}
-          </>
-        ) : (
-          <AskButton className="w-full" />
-        )}
+          </div>
 
-        {product.description && (
-          <section className="space-y-2 border-t border-ink-line pt-4">
-            <h3 className="text-h3">Опис</h3>
-            <p className="whitespace-pre-line break-words text-ink-soft">{product.description}</p>
-          </section>
-        )}
-        <HelpBlock compact />
+          {product.inStock ? (
+            <div className="space-y-2">
+              <div className="flex items-center gap-3">
+                <QuantityStepper value={quantity} onChange={setQuantity} label={product.title} />
+                <button
+                  type="button"
+                  className="btn-primary min-w-0 flex-1 px-4"
+                  onClick={() => {
+                    onClose();
+                    addToCart(product, quantity);
+                  }}
+                >
+                  <ShoppingBag size={20} aria-hidden="true" />
+                  Додати в кошик
+                </button>
+              </div>
+              {quantity > 1 && (
+                <p className="text-small text-ink-soft">
+                  {quantity} шт — {formatPrice(product.price * quantity)}
+                </p>
+              )}
+            </div>
+          ) : (
+            <AskButton className="w-full" />
+          )}
+        </div>
+
+        <section
+          aria-label="Опис товару"
+          tabIndex={0}
+          className="thin-scrollbar space-y-4 border-t border-ink-line p-4 md:min-h-40 md:flex-1 md:overflow-y-auto md:p-6"
+        >
+          {product.description && (
+            <div className="space-y-2">
+              <h3 className="text-h3">Опис</h3>
+              <p className="whitespace-pre-line break-words text-sm text-ink-soft">{product.description.trim()}</p>
+            </div>
+          )}
+          <HelpBlock compact />
+        </section>
       </div>
     </div>
   );
@@ -126,7 +139,7 @@ export default function ProductModal() {
       open={Boolean(product)}
       onClose={close}
       label={product?.title || 'Товар'}
-      className="h-dvh w-full md:m-auto md:h-fit md:max-h-screen md:max-w-4xl md:rounded-tile"
+      className="thin-scrollbar h-dvh w-full md:m-auto md:h-fit md:max-w-dialog md:overflow-hidden md:rounded-tile"
     >
       {product && (
         <div className="relative">

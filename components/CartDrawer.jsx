@@ -27,7 +27,7 @@ export default function CartDrawer() {
         </div>
 
         {isEmpty ? (
-          <div className="flex-1 overflow-y-auto p-4">
+          <div className="thin-scrollbar flex-1 overflow-y-auto p-4">
             <EmptyState title="Тут поки порожньо" as="p">
               <Link href="/catalog" onClick={close} className="btn-secondary">Перейти в каталог</Link>
             </EmptyState>
@@ -44,7 +44,7 @@ export default function CartDrawer() {
           </div>
         ) : (
           <>
-            <ul className="flex-1 divide-y divide-ink-line overflow-y-auto px-4">
+            <ul className="thin-scrollbar flex-1 divide-y divide-ink-line overflow-y-auto px-4">
               {cart.map(({ product, quantity }) => (
                 <li key={product.id} className="flex gap-3 py-4">
                   <span className="flex h-18 w-18 shrink-0 items-center justify-center rounded-thumb border border-ink-line bg-white p-1">
