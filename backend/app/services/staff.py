@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import logging
+import re
 import secrets
 from datetime import timedelta
 
@@ -47,6 +48,9 @@ async def seed_staff(session: AsyncSession) -> list[Staff]:
         if duty_set is None:
             for row in await session.scalars(select(Staff)):
                 row.is_duty = row.tg_user_id == s.bright_duty_admin_id
+    for row, user in (await session.execute(
+            select(Staff, TgUser).join(TgUser, TgUser.tg_user_id == Staff.tg_user_id))).tuples():
+        fill_name(row, user)
     await session.flush()
     rows = [r for r in await session.scalars(select(Staff).where(Staff.active.is_(True)))]
     log.info("Staff: %d active (%s)", len(rows), ", ".join(f"{r.signature}" for r in rows))
@@ -58,6 +62,18 @@ async def _default_signature(session: AsyncSession, role: str) -> str:
         return "Менеджер Bright"
     n = await session.scalar(select(func.count()).select_from(Staff).where(Staff.role == "admin")) or 0
     return f"Адміністратор Bright {n + 1}"
+
+
+_DEFAULT_SIGNATURE = re.compile(r"Менеджер Bright|Адміністратор Bright \d+")
+
+
+def fill_name(row: Staff, user: TgUser) -> None:
+    """Стандартний підпис («Менеджер Bright») однаковий у кількох людей — замінюємо його іменем з Telegram.
+
+    Підпис, який задали вручну в «Працівниках», не чіпаємо.
+    """
+    if _DEFAULT_SIGNATURE.fullmatch(row.signature) and (user.first_name or user.last_name or user.username):
+        row.signature = user.display_name[:60]
 
 
 def env_head(tg_id: int) -> bool:
@@ -106,6 +122,7 @@ async def consume_staff_invite(session: AsyncSession, raw: str, user: TgUser) ->
         session.add(row)
     else:  # колись працював — повертаємо
         row.role, row.active = role, True
+    fill_name(row, user)
     await session.flush()
     return row, token
 

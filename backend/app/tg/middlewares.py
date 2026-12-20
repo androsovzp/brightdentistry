@@ -8,7 +8,7 @@ from aiogram import BaseMiddleware
 from aiogram.types import TelegramObject, Update
 
 from app.db.session import current_session, get_sessionmaker
-from app.services.staff import get_staff_by_tg
+from app.services.staff import fill_name, get_staff_by_tg
 from app.services.users import upsert_tg_user
 
 log = logging.getLogger("bot")
@@ -48,4 +48,6 @@ class AppContextMiddleware(BaseMiddleware):
                 return await handler(event, data)
             data["tg_user"] = await upsert_tg_user(session, user)
             data["staff"] = await get_staff_by_tg(session, user.id)
+            if data["staff"] is not None:
+                fill_name(data["staff"], data["tg_user"])
         return await handler(event, data)

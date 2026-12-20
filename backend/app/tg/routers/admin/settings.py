@@ -233,9 +233,9 @@ async def render_member(event: CallbackQuery | Message, session: AsyncSession, m
             f"{' (задано в Render)' if env else ''}\nЧерговий: {'так' if member.is_duty else 'ні'}\n"
             f"Редагує тексти бота: {'так' if member.can_edit_texts or member.is_head else 'ні'}"
             f"{' (головні — завжди)' if member.is_head else ''}\n\n"
-            "<i>Підпис бачать колеги в адмінці; пацієнт бачить підпис «Відділ турботи Bright».</i>")
+            "<i>ПІБ бачать колеги в адмінці; пацієнт бачить підпис «Відділ турботи Bright».</i>")
     rows = [
-        [btn("✏️ Змінити підпис", SetCb(a="sig", i=member.id))],
+        [btn("✏️ Змінити ПІБ", SetCb(a="sig", i=member.id))],
         [btn("🟢 Зняти чергування" if member.is_duty else "🟢 Призначити черговим", SetCb(a="duty", i=member.id))],
     ]
     if not member.is_head:
@@ -336,7 +336,7 @@ async def member_signature_ask(cb: CallbackQuery, callback_data: SetCb, session:
     await cb.answer()
     await state.set_state(AdminSt.staff_signature)
     await state.update_data(staff_id=m.id)
-    await show(cb, f"Надішліть новий підпис для <b>{esc(m.signature)}</b> (до 60 символів), напр. «Адміністратор Вікторія».",
+    await show(cb, f"Надішліть ПІБ для <b>{esc(m.signature)}</b> (до 60 символів), напр. «Коваленко Олена».",
                nav([btn("✖️ Скасувати", SetCb(a="sm", i=m.id))], back=None))
 
 
@@ -349,11 +349,11 @@ async def member_signature_save(message: Message, session: AsyncSession, staff: 
         await state.set_state(None)
         return
     if not sig or len(sig) > 60:
-        await message.answer("Підпис має бути від 1 до 60 символів. Спробуйте ще раз.")
+        await message.answer("ПІБ має бути від 1 до 60 символів. Спробуйте ще раз.")
         return
     m.signature = sig
     await state.set_state(None)
-    await render_member(message, session, m, note="✅ Підпис збережено")
+    await render_member(message, session, m, note="✅ ПІБ збережено")
 
 
 async def welcome_new_staff(bot: Bot, session: AsyncSession, member: Staff, created_by: int | None) -> None:
@@ -367,4 +367,4 @@ async def welcome_new_staff(bot: Bot, session: AsyncSession, member: Staff, crea
         heads.append(created_by)
     await notify_staff(bot, session, f"staff_joined:{member.id}:{time.time_ns()}", heads,
                        f"👥 До команди приєднався працівник: <b>{esc(member.signature)}</b> ({_role(member)}). "
-                       "Підпис можна змінити в «⚙️ Налаштування → Працівники».")
+                       "ПІБ можна змінити в «⚙️ Налаштування → Працівники».")

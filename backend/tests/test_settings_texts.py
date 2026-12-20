@@ -5,14 +5,14 @@ import re
 
 from sqlalchemy import select
 
-from app.db.models import AppSetting, CcVisit, Reminder, Staff, TextOverride
+from app.db.models import AppSetting, CcVisit, Reminder, Staff, SupportDialog, TextOverride, TgUser
 from app.db.session import session_scope
 from app.services import reminders, runtime, texts_store
 from app.services.cliniccards import get_cc
 from app.services.notify import pilot_blocked
 from app.services.staff import seed_staff
 from app.tg import texts
-from app.tg.callbacks import AdmCb, PatCb, RemCb, SetCb, TxCb
+from app.tg.callbacks import AdmCb, DlgCb, PatCb, RemCb, SetCb, TxCb
 from tests.conftest import ADMIN, HEAD, OUTSIDER, PATIENT, cb_update, feed, link_demo_patient, msg_update
 
 
@@ -198,3 +198,32 @@ async def test_menu_button_is_not_editable(env):
     await feed(env, cb_update(HEAD, TxCb(a="edit", k="MENU_BUTTON").pack()))
     await feed(env, msg_update(HEAD, "Меню"))
     assert texts.MENU_BUTTON == texts_store.DEFAULTS["MENU_BUTTON"]
+
+
+async def test_staff_shown_by_name_instead_of_default_signature(env):
+    """«Менеджер Bright» у кількох людей не розрізнити: стандартний підпис замінюємо іменем, заданий вручну — лишаємо."""
+    async with session_scope() as s:
+        s.add(TgUser(tg_user_id=5001, first_name="Олена", last_name="Коваленко"))
+        s.add_all([Staff(tg_user_id=5001, role="head", signature="Менеджер Bright"),
+                   Staff(tg_user_id=5002, role="head", signature="Менеджер Bright"),  # ще не запускав бота
+                   Staff(tg_user_id=5003, role="admin", signature="Шевчук Ірина")])
+    async with session_scope() as s:
+        await seed_staff(s)
+    assert (await _staff(5001)).signature == "Олена Коваленко"
+    assert (await _staff(5002)).signature == "Менеджер Bright"
+    await feed(env, msg_update(5002, "/menu"))
+    await feed(env, msg_update(5003, "/menu"))
+    await feed(env, msg_update(HEAD, "/menu"))
+    assert (await _staff(5002)).signature not in ("", "Менеджер Bright")
+    assert (await _staff(5003)).signature == "Шевчук Ірина"
+
+    async with session_scope() as s:
+        dialog = SupportDialog(tg_user_id=PATIENT, assignee_staff_id=(await _staff(5001)).id)
+        s.add(dialog)
+        await s.flush()
+        dialog_id = dialog.id
+    await feed(env, cb_update(5003, DlgCb(a="ho", d=dialog_id).pack()))
+    screen = _edits(env, 5003)[-1]
+    buttons = [b.text for row in screen.reply_markup.inline_keyboard for b in row]
+    assert "Зараз відповідальний: <b>Олена Коваленко</b>" in screen.text
+    assert not any("Менеджер Bright" in b or "Олена Коваленко" in b for b in buttons)
