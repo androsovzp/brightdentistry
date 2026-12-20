@@ -194,10 +194,12 @@ async def handover_pick(cb: CallbackQuery, callback_data: DlgCb, session: AsyncS
     if not dialog:
         return
     await cb.answer()
+    assignee = await session.get(Staff, dialog.assignee_staff_id) if dialog.assignee_staff_id else None
     rows = [[btn(f"👤 {s.signature}" + (" (черговий)" if s.is_duty else ""), DlgCb(a="to", d=dialog.id, x=s.id))]
             for s in await active_staff(session) if s.id != dialog.assignee_staff_id]
     rows.append([btn("↩️ До діалогу", DlgCb(a="open", d=dialog.id))])
-    await show(cb, "🔁 Кому передати діалог? Працівник отримає сповіщення.", nav(*rows, back="msgs"))
+    await show(cb, f"Зараз відповідальний: <b>{esc(assignee.signature) if assignee else 'немає'}</b>\n\n"
+                   "🔁 Кому передати діалог? Працівник отримає сповіщення.", nav(*rows, back="msgs"))
 
 
 @router.callback_query(DlgCb.filter(F.a == "to"))

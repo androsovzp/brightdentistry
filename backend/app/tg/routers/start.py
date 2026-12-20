@@ -37,7 +37,7 @@ async def start_deep_link(message: Message, command: CommandObject, session: Asy
             from app.tg.routers.admin.settings import welcome_new_staff
 
             role = "головний адміністратор" if member.is_head else "адміністратор"
-            await message.answer(f"✅ Вітаємо в команді Bright! Ви — {role}.\nВаш підпис в адмінці: <b>{esc(member.signature)}</b>.\n"
+            await message.answer(f"✅ Вітаємо в команді Bright! Ви — {role}.\nВаше ім'я в адмінці: <b>{esc(member.signature)}</b>.\n"
                                  "Адмінка відкривається командою /admin або кнопкою «⚙️ Адмінка» в меню.")
             await welcome_new_staff(message.bot, session, member, token.created_by)
             staff = member
