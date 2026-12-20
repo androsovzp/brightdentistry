@@ -89,7 +89,7 @@
   .product-photo img { @apply max-h-full object-contain mix-blend-multiply; }
   .product-title { @apply text-card-title min-h-[2.7em]; }
 
-  /* ── Діалоги: кошик, меню, пошук, швидкий перегляд ────── */
+  /* ── Діалоги: кошик, меню, пошук ────── */
   .dialog { @apply max-w-none max-h-none m-0 p-0 bg-paper text-ink shadow-overlay; }
   .dialog[open] { animation: dialog-in 180ms cubic-bezier(.2,.8,.2,1); }
   .dialog::backdrop { background: rgb(43 26 39 / .5); }
@@ -100,6 +100,7 @@
   .heading-1 { @apply text-h1-m md:text-h1; }
   .heading-2 { @apply text-h2-m md:text-h2; }
   .link { @apply font-bold text-pink-600 underline underline-offset-4 hover:text-pink-800; }
+  .thin-scrollbar { scrollbar-width: thin; scrollbar-color: theme('colors.pink.200') transparent; }
   .no-scrollbar { scrollbar-width: none; }
   .no-scrollbar::-webkit-scrollbar { display: none; }
 }

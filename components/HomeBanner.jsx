@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
 import { ChevronLeft, ChevronRight, Pause, Play } from 'lucide-react';
-import { useCart } from '@/lib/store';
+import { productHref } from '@/lib/productUtils';
 
 const AUTOPLAY_MS = 5000;
 const CONTROL = 'flex h-tap w-tap items-center justify-center rounded-full text-white hover:bg-white/20';
@@ -10,7 +11,6 @@ const CONTROL = 'flex h-tap w-tap items-center justify-center rounded-full text-
  * Картинку показуємо повністю (object-contain): власниця завантажує банери різних пропорцій.
  */
 export default function HomeBanner({ slides }) {
-  const { setActiveModalProduct } = useCart();
   const scroller = useRef(null);
   const [active, setActive] = useState(0);
   const [stopped, setStopped] = useState(false);
@@ -62,9 +62,9 @@ export default function HomeBanner({ slides }) {
           return (
             <li key={id} className="aspect-banner-d w-full shrink-0 snap-start">
               {product ? (
-                <button type="button" onClick={() => setActiveModalProduct(product)} aria-label={`Відкрити товар: ${product.title}`} className="block h-full w-full rounded-tile">
+                <Link href={productHref(product)} aria-label={`Відкрити товар: ${product.title}`} className="block h-full w-full rounded-tile">
                   {picture}
-                </button>
+                </Link>
               ) : (
                 picture
               )}

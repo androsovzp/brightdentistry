@@ -3,6 +3,7 @@ import { X } from 'lucide-react';
 import { useCart } from '@/lib/store';
 import { useCatalog } from '@/lib/useCatalog';
 import { countProducts, formatPrice } from '@/lib/format';
+import { productHref } from '@/lib/productUtils';
 import Dialog from './ui/Dialog';
 import EmptyState from './ui/EmptyState';
 import Price from './ui/Price';
@@ -27,7 +28,7 @@ export default function CartDrawer() {
         </div>
 
         {isEmpty ? (
-          <div className="flex-1 overflow-y-auto p-4">
+          <div className="thin-scrollbar flex-1 overflow-y-auto p-4">
             <EmptyState title="Тут поки порожньо" as="p">
               <Link href="/catalog" onClick={close} className="btn-secondary">Перейти в каталог</Link>
             </EmptyState>
@@ -44,14 +45,16 @@ export default function CartDrawer() {
           </div>
         ) : (
           <>
-            <ul className="flex-1 divide-y divide-ink-line overflow-y-auto px-4">
+            <ul className="thin-scrollbar flex-1 divide-y divide-ink-line overflow-y-auto px-4">
               {cart.map(({ product, quantity }) => (
                 <li key={product.id} className="flex gap-3 py-4">
                   <span className="flex h-18 w-18 shrink-0 items-center justify-center rounded-thumb border border-ink-line bg-white p-1">
                     <ProductImage src={product.image} compact />
                   </span>
                   <div className="min-w-0 flex-1 space-y-2">
-                    <p className="line-clamp-2 text-card-title">{product.title}</p>
+                    <Link href={productHref(product)} onClick={close} className="line-clamp-2 text-card-title hover:text-pink-700">
+                      {product.title}
+                    </Link>
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <QuantityStepper value={quantity} label={product.title} onChange={(q) => setQuantity(product.id, q)} />
                       <Price product={product} quantity={quantity} size="sm" className="flex-col items-end" />

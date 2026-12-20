@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import Link from 'next/link';
 import { Printer, Search } from 'lucide-react';
 import Seo from '@/components/Seo';
 import HelpBlock from '@/components/HelpBlock';
@@ -10,10 +11,9 @@ import ProductBadges from '@/components/ui/ProductBadges';
 import ProductImage from '@/components/ui/ProductImage';
 import { getProducts, searchProducts } from '@/lib/data';
 import { categories } from '@/lib/categories';
-import { getProductCategories, productInCategory } from '@/lib/productUtils';
+import { getProductCategories, productHref, productInCategory } from '@/lib/productUtils';
 import { countProducts } from '@/lib/format';
 import { ADDRESS, PHONE, SITE_URL } from '@/lib/site';
-import { useCart } from '@/lib/store';
 
 const OTHER = 'Інше';
 
@@ -30,7 +30,6 @@ function groupByCategory(products) {
 }
 
 function PriceRow({ product }) {
-  const { setActiveModalProduct } = useCart();
   return (
     <li className="relative flex items-center gap-3 px-3 py-2 hover:bg-pink-50 md:px-4 print:break-inside-avoid print:px-0 print:py-1">
       <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-thumb border border-ink-line bg-white p-1 print:hidden">
@@ -38,9 +37,9 @@ function PriceRow({ product }) {
       </span>
       <div className="min-w-0 flex-1 space-y-1">
         <h3 className="text-card-title">
-          <button type="button" onClick={() => setActiveModalProduct(product)} className="text-left after:absolute after:inset-0 hover:text-pink-700">
+          <Link href={productHref(product)} prefetch={false} className="block after:absolute after:inset-0 hover:text-pink-700">
             {product.title}
-          </button>
+          </Link>
         </h3>
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-micro text-ink-muted">Код {product.code}</span>
