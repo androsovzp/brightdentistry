@@ -1,5 +1,5 @@
 import { verifyAdminAuth } from '@/lib/adminAuth';
-import { readJsonStore, persistJsonStore, persistErrorMessage } from '@/lib/githubJson';
+import { readJsonStore, sendStoreError, updateJsonStore } from '@/lib/githubJson';
 
 const BANNERS_STORE = {
   repoPath: 'public/data/banners.json',
@@ -13,7 +13,8 @@ const MAX_SLIDES = 10;
 export default async function handler(req, res) {
   if (req.method === 'GET') {
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
-    const { data } = await readJsonStore(BANNERS_STORE);
+    const { data, version } = await readJsonStore(BANNERS_STORE);
+    res.setHeader('X-Store-Version', version || '');
     return res.status(200).json(data);
   }
 
@@ -44,13 +45,15 @@ export default async function handler(req, res) {
       });
     }
 
-    const { sha } = await readJsonStore(BANNERS_STORE);
-    const { persisted, github } = await persistJsonStore(BANNERS_STORE, clean, sha);
-    if (!persisted) {
-      return res.status(502).json({ message: persistErrorMessage(github), debug: { github } });
+    // The page sends the whole list, so it is saved only on top of the version the page was opened with
+    try {
+      const { version } = await updateJsonStore(BANNERS_STORE, () => clean, {
+        expectedVersion: req.headers['x-store-version'] || null,
+      });
+      return res.status(200).json({ success: true, slides: clean, version });
+    } catch (err) {
+      return sendStoreError(res, err);
     }
-
-    return res.status(200).json({ success: true, slides: clean });
   }
 
   return res.status(405).json({ message: 'Method Not Allowed' });

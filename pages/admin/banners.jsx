@@ -6,6 +6,7 @@ import { ImagePlus, ArrowUp, ArrowDown, Trash2, Save, Loader2, Check, AlertCircl
 
 export default function AdminBannersPage() {
   const fileInputRef = useRef(null);
+  const versionRef = useRef(''); // версія списку, яку відкрила ця сторінка: сервер не дасть затерти чужі зміни
   const [slides, setSlides] = useState([]);
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -16,7 +17,10 @@ export default function AdminBannersPage() {
 
   useEffect(() => {
     Promise.all([
-      fetch('/api/admin/banners').then((r) => r.json()),
+      fetch('/api/admin/banners').then((r) => {
+        versionRef.current = r.headers.get('X-Store-Version') || '';
+        return r.json();
+      }),
       fetch('/api/admin/products').then((r) => r.json()),
     ])
       .then(([bData, pData]) => {
@@ -106,11 +110,12 @@ export default function AdminBannersPage() {
     try {
       const res = await fetch('/api/admin/banners', {
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'X-Store-Version': versionRef.current },
         body: JSON.stringify({ slides }),
       });
       const data = await res.json().catch(() => ({}));
       if (res.ok && data.success) {
+        versionRef.current = data.version;
         setSlides(data.slides);
         setDirty(false);
         setMessage({ type: 'success', text: 'Банер збережено! На сайті оновиться за 1–2 хвилини.' });

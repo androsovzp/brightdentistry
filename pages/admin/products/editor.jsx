@@ -367,9 +367,6 @@ export default function ProductEditorPage() {
       console.group('📥 [Product Save Response]');
       console.log('HTTP Status:', res.status, res.statusText);
       console.log('Saved Product Data:', data.product);
-      if (data.debug) {
-        console.log('GitHub Commit Status:', data.debug.github);
-      }
       console.groupEnd();
 
       if (res.ok && data.success) {

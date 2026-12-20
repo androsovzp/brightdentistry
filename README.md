@@ -26,7 +26,7 @@
 
 ## Стек
 
-Next.js 14 (Pages Router), React 18, Tailwind CSS 3, Lucide, шрифт Manrope з власного домену. Сайт — на Vercel, бекенд і бот (`backend/`) — на Render.
+Next.js 15 (Pages Router), React 18, Tailwind CSS 3, Lucide, шрифт Manrope з власного домену. Сайт — на Vercel, бекенд і бот (`backend/`) — на Render.
 
 ## Структура
 
@@ -41,6 +41,9 @@ lib/
   site.js            контакти         format.js    ціни, числівники, телефон
   categories.js      картинки й описи категорій
   order.js           перевірка замовлення на сервері
+  githubJson.js      збереження каталогу в GitHub: зміни двох адміністраторів не затирають одна одну
+  adminAuth.js       вхід в адмінку   loginLimit.js  пауза після невдалих спроб
+  uploadImage.js     перевірка фото
 pages/               сторінки, /admin і /api
 public/data/         каталог: products.json, categories.json, banners.json
 styles/
@@ -106,7 +109,7 @@ npm run start
 Проект повністю оптимізовано для публікації на [Vercel](https://vercel.com/):
 
 1. Підключіть ваш GitHub репозиторій `androsovzp/brightdentistry` у панелі Vercel.
-2. Вкажіть змінні оточення `BACKEND_URL`, `BACKEND_API_SECRET`, `ADMIN_PASSWORD` та `GITHUB_TOKEN` у налаштуваннях проекту (Environment Variables). Замовлення приймає бекенд, а в Telegram їх надсилає бот — див. [backend/README.md](backend/README.md).
+2. Вкажіть змінні оточення (без `ADMIN_PASSWORD` вхід в адмінку вимкнено; пароль має бути довгим і випадковим) `BACKEND_URL`, `BACKEND_API_SECRET`, `ADMIN_PASSWORD` та `GITHUB_TOKEN` у налаштуваннях проекту (Environment Variables). Замовлення приймає бекенд, а в Telegram їх надсилає бот — див. [backend/README.md](backend/README.md).
 3. Натисніть **Deploy**.
 
 ---
