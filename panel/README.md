@@ -2,7 +2,7 @@
 
 Окремий вебзастосунок для адміністраторів бота. Магазин і бот від нього не залежать.
 
-**Стан:** вхід через Telegram, «Діалоги», «Дзвінки», «Пацієнти», «Анкети», «Статистика» і «Джерела» працюють зі справжніми даними бота. Решти розділів ще немає. Що вміє панель, описано для користувачів у [docs/panel.md](../docs/panel.md). Розміщення описане в `render.yaml`; як його ввімкнути — у [backend/README.md](../backend/README.md#панель-команди).
+**Стан:** вхід через Telegram, «Діалоги», «Дзвінки», «Пацієнти», «Анкети», «Статистика», «Джерела» і «Журнал доступу» працюють зі справжніми даними бота. Решти розділів ще немає. Що вміє панель, описано для користувачів у [docs/panel.md](../docs/panel.md). Розміщення описане в `render.yaml`; як його ввімкнути — у [backend/README.md](../backend/README.md#панель-команди).
 
 ## Запуск
 
@@ -52,6 +52,7 @@ npm run build    # результат у panel/dist
 | `src/dialogs/` | Екран «Діалоги»: черга, розмова, вкладення, поле відповіді, картка |
 | `src/calls/`, `src/lib/calls.js` | Екран «Дзвінки»: кому дзвонити на день, результат дзвінка, завдання черги дзвінків |
 | `src/stats/`, `src/lib/stats.js` | Екран «Статистика»: період, головні числа з порівнянням, графік, розділи, CSV |
+| `src/audit/`, `src/lib/audit.js` | Екран «Журнал доступу»: чинні сеанси з «Завершити», записи про входи, розділи й картки пацієнтів |
 | `src/surveys/`, `src/lib/surveys.js` | Екран «Анкети»: CSAT і NPS за період і лікарем, анкети з коментарями, загальні відгуки |
 | `src/patients/`, `src/lib/patients.js` | Екран «Пацієнти»: пошук, картка (нотатки, теги, зручний зв'язок, запрошення), запити на прив'язку |
 | `src/sources/`, `src/lib/sources.js` | Екран «Джерела»: мічені посилання з числами за період, копіювання, QR-коди, зміни для головного |
@@ -135,10 +136,11 @@ npm run build    # результат у panel/dist
 | `invite(id)` | Особисте посилання в бот: `{ link, hours }` |
 | `surveys({ days, doctor, only, page })` | Анкети після візиту: `{ summary, byDoctor, doctors, rows, total }`. `only` — `low` чи `comments`, звужує лише `rows` |
 | `feedback(page)` | Загальні відгуки, нові зверху |
+| `audit({ days, staff, kind, page })`, `endSession(id)` | «Журнал доступу» і завершення чужого сеансу. Лише головному адміністраторові |
 | `linkRequests()`, `linkPatient(requestId, patient, relation)`, `closeRequest(requestId, result)` | Запити на прив'язку; лічильник відкритих — `linkRequests` у стані |
 | `qrUrl(id, kind, download)` | Адреса QR-коду: `svg` чи `png`. У демо — намальований візерунок із написом «Демо» |
 
-Бекенд: `backend/app/api/panel_dialogs.py`, `panel_calls.py`, `panel_stats.py`, `panel_sources.py`, `panel_patients.py` і `panel_surveys.py` (адреси), `services/stats.py` (обчислення статистики), `services/sources.py` (джерела й QR-коди), `services/panel_patients.py` (пацієнти й прив'язки), `services/panel_surveys.py` (анкети), `services/panel_state.py` (знімок), `services/support.py` і `services/calls.py` (правила, спільні з ботом).
+Бекенд: `backend/app/api/panel_dialogs.py`, `panel_calls.py`, `panel_stats.py`, `panel_sources.py`, `panel_patients.py`, `panel_surveys.py` і `panel_audit.py` (адреси), `services/stats.py` (обчислення статистики), `services/sources.py` (джерела й QR-коди), `services/panel_patients.py` (пацієнти й прив'язки), `services/panel_surveys.py` (анкети), `services/panel_audit.py` (журнал доступу), `services/panel_state.py` (знімок), `services/support.py` і `services/calls.py` (правила, спільні з ботом).
 
 ## Правила, які легко зламати
 

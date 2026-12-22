@@ -128,6 +128,8 @@ class PanelSession(Base):
     staff_id: Mapped[int] = mapped_column(ForeignKey("staff.id"))
     created_at: Mapped[datetime] = mapped_column(default=_now)
     expires_at: Mapped[datetime]
+    device: Mapped[str] = mapped_column(String(64), default="", server_default="")  # «Chrome · Windows» — для журналу доступу
+    last_seen_at: Mapped[datetime | None]  # остання дія, з точністю до 5 хв
 
 
 class AppSetting(Base):

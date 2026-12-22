@@ -3,6 +3,7 @@ import { Hammer } from 'lucide-react';
 import { DemoBar } from './components/DemoBar.jsx';
 import { canOpen, SECTIONS, Shell, StatusStrips, Topbar } from './components/Shell.jsx';
 import { EmptyState, Modal, Toast } from './components/ui.jsx';
+import { AuditScreen } from './audit/AuditScreen.jsx';
 import { CallsScreen } from './calls/CallsScreen.jsx';
 import { DialogsScreen } from './dialogs/DialogsScreen.jsx';
 import { PatientsScreen } from './patients/PatientsScreen.jsx';
@@ -106,6 +107,8 @@ export default function App({ api, onLogout }) {
               <PatientsScreen api={api} snap={snap} route={route} navigate={navigate} notify={setToast} now={now} />
             ) : section.id === 'surveys' ? (
               <SurveysScreen api={api} route={route} navigate={navigate} now={now} />
+            ) : section.id === 'audit' && allowed ? (
+              <AuditScreen api={api} route={route} navigate={navigate} notify={setToast} now={now} />
             ) : section.id === 'sources' ? (
               <SourcesScreen api={api} snap={snap} route={route} navigate={navigate} notify={setToast} />
             ) : (
