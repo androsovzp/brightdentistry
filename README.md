@@ -8,9 +8,11 @@
 - **Графік роботи:** Пн – Пт: 09:00 – 19:00 | Сб – Нд: 09:00 – 16:00
 - **Instagram:** [@bright_dentistry.ua](https://www.instagram.com/bright_dentistry.ua/)
 
-![Bright Dentistry Banner](public/logo.webp)
+![Bright Dentistry Banner](public/images/logo.webp)
 
 ---
+
+📚 **Документація про все в проєкті** (магазин, бот, вебпанель, бекенд, розгортання, стан) — у [docs/](docs/README.md).
 
 > ⏳ **Незавершено:** перехід замовлень на одного Telegram-бота — [docs/one-bot-switch.md](docs/one-bot-switch.md).
 
@@ -51,8 +53,8 @@ styles/
   globals.css        базові стилі й класи компонентів
 tests/               npm test
 backend/             Telegram-бот і API замовлень (Python)
-panel/               панель для адміністраторів бота (Vite), поки на вигаданих даних
-docs/design-system/  правила й візуальний еталон дизайн-системи
+panel/               вебпанель команди клініки (Vite)
+docs/                документація; design-system/ — правила й візуальний еталон дизайну
 ```
 
 Телефон, адреса й графік записані в одному місці — `lib/site.js`. Винятки: `openingHours` і адреса для пошукових систем у `pages/_app.jsx`.
