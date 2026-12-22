@@ -16,6 +16,7 @@ from app.clock import now_utc, today_local
 from app.db.models import (
     CcPatient,
     CcVisit,
+    LinkRequest,
     PatientLink,
     PatientProfileExt,
     PatientTag,
@@ -148,6 +149,7 @@ async def _patients(session: AsyncSession, tg_ids: list[int]) -> dict[int, dict]
             "preferred": ", ".join(x for x in (CHANNELS.get(pref.preferred_channel or ""), pref.preferred_time) if x) if pref else "",
             "tags": tags[own.patient_id] if own else [],
             "sourceId": user.source_id if user else None,
+            "patientId": own.patient_id if own else None,  # картка в «Пацієнтах»
         }
     return out
 
@@ -190,6 +192,8 @@ async def snapshot(session: AsyncSession, me_id: int) -> dict:
                    "canEditTexts": s.is_head or s.can_edit_texts} for s in staff],
         "sources": [{"id": s.id, "label": s.label} for s in await traffic.manual_choices(session)],
         "callsLeft": await calls.left_count(session, today_local() + timedelta(days=1)),
+        # Лічильник «Пацієнти» в меню: запити на прив'язку чекають працівника
+        "linkRequests": await session.scalar(select(func.count()).select_from(LinkRequest).where(LinkRequest.status == "open")) or 0,
         "closedMore": len(closed) > CLOSED_LIMIT,
         "dialogs": rows,
     }

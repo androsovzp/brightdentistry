@@ -5,6 +5,7 @@ import { canOpen, SECTIONS, Shell, StatusStrips, Topbar } from './components/She
 import { EmptyState, Modal, Toast } from './components/ui.jsx';
 import { CallsScreen } from './calls/CallsScreen.jsx';
 import { DialogsScreen } from './dialogs/DialogsScreen.jsx';
+import { PatientsScreen } from './patients/PatientsScreen.jsx';
 import { SourcesScreen } from './sources/SourcesScreen.jsx';
 import { StatsScreen } from './stats/StatsScreen.jsx';
 import { isForeign, needsReplyCount, splitReply } from './lib/dialogs.js';
@@ -61,7 +62,9 @@ export default function App({ api, onLogout }) {
   const isDialogs = section.id === 'dialogs';
   const dialogId = isDialogs && snap.dialogs.some((d) => d.id === Number(route[1])) ? Number(route[1]) : null;
   const inConversation = narrow && dialogId !== null && !snap.loading;
-  const counts = { dialogs: snap.loading ? 0 : needsReplyCount(snap.dialogs, snap.meId), calls: snap.loading ? 0 : snap.callsLeft || 0 };
+  const counts = { dialogs: snap.loading ? 0 : needsReplyCount(snap.dialogs, snap.meId), calls: snap.loading ? 0 : snap.callsLeft || 0,
+    patients: snap.loading ? 0 : snap.linkRequests || 0,
+  };
 
   const refreshCards = async () => {
     setRefreshing(true);
@@ -98,6 +101,8 @@ export default function App({ api, onLogout }) {
               <CallsScreen api={api} snap={snap} route={route} navigate={navigate} notify={setToast} narrow={narrow} now={now} />
             ) : section.id === 'stats' && allowed ? (
               <StatsScreen api={api} route={route} navigate={navigate} notify={setToast} now={now} />
+            ) : section.id === 'patients' ? (
+              <PatientsScreen api={api} snap={snap} route={route} navigate={navigate} notify={setToast} now={now} />
             ) : section.id === 'sources' ? (
               <SourcesScreen api={api} snap={snap} route={route} navigate={navigate} notify={setToast} />
             ) : (

@@ -1,0 +1,121 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { createDemoServer } from '../src/api/demo.js';
+import {
+  dialogOf, formatBirthday, pageCount, PAGE_SIZE, reach, requestHint, sameTag, tagError, viewOf,
+} from '../src/lib/patients.js';
+
+test('адреса: пошук, запити, картка (і людина з Telegram без картки)', () => {
+  assert.deepEqual(viewOf(['patients']), { view: 'search' });
+  assert.deepEqual(viewOf(['patients', 'requests']), { view: 'requests' });
+  assert.deepEqual(viewOf(['patients', 'p12']), { view: 'card', id: 'p12' });
+  assert.deepEqual(viewOf(['patients', 't9001']), { view: 'card', id: 't9001' });
+});
+
+test('дата народження і сторінки', () => {
+  assert.equal(formatBirthday('1990-05-17'), '17.05.1990');
+  assert.equal(formatBirthday(null), null);
+  assert.equal(formatBirthday('17.05.1990'), '17.05.1990'); // уже людське — як є
+  assert.equal(pageCount(0), 1);
+  assert.equal(pageCount(PAGE_SIZE), 1);
+  assert.equal(pageCount(PAGE_SIZE + 1), 2);
+});
+
+test('три ознаки словами, розмова — перша наявна', () => {
+  const p = { telegram: true, linked: false, canWrite: true, chats: [{ dialogId: null }, { dialogId: 7 }] };
+  assert.deepEqual(reach(p).map((r) => r.ok), [true, false, true]);
+  assert.equal(reach(p)[1].no, "Картку не прив'язано");
+  assert.equal(dialogOf(p), 7);
+  assert.equal(dialogOf({ chats: [] }), null);
+});
+
+test('теги: порожній, задовгий, той самий без огляду на регістр', () => {
+  assert.equal(tagError('  '), 'Вкажіть назву');
+  assert.match(tagError('т'.repeat(49)), /Не довше/);
+  assert.equal(tagError('VIP'), null);
+  const tags = [{ id: 1, name: 'Ортодонтія' }];
+  assert.equal(sameTag(' ортодонтІЯ ', tags).id, 1);
+  assert.equal(sameTag('Імплантація', tags), null);
+});
+
+test('підказка до запиту залежить від кількості карток', () => {
+  assert.match(requestHint({ candidates: [] }), /Не знайдено/);
+  assert.match(requestHint({ candidates: [{}, {}] }), /батьки й діти/);
+  assert.match(requestHint({ candidates: [{}] }), /чужу картку/);
+});
+
+test('демо: пошук за іменем і номером, люди без картки, фільтр за тегом', async () => {
+  const api = createDemoServer({ latency: 0 });
+  const all = await api.patients({});
+  assert.equal(all.rows.length, PAGE_SIZE);
+  assert.ok(all.total > PAGE_SIZE);
+  assert.deepEqual(all.tgOnly, []); // без запиту — лише картки
+
+  const family = await api.patients({ q: 'сидоренко' });
+  assert.ok(['p40', 'p41'].every((id) => family.rows.some((r) => r.id === id)));
+  assert.ok(family.rows.every((r) => /Сидоренко/.test(r.name)));
+  const byPhone = await api.patients({ q: '000 77 77' });
+  assert.deepEqual(byPhone.rows.map((r) => r.id).sort(), ['p40', 'p41']);
+
+  const lina = await api.patients({ q: 'ліна' });
+  assert.deepEqual(lina.tgOnly.map((u) => u.id), ['t9001']);
+  assert.equal((await api.patients({ q: 'ліна', page: 1 })).tgOnly.length, 0);
+
+  const tag = all.tags[0];
+  const tagged = await api.patients({ tag: tag.id });
+  assert.ok(tagged.rows.length > 0);
+  assert.ok(tagged.rows.every((r) => r.tags.some((t) => t.id === tag.id)));
+});
+
+test('демо: нотатки, теги (новий — лише головний), зручний зв’язок, запрошення', async () => {
+  const api = createDemoServer({ latency: 0 });
+  const { id } = await api.addNote('p1', '  Дзвонити після 18:00 ');
+  let card = await api.patient('p1');
+  assert.equal(card.notes[0].text, 'Дзвонити після 18:00');
+  assert.equal(card.notes[0].mine, true);
+  await api.deleteNote('p1', id);
+  await assert.rejects(api.deleteNote('p1', id), { status: 404, detail: 'note' });
+
+  await assert.rejects(api.setTag('p1', { name: 'Новий тег' }), { status: 403, detail: 'head' });
+  const existing = card.allTags.find((t) => !card.tags.some((x) => x.id === t.id));
+  await api.setTag('p1', { tag: existing.id, on: true });
+  card = await api.patient('p1');
+  assert.ok(card.tags.some((t) => t.id === existing.id));
+  await api.setTag('p1', { tag: existing.id, on: false });
+
+  api.demo.setRole('head');
+  await api.setTag('p1', { name: existing.name.toUpperCase() }); // та сама назва — той самий тег
+  card = await api.patient('p1');
+  assert.equal(card.allTags.filter((t) => t.name === existing.name).length, 1);
+  assert.ok(card.tags.some((t) => t.id === existing.id));
+
+  await api.setContact('p1', { channel: 'call', time: ' будні ' });
+  assert.deepEqual((await api.patient('p1')).preferred, { channel: 'call', time: 'будні' });
+  assert.match((await api.invite('p1')).link, /start=inv_/);
+  await assert.rejects(api.patient('p999'), { status: 404, detail: 'patient' });
+});
+
+test('демо: запити на прив’язку, лічильник, ті самі відмови, що й сервер', async () => {
+  const api = createDemoServer({ latency: 0 });
+  assert.equal(api.getState().linkRequests, 3);
+  const { requests } = await api.linkRequests();
+  const one = requests.find((r) => r.candidates.length === 1);
+  const two = requests.find((r) => r.candidates.length === 2);
+  const none = requests.find((r) => r.candidates.length === 0);
+
+  assert.deepEqual(await api.linkPatient(one.id, one.candidates[0].id, 'self'), { done: true });
+  assert.equal(api.getState().linkRequests, 2);
+  assert.ok((await api.patient(one.candidates[0].id)).linked);
+  await assert.rejects(api.linkPatient(one.id, one.candidates[0].id, 'self'), { status: 409, detail: 'closed' });
+
+  // Кілька карток: запит лишається відкритим, поки адміністратор не натисне «Готово»
+  assert.deepEqual(await api.linkPatient(two.id, two.candidates[0].id, 'guardian'), { done: false });
+  const still = (await api.linkRequests()).requests.find((r) => r.id === two.id);
+  assert.deepEqual(still.candidates.map((c) => c.linked), [true, false]);
+  await assert.rejects(api.closeRequest(two.id, 'rejected'), { status: 409, detail: 'linked' });
+  await api.closeRequest(two.id, 'done');
+
+  await api.closeRequest(none.id, 'rejected');
+  assert.equal(api.getState().linkRequests, 0);
+  assert.deepEqual((await api.linkRequests()).requests, []);
+});

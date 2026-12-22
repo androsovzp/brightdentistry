@@ -27,6 +27,13 @@ const REASON = {
   day: 'цю дату не можна відкрити',
   head: 'розділ лише для головного адміністратора',
   period: 'такий період не можна відкрити',
+  closed: 'запит уже опрацював колега',
+  linked: 'картку за цим запитом уже підключено, тож лишається «Готово»',
+  patient: 'картку не знайдено',
+  request: 'запит не знайдено',
+  note: 'нотатку не знайдено',
+  tag: 'тег не знайдено',
+  telegram: 'Telegram зараз не відповідає',
   label: 'джерело з такою назвою вже є',
   system: 'це службове джерело не можна прибрати в архів',
 };
@@ -92,7 +99,7 @@ export function createServer(me, { onAuthLost = () => {} } = {}) {
   const read = readMarks(`panel.read.${me.id}`);
   const listeners = new Set();
   let state = {
-    loading: true, online: true, testMode: false, staleCards: false, cardsUpdatedAt: null, closedMore: false, callsLeft: 0,
+    loading: true, online: true, testMode: false, staleCards: false, cardsUpdatedAt: null, closedMore: false, callsLeft: 0, linkRequests: 0,
     meId: me.id, role: me.role, staff: [{ id: me.id, name: me.name, canEditTexts: me.canEditTexts, active: true }], sources: [], dialogs: [],
   };
   let etag = '';
@@ -277,5 +284,22 @@ export function createServer(me, { onAuthLost = () => {} } = {}) {
     changeSource: (id, change) => send(`/sources/${id}`, change),
     // Адреса картинки QR: kind — svg | png; download — віддати файлом
     qrUrl: (id, kind, download = false) => `/api/panel/sources/${id}/qr.${kind}${download ? '?download=1' : ''}`,
+
+    // Пошук: { q, tag, page }. Відповідь — search() у backend/app/services/panel_patients.py і всі теги
+    patients: ({ q = '', tag = null, page = 0 } = {}) => cached(`/patients?${new URLSearchParams({ q, page, ...(tag && { tag }) })}`),
+    // Картка за id картки або t<Telegram ID> для людини без картки
+    patient: (id) => cached(`/patients/${encodeURIComponent(id)}`),
+    addNote: (id, text) => send(`/patients/${encodeURIComponent(id)}/notes`, { text }),
+    deleteNote: (id, noteId) => send(`/patients/${encodeURIComponent(id)}/notes/${noteId}/delete`),
+    // { tag, on } — наявний тег; { name } — новий (лише головному)
+    setTag: (id, change) => send(`/patients/${encodeURIComponent(id)}/tags`, change),
+    setContact: (id, { channel, time }) => send(`/patients/${encodeURIComponent(id)}/contact`, { channel, time }),
+    // Одноразове посилання в бот: { link, hours }
+    invite: (id) => send(`/patients/${encodeURIComponent(id)}/invite`),
+    linkRequests: () => cached('/patients/requests'),
+    // relation: self | guardian. Відповідь: { done } — запит закрито, якщо картка була одна
+    linkPatient: (requestId, patient, relation) => send(`/patients/requests/${requestId}/link`, { patient, relation }),
+    // result: done | rejected (людина отримає повідомлення, що картку не знайдено)
+    closeRequest: (requestId, result) => send(`/patients/requests/${requestId}/close`, { result }),
   };
 }
