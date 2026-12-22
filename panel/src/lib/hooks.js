@@ -78,6 +78,38 @@ export function useDrafts(meId) {
   return [drafts, setDraft, clearDrafts];
 }
 
+// Файли, вибрані для відповіді. Лише в пам'яті: на спільному комп'ютері від них нічого не лишається.
+export function useFiles() {
+  const [files, setAll] = useState({});
+  const setFiles = useCallback((id, next) => setAll((all) => {
+    const list = typeof next === 'function' ? next(all[id] || []) : next;
+    const { [id]: _, ...rest } = all;
+    return list.length ? { ...rest, [id]: list } : rest;
+  }), []);
+  return [files, setFiles];
+}
+
+// Адреса вмісту вкладення для <img>, <audio>, <video>. Живе, доки вкладення на екрані.
+export function useMediaUrl(load) {
+  const [state, setState] = useState({});
+  useEffect(() => {
+    if (!load) return undefined;
+    let url;
+    let gone = false;
+    setState({ loading: true });
+    load().then((blob) => {
+      if (gone) return;
+      url = URL.createObjectURL(blob);
+      setState({ url });
+    }, (e) => { if (!gone) setState({ error: e.message }); });
+    return () => {
+      gone = true;
+      if (url) URL.revokeObjectURL(url);
+    };
+  }, [load]);
+  return state;
+}
+
 export const UNDO_MS = 5000;
 
 // Відповіді, які ще можна скасувати. Таймер живе в застосунку, а не в полі вводу:
@@ -85,7 +117,8 @@ export const UNDO_MS = 5000;
 export function useOutbox(send) {
   const [pending, setPending] = useState({});
   const [errors, setErrors] = useState({});
-  const timers = useRef(new Map());
+  const timers = useRef(new Map()); // ще можна скасувати
+  const sending = useRef(new Set()); // уже надсилається: файли їдуть кілька секунд
   const sendRef = useRef(send);
   useEffect(() => { sendRef.current = send; });
 
@@ -98,18 +131,21 @@ export function useOutbox(send) {
   const drop = (id) => setPending(({ [id]: _, ...rest }) => rest);
   const setError = useCallback((id, text) => setErrors(({ [id]: _, ...rest }) => (text ? { ...rest, [id]: text } : rest)), []);
 
-  const enqueue = useCallback((id, text, lastIn) => {
-    if (timers.current.has(id)) return;
+  const enqueue = useCallback((id, text, lastIn, files = []) => {
+    if (timers.current.has(id) || sending.current.has(id)) return;
     setError(id, null);
-    setPending((all) => ({ ...all, [id]: { text, deadline: Date.now() + UNDO_MS } }));
+    setPending((all) => ({ ...all, [id]: { text, files, deadline: Date.now() + UNDO_MS } }));
     timers.current.set(id, setTimeout(async () => {
       timers.current.delete(id);
-      drop(id);
+      sending.current.add(id);
+      setPending((all) => ({ ...all, [id]: { ...all[id], sending: true } }));
       try {
-        await sendRef.current(id, text, lastIn);
+        await sendRef.current(id, text, lastIn, files);
       } catch (e) {
         setError(id, e.message);
       }
+      sending.current.delete(id);
+      drop(id);
     }, UNDO_MS));
   }, [setError]);
 

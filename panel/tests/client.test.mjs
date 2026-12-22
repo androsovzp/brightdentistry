@@ -19,7 +19,7 @@ beforeEach(() => {
   globalThis.document = { visibilityState: 'visible', addEventListener() {}, removeEventListener() {} };
   globalThis.fetch = async (url, init = {}) => {
     const path = url.replace('/api/panel', '');
-    calls.push({ path, body: init.body && JSON.parse(init.body), headers: init.headers });
+    calls.push({ path, body: typeof init.body === 'string' ? JSON.parse(init.body) : init.body, headers: init.headers });
     const res = await answer(path, init);
     if (res instanceof Error) throw res;
     const [status, body, etag] = res;
@@ -111,4 +111,39 @@ test('304 лишає стан, 401 повертає на вхід, смуга �
   answer = () => [401, { detail: 'session' }];
   await api.reconnect();
   assert.equal(lost, 1);
+});
+
+test('файл спершу завантажується, а повтор іде з тим самим ключем', async () => {
+  const api = createServer(ME);
+  const file = new File(['вміст'], 'план.pdf', { type: 'application/pdf' });
+  let fail = true;
+  answer = (path) => {
+    if (path === '/uploads') return [200, { id: 'u1' }];
+    return path.endsWith('/reply') && fail ? new TypeError('network') : [200, path === '/state' ? snapshot(dialog()) : { ok: true }];
+  };
+  await assert.rejects(api.reply(7, 'Ось план', 1, { file }));
+  fail = false;
+  await api.reply(7, 'Ось план', 1, { file });
+  const [a, b] = replies().map((r) => r.body);
+  assert.equal(a.request_id, b.request_id);
+  assert.deepEqual(b.file, { id: 'u1', name: 'план.pdf', type: 'application/pdf' });
+  assert.equal(calls.filter((c) => c.path === '/uploads').length, 2);
+  assert.equal(calls.find((c) => c.path === '/uploads').body, file);
+});
+
+test('файл не завантажився — відповідь не йде', async () => {
+  const api = createServer(ME);
+  answer = (path) => (path === '/uploads' ? [413, { detail: 'big' }] : [200, snapshot(dialog())]);
+  await assert.rejects(api.reply(7, '', 1, { file: new File(['x'], 'x.bin') }), /завеликий/);
+  assert.equal(replies().length, 0);
+});
+
+test('зменшене фото береться з пам\'яті, причина відмови зрозуміла', async () => {
+  const api = createServer(ME);
+  answer = () => [200, {}];
+  await api.media('m5', 'thumb');
+  await api.media('m5', 'thumb');
+  assert.deepEqual(calls.map((c) => c.path), ['/media/5/thumb']);
+  answer = () => [404, { detail: 'file' }];
+  await assert.rejects(api.media('m5', 'file'), /уже не віддає/);
 });

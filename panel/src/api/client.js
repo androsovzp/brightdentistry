@@ -17,6 +17,9 @@ const REASON = {
   dialog: 'розмову не знайдено',
   cards: 'ClinicCards не відповідає',
   session: 'сеанс завершився',
+  upload: 'файл не дійшов до сервера, спробуйте ще раз',
+  big: 'файл завеликий',
+  file: 'Telegram уже не віддає цей файл',
 };
 
 export class ApiError extends Error {
@@ -44,6 +47,11 @@ const get = async (path) => (await request(path)).json();
 const post = async (path, body = {}) => (await request(path, {
   method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Panel': '1' }, body: JSON.stringify(body),
 })).json();
+
+// Файл іде тілом запиту, без назви: вона потрібна лише у відповіді
+const upload = async (file) => (await (await request('/uploads', {
+  method: 'POST', headers: { 'Content-Type': 'application/octet-stream', 'X-Panel': '1' }, body: file,
+})).json()).id;
 
 export const auth = {
   session: () => get('/session'),
@@ -123,7 +131,7 @@ export function createServer(me, { onAuthLost = () => {} } = {}) {
   // Дія, а за нею одразу свіжий стан. Якщо дія вдалася, а стан не оновився, це не помилка дії.
   async function act(path, body) {
     try {
-      await post(path, body);
+      await post(path, typeof body === 'function' ? await body() : body);
     } catch (e) {
       if (e instanceof OfflineError) { failures = 1; failed(e); } else if (e.status === 401) onAuthLost();
       else load().catch(() => {}); // сервер відмовив, бо щось змінилося: показуємо, що саме
@@ -135,6 +143,7 @@ export function createServer(me, { onAuthLost = () => {} } = {}) {
 
   // Повтор після обриву зв'язку йде з тим самим ключем: сервер не надішле відповідь удруге
   const attempts = new Map();
+  const thumbs = new Map(); // зменшені фото — у пам'яті, доки відкрита панель
 
   return {
     subscribe(listener) {
@@ -164,12 +173,16 @@ export function createServer(me, { onAuthLost = () => {} } = {}) {
     close: (id) => act(`/dialogs/${id}/close`, { seen: seen(id), last_in: find(id)?.lastIn ?? null }),
     setSource: (id, source) => act(`/dialogs/${id}/source`, { source }),
     // lastIn — останнє повідомлення пацієнта на екрані, коли натиснули «Надіслати»: новіші лишаться без відповіді
-    async reply(id, text, lastIn = null) {
+    // signed: false — другий і наступні файли тієї самої відповіді, підпис відділу вже є під першим
+    async reply(id, text, lastIn = null, { file = null, signed = true } = {}) {
       const before = attempts.get(id);
-      const attempt = before?.text === text ? before : { text, key: crypto.randomUUID() };
+      const attempt = before?.text === text && before.file === file ? before : { text, file, key: crypto.randomUUID() };
       attempts.set(id, attempt);
       try {
-        await act(`/dialogs/${id}/reply`, { text, request_id: attempt.key, last_in: lastIn });
+        await act(`/dialogs/${id}/reply`, async () => ({
+          text, request_id: attempt.key, last_in: lastIn,
+          ...(file && { file: { id: await upload(file), name: file.name.slice(0, 500), type: file.type }, signed }),
+        }));
         attempts.delete(id);
       } catch (e) {
         if (!(e instanceof OfflineError)) attempts.delete(id);
@@ -177,6 +190,22 @@ export function createServer(me, { onAuthLost = () => {} } = {}) {
       }
       // Результат доставки з'являється за мить — не чекаємо чергового опитування
       setTimeout(poll, 1000);
+    },
+    // Вміст вкладення. part: 'file' — оригінал, 'thumb' — зменшене зображення
+    async media(itemId, part) {
+      const path = `/media/${itemId.slice(1)}/${part}`;
+      if (thumbs.has(path)) return thumbs.get(path);
+      try {
+        const blob = await (await request(path)).blob();
+        if (part === 'thumb') {
+          thumbs.set(path, blob);
+          if (thumbs.size > 200) thumbs.delete(thumbs.keys().next().value);
+        }
+        return blob;
+      } catch (e) {
+        if (e.status === 401) onAuthLost();
+        throw e instanceof ApiError || e instanceof OfflineError ? e : new OfflineError(); // зв'язок обірвався посеред файлу
+      }
     },
     reconnect: () => load().catch(() => {}),
     refreshCards: () => act('/refresh-cards'),

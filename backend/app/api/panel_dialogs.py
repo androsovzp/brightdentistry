@@ -5,22 +5,28 @@
 """
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import json
+import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
-from typing import Annotated
+from typing import Annotated, Literal
+from weakref import WeakValueDictionary
 
-from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException, Response
-from pydantic import BaseModel, StringConstraints
+from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException, Request, Response
+from fastapi.responses import StreamingResponse
+from pydantic import BaseModel, StringConstraints, model_validator
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.panel import COOKIE_PATH, current_staff_id, enabled, same_site
-from app.db.models import Staff, SupportDialog, TgUser, TrafficSource
+from app.db.models import Staff, SupportDialog, SupportMessage, TgUser, TrafficSource
 from app.db.session import session_scope
-from app.services import panel_state, support, sync, traffic
+from app.services import media, panel_state, support, sync, traffic, uploads
 from app.tg.dispatcher import bot_or_none
+
+log = logging.getLogger("panel")
 
 Me = Annotated[int, Depends(current_staff_id)]
 router = APIRouter(prefix=COOKIE_PATH, dependencies=[Depends(enabled)])
@@ -76,10 +82,26 @@ class SourceIn(BaseModel):
     source: int
 
 
+class FileIn(BaseModel):
+    id: Annotated[str, StringConstraints(max_length=64)]  # відповідь POST /uploads
+    name: Annotated[str, StringConstraints(max_length=512)] = ""
+    type: Annotated[str, StringConstraints(max_length=128, to_lower=True)] = ""
+
+
 class ReplyIn(BaseModel):
-    text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=3500)]
+    text: Annotated[str, StringConstraints(strip_whitespace=True, max_length=3500)]
     request_id: Annotated[str, StringConstraints(pattern=r"^[0-9a-f-]{36}$")]
     last_in: int | None
+    file: FileIn | None = None
+    signed: bool = True  # False — другий і наступні файли тієї самої відповіді: підпис відділу вже є під першим
+
+    @model_validator(mode="after")
+    def _content(self) -> ReplyIn:
+        if self.file is None and not self.text:
+            raise ValueError("empty reply")
+        if self.file and len(self.text) > media.CAPTION_LIMIT:
+            raise ValueError("caption is too long")
+        return self
 
 
 @router.post("/dialogs/{dialog_id}/take", **post)
@@ -117,15 +139,78 @@ async def reply(dialog_id: int, body: ReplyIn, me: Me, background: BackgroundTas
     async with acting(dialog_id, me) as a:
         if support.led_by_other(a.dialog, me):
             raise HTTPException(status_code=409, detail="taken")
-        message_id = await support.queue_reply(a.session, a.dialog, a.staff, body.text, body.request_id)
+        file, meta, kind = None, None, None
+        if body.file:
+            file = uploads.take(body.file.id, me)
+            if file is None:  # сервер перезапустився або файл пролежав надто довго
+                raise HTTPException(status_code=409, detail="upload")
+            kind = media.send_kind(body.file.type, file.size)
+            meta = {"name": media.clean_name(body.file.name) or "file", "size": file.size}
+        try:
+            message_id = await support.queue_reply(a.session, a.dialog, a.staff, body.text, body.request_id, media_type=kind, media_meta=meta)
+        except BaseException:
+            if file:
+                file.delete()
+            raise
     if message_id is not None:
-        background.add_task(_deliver, message_id, body.last_in)
+        background.add_task(_deliver, dialog_id, message_id, body.last_in, file, body.signed)
+    elif file:
+        file.delete()
     return OK
 
 
-async def _deliver(message_id: int, last_in: int | None) -> None:
+# Відповіді однієї розмови йдуть по черзі: текст, відправлений після великого файлу, не випередить його
+_sending: WeakValueDictionary[int, asyncio.Lock] = WeakValueDictionary()
+
+
+async def _deliver(dialog_id: int, message_id: int, last_in: int | None, file: uploads.Upload | None = None, signed: bool = True) -> None:
+    try:
+        async with _sending.setdefault(dialog_id, asyncio.Lock()), session_scope() as session:
+            bot, send = bot_or_none(), None
+            if file and bot:
+                msg = await session.get(SupportMessage, message_id)
+                chat_id = (await session.get(SupportDialog, dialog_id)).tg_user_id
+                caption = support.format_reply(msg.text) if signed else None
+
+                def send():
+                    return media.send(bot, chat_id, msg.media_type, file.path, msg.media_meta["name"], caption)
+            await support.deliver_reply(session, bot, message_id, last_in, send)
+    finally:
+        if file:
+            file.delete()
+
+
+@router.post("/uploads", **post)
+async def upload(request: Request, me: Me) -> dict:
+    """Файл для відповіді — просто тілом запиту: так вхід перевіряється до того, як приймемо перший байт."""
+    try:
+        return {"id": await uploads.save(me, request.stream())}
+    except uploads.TooBig:
+        raise HTTPException(status_code=413, detail="big") from None
+
+
+@router.get("/media/{message_id}/{part}")
+async def attachment(message_id: int, part: Literal["file", "thumb"], me: Me) -> Response:
+    """Вкладення з Telegram. Нічого не зберігаємо: ні в себе, ні в кеші браузера на спільному комп'ютері."""
     async with session_scope() as session:
-        await support.deliver_reply(session, bot_or_none(), message_id, last_in)
+        msg = await session.get(SupportMessage, message_id)
+        meta = (msg.media_meta if msg else None) or {}
+    file_id = meta.get("file_id" if part == "file" else "thumb_id")
+    bot = bot_or_none()
+    if file_id is None or bot is None:
+        raise HTTPException(status_code=404, detail="file")
+    try:
+        size, body = await media.fetch(bot, file_id)
+    except media.Unavailable:
+        raise HTTPException(status_code=404, detail="file") from None
+    if part == "file":
+        log.info("Panel file: staff %d, message %d", me, message_id)
+    mime = meta.get("mime") if part == "file" else "image/jpeg"
+    headers = {"Cache-Control": "no-store", "Content-Disposition": "attachment", "X-Content-Type-Options": "nosniff",
+               "Content-Security-Policy": "default-src 'none'; sandbox", "Cross-Origin-Resource-Policy": "same-origin"}
+    if size:
+        headers["Content-Length"] = str(size)
+    return StreamingResponse(body, media_type=mime if mime in media.SAFE_MIME else "application/octet-stream", headers=headers)
 
 
 @router.post("/dialogs/{dialog_id}/source", **post)

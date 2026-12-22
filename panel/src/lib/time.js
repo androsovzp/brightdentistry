@@ -11,6 +11,8 @@ const shortFmt = new Intl.DateTimeFormat('uk-UA', { timeZone: TZ, day: 'numeric'
 export const formatTime = (ts) => timeFmt.format(ts);
 export const dayKey = (ts) => keyFmt.format(ts); // 2026-12-20
 
+export const fileStamp = (ts) => `${dayKey(ts)} ${formatTime(ts).replace(':', '-')}`; // для назви завантаженого файлу
+
 const dayNumber = (ts) => Date.parse(`${dayKey(ts)}T00:00:00Z`) / 86_400_000;
 const daysAgo = (ts, now) => dayNumber(now) - dayNumber(ts);
 

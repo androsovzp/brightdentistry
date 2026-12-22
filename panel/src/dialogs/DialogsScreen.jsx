@@ -29,7 +29,7 @@ function useStableOrder({ ideal, all, orderKey, selectedId, hovering }) {
   return { rows, fresh: { count: added.length + updated.length, onlyNew: updated.length === 0 }, refresh: () => setOrder(freeze()) };
 }
 
-export function DialogsScreen({ api, snap, now, route, navigate, drafts, setDraft, outbox, notify, wide, narrow, onKeys }) {
+export function DialogsScreen({ api, snap, now, route, navigate, drafts, setDraft, files, setFiles, outbox, notify, wide, narrow, onKeys }) {
   const [tab, setTabState] = useState(() => firstQueue(snap));
   const [sort, setSort] = useState('waiting');
   const [query, setQuery] = useState('');
@@ -110,8 +110,9 @@ export function DialogsScreen({ api, snap, now, route, navigate, drafts, setDraf
     middle = (
       <Conversation
         key={dialog.id} dialog={dialog} snap={snap} staffById={staffById} now={now} narrow={narrow} showCard={!wide} inputRef={inputRef}
-        draft={drafts[dialog.id]} pending={outbox.pending[dialog.id]} error={outbox.errors[dialog.id]} outbox={outbox} actions={actions}
+        api={api} files={files[dialog.id]} draft={drafts[dialog.id]} pending={outbox.pending[dialog.id]} error={outbox.errors[dialog.id]} outbox={outbox} actions={actions}
         setText={(text) => { outbox.setError(dialog.id, null); setDraft(dialog.id, text); }}
+        setFiles={(next) => { outbox.setError(dialog.id, null); setFiles(dialog.id, next); }}
         onBack={narrow ? () => navigate('dialogs') : null} onCard={() => navigate(`dialogs/${dialog.id}/card`)}
       />
     );
