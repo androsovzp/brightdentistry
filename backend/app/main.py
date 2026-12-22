@@ -16,6 +16,7 @@ from app.api import (
     panel_audit,
     panel_calls,
     panel_dialogs,
+    panel_orders,
     panel_patients,
     panel_sources,
     panel_stats,
@@ -104,6 +105,7 @@ app.include_router(panel_sources.router)
 app.include_router(panel_surveys.router)
 app.include_router(panel_audit.router)
 app.include_router(panel_texts.router)
+app.include_router(panel_orders.router)
 app.include_router(panel_patients.router)
 
 
