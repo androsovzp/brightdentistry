@@ -6,7 +6,7 @@ import { EmptyState } from '../components/ui.jsx';
 import { dayKey } from '../lib/time.js';
 import {
   ANSWERS, bucketLabel, CATEGORY, DELIVERY, delta, formatDuration, formatHours, formatInt, formatValue, KPIS, longDay, PAYMENT,
-  PRESETS, presetOf, presetRange, rangeError, rangeLabel, share, spanDays, toCsv, VIA,
+  PRESETS, presetOf, presetRange, rangeError, rangeLabel, share, spanDays, toCsv, valueParts, VIA,
 } from '../lib/stats.js';
 import { ColumnChart, RankBars } from './charts.jsx';
 
@@ -176,8 +176,10 @@ function Kpis({ data }) {
         return (
           <li key={k.key} className="grid content-start gap-1 rounded-card border border-ink-line bg-surface-panel p-3">
             <span className="text-small font-bold text-ink-soft">{k.label}</span>
-            <span className="whitespace-nowrap text-kpi-sm md:text-kpi">
-              {k.kind === 'uah' && v.value !== null ? <>{formatInt(v.value)}<span className="ml-1 text-h3">грн</span></> : formatValue(k.kind, v.value)}
+            <span className="flex min-w-0 flex-wrap items-baseline gap-x-2 text-kpi-sm md:text-kpi">
+              {valueParts(k.kind, v.value).map(([num, unit]) => (
+                <span key={`${num}${unit}`} className="whitespace-nowrap">{num}{unit && <span className="ml-1 text-h3">{unit}</span>}</span>
+              ))}
             </span>
             {d ? (
               <span className={`flex items-center gap-1 text-micro ${tone}`}>
