@@ -8,6 +8,7 @@ import { DialogsScreen } from './dialogs/DialogsScreen.jsx';
 import { PatientsScreen } from './patients/PatientsScreen.jsx';
 import { SourcesScreen } from './sources/SourcesScreen.jsx';
 import { StatsScreen } from './stats/StatsScreen.jsx';
+import { SurveysScreen } from './surveys/SurveysScreen.jsx';
 import { isForeign, needsReplyCount, splitReply } from './lib/dialogs.js';
 import { useDrafts, useFiles, useMedia, useNow, useOutbox, useRoute, useStored } from './lib/hooks.js';
 
@@ -103,6 +104,8 @@ export default function App({ api, onLogout }) {
               <StatsScreen api={api} route={route} navigate={navigate} notify={setToast} now={now} />
             ) : section.id === 'patients' ? (
               <PatientsScreen api={api} snap={snap} route={route} navigate={navigate} notify={setToast} now={now} />
+            ) : section.id === 'surveys' ? (
+              <SurveysScreen api={api} route={route} navigate={navigate} now={now} />
             ) : section.id === 'sources' ? (
               <SourcesScreen api={api} snap={snap} route={route} navigate={navigate} notify={setToast} />
             ) : (

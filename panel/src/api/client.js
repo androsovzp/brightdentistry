@@ -278,6 +278,8 @@ export function createServer(me, { onAuthLost = () => {} } = {}) {
 
     // Джерела за days днів (7, 30, 90; 0 — увесь час). Відповідь — listing() у backend/app/services/sources.py
     sources: (days) => cached(`/sources?days=${days}`),
+    surveys: ({ days = 30, doctor = '', only = '', page = 0 } = {}) => cached(`/surveys?${new URLSearchParams({ days, doctor, only, page })}`),
+    feedback: (page = 0) => cached(`/surveys/feedback?page=${page}`),
     // Лише головному. Відповідь: { id }
     createSource: ({ category, label }) => send('/sources', { category, label }),
     // label, active — те, що змінюється; решту не передаємо

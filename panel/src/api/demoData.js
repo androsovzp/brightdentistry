@@ -399,3 +399,39 @@ export const buildLinkRequests = (now) => [
   { id: 2, tgId: 9001, name: 'Ліна', username: '@lina_demo', phone: '+380 00 000 77 77', createdAt: now - 3 * HOUR, candidates: ['p40', 'p41'] },
   { id: 3, tgId: 9004, name: 'Невідомий Гість', username: '@guest_demo', phone: '+380 00 000 55 55', createdAt: now - DAY, candidates: [] },
 ];
+
+// ── Анкети ─────────────────────────────────────────────────
+// Вигадані оцінки після візиту до карток p1–p34 і загальні відгуки. Коментарі — узагальнені, без клінічних подробиць.
+const PRAISE = ['Усе пояснили, не боляче', 'Дуже уважний лікар', 'Швидко й акуратно', null, null, null];
+const COMPLAINTS = ['Довго чекала в коридорі', 'Не попередили про ціну заздалегідь', 'Незручно записатися на вечір'];
+
+export function buildSurveys(now) {
+  let seed = 4242;
+  const rnd = (n) => { seed = (seed * 16807) % 2147483647; return seed % n; };
+  const list = [];
+  for (let i = 1; i <= 46; i += 1) {
+    const visitAt = now - (Math.floor(i * 2.1) * DAY + (2 + rnd(6)) * HOUR);
+    const low = i % 7 === 3;
+    const csat = low ? 1 + rnd(3) : 4 + (rnd(4) ? 1 : 0);
+    const nps = low ? rnd(7) : 7 + rnd(4);
+    const done = i % 9 !== 5; // кожна дев'ята — надіслана, але без відповіді
+    list.push({
+      id: 100 + i, visitAt, answeredAt: done ? visitAt + 2 * HOUR + (5 + rnd(50)) * MIN : null, invited: true,
+      doctor: DOCTORS[i % DOCTORS.length], patientId: `p${(i % 34) + 1}`,
+      csat: done ? csat : null, nps: done ? nps : null,
+      csatComment: done ? (low ? COMPLAINTS[i % COMPLAINTS.length] : PRAISE[rnd(PRAISE.length)]) : null,
+      npsComment: done && low && i % 2 ? 'Поки не впевнена, що порекомендую' : null,
+      dialogId: i % 3 === 0 ? 70 + (i % 5) + 1 : null,
+    });
+  }
+  return list;
+}
+
+export const buildFeedback = (now) => [
+  { id: 6, at: now - 2 * HOUR, text: 'Дякую команді за турботу й нагадування в боті — дуже зручно!', name: 'Марія', username: '@demo_1', patients: ['p1'], dialogId: 71 },
+  { id: 5, at: now - DAY - 3 * HOUR, text: 'Хотілося б записуватися онлайн на вечірній час.', name: 'Олег', username: null, patients: ['p6'], dialogId: null },
+  { id: 4, at: now - 4 * DAY, text: 'Приємна адміністраторка, усе підказала телефоном.', name: 'Тарас', username: '@demo_4', patients: [], dialogId: null },
+  { id: 3, at: now - 9 * DAY, text: 'Записала сина й себе — зручно, що обидві картки в одному боті.', name: 'Ліна', username: '@lina_demo', patients: ['p40', 'p41'], dialogId: null },
+  { id: 2, at: now - 20 * DAY, text: 'Було б добре бачити ціни на послуги в боті.', name: 'Андрій', username: null, patients: ['p12'], dialogId: 74 },
+  { id: 1, at: now - 41 * DAY, text: 'Дякую!', name: 'Софія', username: null, patients: [], dialogId: null },
+];

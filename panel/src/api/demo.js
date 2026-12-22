@@ -2,11 +2,12 @@
 // Екрани знають лише про методи нижче (перелік — у panel/README.md), тож замінити його на справжній можна без змін в екранах.
 import { ApiError, OfflineError } from './client.js';
 import {
-  buildCalls, buildDialogs, buildLinkRequests, buildPatients, buildSources, buildStats, buildTasks, buildTgOnly, DEMO_BOT, DEMO_TAGS,
+  buildCalls, buildDialogs, buildFeedback, buildLinkRequests, buildPatients, buildSources, buildStats, buildSurveys, buildTasks, buildTgOnly, DEMO_BOT, DEMO_TAGS,
   ME, nextId, SOURCES, sourceNumbers, STAFF,
 } from './demoData.js';
 import { PAGE_SIZE } from '../lib/patients.js';
 import { rangeError } from '../lib/stats.js';
+import { isLow, PAGE_SIZE as SURVEY_PAGE, summarize } from '../lib/surveys.js';
 import { dayKey } from '../lib/time.js';
 
 // Замість файлів із Telegram: намальована картинка й секунда тону
@@ -349,6 +350,39 @@ export function createDemoServer({ now = () => Date.now(), latency = 600 } = {})
       await wait();
       if (!people.some((x) => x.id === id)) throw new ApiError(404, 'patient');
       return { link: `https://t.me/${DEMO_BOT}?start=inv_demo${nextId()}`, hours: 72 };
+    },
+    async surveys({ days = 30, doctor = '', only = '', page = 0 } = {}) {
+      guard();
+      await wait();
+      if (![7, 30, 90, 0].includes(days)) throw new ApiError(400, 'period');
+      const from = days ? dayKey(now() - (days - 1) * 86_400_000) : '';
+      const all = buildSurveys(now()).filter((s) => dayKey(s.visitAt) >= from);
+      const done = all.filter((s) => s.answeredAt).sort((a, b) => b.answeredAt - a.answeredAt);
+      const rows = done.filter((s) => !doctor || s.doctor === doctor);
+      const byName = new Map();
+      done.forEach((s) => byName.set(s.doctor, [...(byName.get(s.doctor) || []), s]));
+      const listed = rows.filter((s) => (only !== 'low' || isLow(s)) && (only !== 'comments' || s.csatComment || s.npsComment));
+      const name = (pid) => people.find((p) => p.id === pid)?.name ?? null;
+      return {
+        days, doctor, only, doctors: [...byName.keys()].sort((a, b) => a.localeCompare(b, 'uk')),
+        summary: { ...summarize(rows), invited: all.filter((s) => !doctor || s.doctor === doctor).length, low: rows.filter(isLow).length },
+        byDoctor: [...byName].map(([n, group]) => ({ name: n, ...summarize(group) })).sort((a, b) => b.n - a.n || a.name.localeCompare(b.name, 'uk')),
+        total: listed.length, page, pageSize: SURVEY_PAGE,
+        rows: listed.slice(page * SURVEY_PAGE, (page + 1) * SURVEY_PAGE).map(({ invited, ...s }) => ({
+          ...s, patientId: name(s.patientId) ? s.patientId : null, patient: name(s.patientId), low: isLow(s),
+        })),
+      };
+    },
+    async feedback(page = 0) {
+      guard();
+      await wait();
+      const all = buildFeedback(now());
+      return {
+        total: all.length, page, pageSize: SURVEY_PAGE,
+        rows: all.slice(page * SURVEY_PAGE, (page + 1) * SURVEY_PAGE).map((f) => ({
+          ...f, patients: f.patients.map((id) => ({ id, name: people.find((p) => p.id === id)?.name })).filter((p) => p.name),
+        })),
+      };
     },
     async linkRequests() {
       guard();
