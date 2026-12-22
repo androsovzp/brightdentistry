@@ -41,6 +41,7 @@ const REASON = {
   texts: 'тексти змінює головний адміністратор або працівник із дозволом',
   edited: 'цей текст щойно змінив колега',
   text: 'такого тексту в боті немає',
+  order: 'замовлення не знайдено',
 };
 
 export class ApiError extends Error {
@@ -288,6 +289,8 @@ export function createServer(me, { onAuthLost = () => {} } = {}) {
     feedback: (page = 0) => cached(`/surveys/feedback?page=${page}`),
     audit: ({ days = 7, staff = null, kind = '', page = 0 } = {}) => cached(`/audit?${new URLSearchParams({ days, kind, page, ...(staff ? { staff } : {}) })}`),
     endSession: (id) => send(`/audit/sessions/${id}/end`),
+    orders: ({ days = 7, q = '', delivery = '', page = 0 } = {}) => cached(`/orders?${new URLSearchParams({ days, q, delivery, page })}`),
+    order: (id) => cached(`/orders/${id}`),
     texts: () => cached('/texts'),
     saveText: (key, value, base) => send(`/texts/${encodeURIComponent(key)}`, { value, base }),
     resetText: (key, base) => send(`/texts/${encodeURIComponent(key)}/reset`, { base }),

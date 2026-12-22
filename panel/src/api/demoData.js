@@ -531,3 +531,35 @@ export function buildTexts(now) {
     }),
   };
 }
+
+// ── Замовлення магазину ────────────────────────────────────
+// Вигадані покупці й телефони +380 00 000 00 XX. Товари — узагальнені назви, ціни в копійках.
+const GOODS = [
+  ['P-01', 'Зубна паста дитяча, 50 мл', 18900], ['P-02', 'Зубна паста для чутливих зубів, 75 мл', 24500],
+  ['B-01', "Щітка м'яка, дитяча", 14500], ['B-02', 'Щітка середньої жорсткості', 16900],
+  ['F-01', 'Нитка зубна, 50 м', 9600], ['R-01', 'Ополіскувач без спирту, 500 мл', 31950],
+  ['I-01', 'Іригатор портативний', 52000], ['G-01', 'Гель для ремінералізації, 40 мл', 42900],
+];
+const BUYERS = [
+  ['Марія', 'Вигадана', 'Київ'], ['Олег', 'Зразковий', 'Львів'], ['Наталія', 'Довгопрізвищна-Вигаданська', 'Харків'],
+  ['Петро', 'Тестовий', 'Київ'], ['Леся', 'Ескізна', 'Одеса'], ['Андрій', 'Макетний', 'Дніпро'], ['Ірина', 'Прикладна', 'Київ'],
+];
+const NOTES = ['', '', 'Подзвоніть, будь ласка, перед відправкою.', '', 'Заберу після прийому в четвер.', ''];
+
+export function buildOrders(now) {
+  return Array.from({ length: 26 }, (_, k) => {
+    const [first, last, city] = BUYERS[k % BUYERS.length];
+    const pickup = k % 3 === 1;
+    const lines = GOODS.filter((_, g) => (k + g) % 4 === 0 || g === k % GOODS.length).slice(0, 1 + (k % 4))
+      .map(([code, title, price], g) => ({ code, title, price, quantity: 1 + ((k + g) % 2) }));
+    const at = now - k * 1.6 * DAY - (k % 5) * HOUR;
+    const telegram = k === 0 ? 'retrying' : k === 9 ? 'failed' : 'sent';
+    return {
+      id: 500 + 26 - k, number: `BD-${104_820 + 26 - k}`, at, name: `${first} ${last}`, phone: `+380 00 000 00 ${String(k + 1).padStart(2, '0')}`,
+      total: lines.reduce((s, l) => s + l.price * l.quantity, 0), delivery: pickup ? 'pickup' : 'nova_poshta',
+      payment: pickup && k % 2 ? 'at_clinic' : 'prepayment', city: pickup ? '' : city, warehouse: pickup ? '' : `Відділення № ${(k * 7) % 40 + 1}`,
+      items: lines.reduce((s, l) => s + l.quantity, 0), telegram, notes: NOTES[k % NOTES.length],
+      notifiedAt: telegram === 'sent' ? at + 20_000 : null, attempts: telegram === 'sent' ? 1 : telegram === 'retrying' ? 2 : 40, lines,
+    };
+  });
+}

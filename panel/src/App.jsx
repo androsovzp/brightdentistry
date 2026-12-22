@@ -6,6 +6,7 @@ import { EmptyState, Modal, Toast } from './components/ui.jsx';
 import { AuditScreen } from './audit/AuditScreen.jsx';
 import { CallsScreen } from './calls/CallsScreen.jsx';
 import { DialogsScreen } from './dialogs/DialogsScreen.jsx';
+import { OrdersScreen } from './orders/OrdersScreen.jsx';
 import { PatientsScreen } from './patients/PatientsScreen.jsx';
 import { SourcesScreen } from './sources/SourcesScreen.jsx';
 import { StatsScreen } from './stats/StatsScreen.jsx';
@@ -112,6 +113,8 @@ export default function App({ api, onLogout }) {
               <AuditScreen api={api} route={route} navigate={navigate} notify={setToast} now={now} />
             ) : section.id === 'texts' && allowed ? (
               <TextsScreen api={api} route={route} navigate={navigate} notify={setToast} narrow={narrow} wide={wide} />
+            ) : section.id === 'orders' ? (
+              <OrdersScreen api={api} route={route} navigate={navigate} notify={setToast} narrow={narrow} />
             ) : section.id === 'sources' ? (
               <SourcesScreen api={api} snap={snap} route={route} navigate={navigate} notify={setToast} />
             ) : (

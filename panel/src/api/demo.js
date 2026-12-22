@@ -2,13 +2,14 @@
 // Екрани знають лише про методи нижче (перелік — у panel/README.md), тож замінити його на справжній можна без змін в екранах.
 import { ApiError, OfflineError } from './client.js';
 import {
-  buildAudit, buildCalls, buildDialogs, buildFeedback, buildLinkRequests, buildPatients, buildSources, buildStats, buildSurveys, buildTasks, buildTexts, buildTgOnly, DEMO_BOT, DEMO_TAGS,
+  buildAudit, buildCalls, buildDialogs, buildFeedback, buildLinkRequests, buildOrders, buildPatients, buildSources, buildStats, buildSurveys, buildTasks, buildTexts, buildTgOnly, DEMO_BOT, DEMO_TAGS,
   ME, nextId, SOURCES, sourceNumbers, STAFF,
 } from './demoData.js';
 import { PAGE_SIZE } from '../lib/patients.js';
 import { rangeError } from '../lib/stats.js';
 import { isLow, PAGE_SIZE as SURVEY_PAGE, summarize } from '../lib/surveys.js';
 import { PAGE_SIZE as AUDIT_PAGE, PERIODS as AUDIT_PERIODS } from '../lib/audit.js';
+import { PAGE_SIZE as ORDER_PAGE } from '../lib/orders.js';
 import { check as checkText } from '../lib/texts.js';
 import { dayKey } from '../lib/time.js';
 
@@ -59,6 +60,7 @@ export function createDemoServer({ now = () => Date.now(), latency = 600 } = {})
   let tags = [...DEMO_TAGS];
   let audit = buildAudit(now());
   let botTexts = buildTexts(now());
+  let shopOrders = buildOrders(now());
   const tomorrow = () => dayKey(now() + DAY_MS);
   const rowsOf = (key) => {
     if (!days.has(key)) days.set(key, buildCalls(key));
@@ -426,6 +428,30 @@ export function createDemoServer({ now = () => Date.now(), latency = 600 } = {})
         }),
       };
     },
+    async orders({ days = 7, q = '', delivery = '', page = 0 } = {}) {
+      guard();
+      await wait();
+      if (![7, 30, 0].includes(days)) throw new ApiError(400, 'period');
+      const from = days ? dayKey(now() - (days - 1) * DAY_MS) : '';
+      const needle = q.trim().toLocaleLowerCase('uk');
+      let digits = needle.replace(/\D/g, '');
+      digits = digits.startsWith('380') ? digits.slice(3) : digits.startsWith('0') ? digits.slice(1) : digits;
+      const found = shopOrders.filter((o) => dayKey(o.at) >= from && (!delivery || o.delivery === delivery) && (!needle
+        || o.number.toLocaleLowerCase('uk').includes(needle) || o.name.toLocaleLowerCase('uk').includes(needle)
+        || (digits.length >= 3 && o.phone.replace(/\D/g, '').includes(digits))));
+      return {
+        days, q, delivery, page, pageSize: ORDER_PAGE, total: found.length, ever: shopOrders.length,
+        sum: found.reduce((s, o) => s + o.total, 0),
+        rows: found.slice(page * ORDER_PAGE, (page + 1) * ORDER_PAGE).map(({ notes, notifiedAt, attempts, lines, ...row }) => row),
+      };
+    },
+    async order(id) {
+      guard();
+      await wait();
+      const o = shopOrders.find((x) => x.id === id);
+      if (!o) throw new ApiError(404, 'order');
+      return o;
+    },
     async texts() {
       guard();
       await wait();
@@ -521,12 +547,16 @@ export function createDemoServer({ now = () => Date.now(), latency = 600 } = {})
         tags = [...DEMO_TAGS];
         audit = buildAudit(now());
         botTexts = buildTexts(now());
+        shopOrders = buildOrders(now());
         set(initial());
       },
       toggle: (key) => set({ [key]: !state[key] }),
       setRole: (role) => set({ role }),
       setStale: (on) => set({ staleCards: on, cardsUpdatedAt: now() - (on ? 45 : 3) * 60_000 }),
-      setEmpty: (on) => set({ dialogs: on ? [] : buildDialogs(now()) }),
+      setEmpty: (on) => {
+        shopOrders = on ? [] : buildOrders(now()); // порожньо й у «Замовленнях»: як до переходу магазину на нового бота
+        set({ dialogs: on ? [] : buildDialogs(now()) });
+      },
       patientWrites(id, text = "Ой, а можна все ж на п'ятницю? Четвер не виходить.") {
         update(id, (d) => ({
           ...d, awaitingReply: true, unread: true, status: d.status === 'closed' ? (d.assigneeId ? 'in_work' : 'new') : d.status,
