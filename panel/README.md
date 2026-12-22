@@ -137,10 +137,11 @@ npm run build    # результат у panel/dist
 | `surveys({ days, doctor, only, page })` | Анкети після візиту: `{ summary, byDoctor, doctors, rows, total }`. `only` — `low` чи `comments`, звужує лише `rows` |
 | `feedback(page)` | Загальні відгуки, нові зверху |
 | `audit({ days, staff, kind, page })`, `endSession(id)` | «Журнал доступу» і завершення чужого сеансу. Лише головному адміністраторові |
+| `texts()`, `saveText(key, value, base)`, `resetText(key, base)` | «Тексти бота»: `{ groups, sample, texts }`; збереження й повернення стандартного повертають `{ text, telegram }`. `base` — текст, з якого почали правити: колега встиг змінити — помилка `edited`. Головному й працівникам із дозволом на тексти |
 | `linkRequests()`, `linkPatient(requestId, patient, relation)`, `closeRequest(requestId, result)` | Запити на прив'язку; лічильник відкритих — `linkRequests` у стані |
 | `qrUrl(id, kind, download)` | Адреса QR-коду: `svg` чи `png`. У демо — намальований візерунок із написом «Демо» |
 
-Бекенд: `backend/app/api/panel_dialogs.py`, `panel_calls.py`, `panel_stats.py`, `panel_sources.py`, `panel_patients.py`, `panel_surveys.py` і `panel_audit.py` (адреси), `services/stats.py` (обчислення статистики), `services/sources.py` (джерела й QR-коди), `services/panel_patients.py` (пацієнти й прив'язки), `services/panel_surveys.py` (анкети), `services/panel_audit.py` (журнал доступу), `services/panel_state.py` (знімок), `services/support.py` і `services/calls.py` (правила, спільні з ботом).
+Бекенд: `backend/app/api/panel_dialogs.py`, `panel_calls.py`, `panel_stats.py`, `panel_sources.py`, `panel_patients.py`, `panel_surveys.py`, `panel_audit.py` і `panel_texts.py` (адреси), `services/stats.py` (обчислення статистики), `services/sources.py` (джерела й QR-коди), `services/panel_patients.py` (пацієнти й прив'язки), `services/panel_surveys.py` (анкети), `services/panel_audit.py` (журнал доступу), `services/panel_texts.py` і `services/texts_store.py` (тексти бота), `services/panel_state.py` (знімок), `services/support.py` і `services/calls.py` (правила, спільні з ботом).
 
 ## Правила, які легко зламати
 
@@ -151,6 +152,7 @@ npm run build    # результат у panel/dist
 - **Жодних імен** у назві вкладки й адресі сторінки.
 - **Лише вигадані люди** в коді й тестах: репозиторій публічний.
 - Системні записи пишемо без роду: «Взято в роботу: Ганна Тестова».
+- **Поле тексту бота некероване** (`texts/RichField.jsx`): React перемальовує його, лише коли значення прийшло ззовні, інакше курсор стрибатиме. Розмітку Telegram збирає й розбирає `lib/texts.js` (тести — `tests/texts.test.mjs`). Бекенд перевіряє розмітку ще раз (`texts_store.html_error`), тож зламаний текст до пацієнтів не дійде.
 - **Заголовки безпеки** записані двічі: у `render.yaml` для Render і в `nginx.conf` для Docker. Змінюйте обидва. Політика CSP дозволяє лише власні файли: вбудований скрипт, чужий шрифт чи зображення з іншого сайту не завантажаться.
 
 ## Чого ще немає

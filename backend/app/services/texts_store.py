@@ -6,7 +6,9 @@
 from __future__ import annotations
 
 import logging
+import re
 from dataclasses import dataclass
+from html.parser import HTMLParser
 from string import Formatter
 
 from sqlalchemy import select
@@ -188,15 +190,86 @@ class Check:
     warning: str | None = None
 
 
+def kind(key: str) -> str:
+    return "button" if is_button(key) else "plain" if is_plain(key) else "html"
+
+
+def limit_of(key: str) -> int:
+    return LIMITS.get(key) or (BUTTON_LIMIT if is_button(key) else TEXT_LIMIT)
+
+
+# Розмітка, яку приймає Telegram (parse_mode=HTML). Бот бере її з самого Telegram (message.html_text),
+# а вебпанель надсилає власну — тож перевіряємо тут, щоб зламаний текст не дійшов до пацієнтів.
+_TAGS: dict[str, set[str]] = {
+    "b": set(), "strong": set(), "i": set(), "em": set(), "u": set(), "ins": set(), "s": set(), "strike": set(),
+    "del": set(), "a": {"href"}, "code": {"class"}, "pre": set(), "tg-spoiler": set(), "span": {"class"},
+    "blockquote": {"expandable"}, "tg-emoji": {"emoji-id"},
+}
+_ENTITY = re.compile(r"&(?!(?:lt|gt|amp|quot|#\d+|#x[0-9a-fA-F]+);)")
+_BARE_LT = re.compile(r"<(?![a-zA-Z/])")
+
+
+class _Html(HTMLParser):
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=False)
+        self.stack: list[str] = []
+        self.error: str | None = None
+
+    def fail(self, why: str) -> None:
+        self.error = self.error or why
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag not in _TAGS:
+            return self.fail(f"Telegram не знає розмітки <{tag}>")
+        extra = {name for name, _ in attrs} - _TAGS[tag]
+        if extra or (tag == "a" and not dict(attrs).get("href")):
+            return self.fail(f"Зайві або порожні параметри в <{tag}>")
+        if tag == "a" and not (dict(attrs)["href"] or "").startswith(("https://", "http://", "tg://")):
+            return self.fail("Посилання має починатися з https://")
+        if tag == "span" and dict(attrs).get("class") != "tg-spoiler":
+            return self.fail("Telegram приймає <span> лише як прихований текст")
+        self.stack.append(tag)
+
+    def handle_startendtag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        self.fail(f"Telegram не приймає <{tag}/>")
+
+    def handle_endtag(self, tag: str) -> None:
+        if not self.stack or self.stack[-1] != tag:
+            return self.fail(f"Розмітку </{tag}> закрито не в тому місці")
+        self.stack.pop()
+
+    def handle_entityref(self, name: str) -> None:
+        if name not in {"lt", "gt", "amp", "quot"}:
+            self.fail(f"Telegram не знає символу &{name};")
+
+
+def html_error(value: str) -> str | None:
+    """Чому Telegram не прийме цей текст як HTML; None — прийме."""
+    if _ENTITY.search(value):
+        return "Символ & треба записати як &amp;"
+    if _BARE_LT.search(value):
+        return "Символ < треба записати як &lt;"
+    parser = _Html()
+    parser.feed(value)
+    parser.close()
+    if parser.error:
+        return parser.error
+    if parser.stack:
+        return f"Розмітку <{parser.stack[-1]}> не закрито"
+    return None
+
+
 def validate(key: str, value: str) -> Check:
     value = value.strip()
     if not value:
         return Check("Текст порожній")
-    limit = LIMITS.get(key) or (BUTTON_LIMIT if is_button(key) else TEXT_LIMIT)
+    limit = limit_of(key)
     if len(value) > limit:
         return Check(f"Задовгий текст: {len(value)} символів, можна до {limit}")
     if is_button(key) and "\n" in value:
         return Check("Назва кнопки має бути в один рядок")
+    if not is_plain(key) and (bad := html_error(value)):
+        return Check(bad)
     allowed = PLACEHOLDERS.get(key)
     if allowed is None:
         return Check()

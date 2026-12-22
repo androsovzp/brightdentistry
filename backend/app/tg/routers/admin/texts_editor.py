@@ -14,10 +14,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.clock import fmt_dt_short
 from app.db.models import Staff
+from app.services import events
 from app.services import texts_store as ts
 from app.services.staff import active_staff
 from app.services.support import esc
 from app.tg.callbacks import TxCb
+from app.tg.profile import push_description
 from app.tg.routers.admin.common import btn, nav
 from app.tg.states import AdminSt
 from app.tg.ui import show
@@ -174,6 +176,7 @@ async def save(cb: CallbackQuery, callback_data: TxCb, session: AsyncSession, st
         await cb.answer(check.error, show_alert=True)
         return
     await ts.save(session, key, draft, staff.tg_user_id)
+    events.track(session, "text.change", staff_id=staff.id, key=key, action="save", via="bot")
     await state.set_state(None)
     await state.set_data({})
     error = await _sync_bot_profile(cb, key)
@@ -193,6 +196,7 @@ async def reset(cb: CallbackQuery, callback_data: TxCb, session: AsyncSession, s
                    nav([btn("✅ Так, повернути", TxCb(a="resetok", k=key)), btn("✖️ Скасувати", TxCb(a="key", k=key))], back=None))
         return
     await ts.restore(session, key, staff.tg_user_id)
+    events.track(session, "text.change", staff_id=staff.id, key=key, action="reset", via="bot")
     error = await _sync_bot_profile(cb, key)
     await render_key(cb, session, key, note=error or "↩️ Повернуто стандартний текст.")
 
@@ -204,15 +208,6 @@ async def noop(cb: CallbackQuery) -> None:
 
 async def _sync_bot_profile(cb: CallbackQuery, key: str) -> str | None:
     """Опис бота живе в Telegram — оновлюємо його одразу. Повертає текст помилки або None."""
-    from aiogram.exceptions import TelegramAPIError
-
-    from app.tg import texts
-
-    try:
-        if key == "BOT_DESCRIPTION":
-            await cb.bot.set_my_description(texts.BOT_DESCRIPTION)
-        elif key == "BOT_SHORT_DESCRIPTION":
-            await cb.bot.set_my_short_description(texts.BOT_SHORT_DESCRIPTION)
-    except TelegramAPIError:
-        return "⚠️ Текст збережено, але Telegram поки не прийняв новий опис бота. Він оновиться під час наступного запуску."
-    return None
+    if await push_description(cb.bot, key):
+        return None
+    return "⚠️ Текст збережено, але Telegram поки не прийняв новий опис бота. Він оновиться під час наступного запуску."
