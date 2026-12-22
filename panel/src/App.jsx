@@ -3,9 +3,11 @@ import { Hammer } from 'lucide-react';
 import { DemoBar } from './components/DemoBar.jsx';
 import { canOpen, SECTIONS, Shell, StatusStrips, Topbar } from './components/Shell.jsx';
 import { EmptyState, Modal, Toast } from './components/ui.jsx';
+import { CallsScreen } from './calls/CallsScreen.jsx';
 import { DialogsScreen } from './dialogs/DialogsScreen.jsx';
-import { isForeign, needsReplyCount } from './lib/dialogs.js';
-import { useDrafts, useMedia, useNow, useOutbox, useRoute, useStored } from './lib/hooks.js';
+import { StatsScreen } from './stats/StatsScreen.jsx';
+import { isForeign, needsReplyCount, splitReply } from './lib/dialogs.js';
+import { useDrafts, useFiles, useMedia, useNow, useOutbox, useRoute, useStored } from './lib/hooks.js';
 
 const KEYS = [
   [['J'], 'наступна розмова'], [['K'], 'попередня розмова'], [['R'], 'написати відповідь'], [['T'], 'взяти розмову'],
@@ -21,6 +23,7 @@ export default function App({ api, onLogout }) {
   const [density, setDensity] = useStored('panel.density', 'auto');
   const [collapsed, setCollapsed] = useStored('panel.collapsed', 'false');
   const [drafts, setDraft, clearDrafts] = useDrafts(snap.meId);
+  const [files, setFiles] = useFiles();
   const [toast, setToast] = useState(null);
   const [keys, setKeys] = useState(false);
   const [demoBar, setDemoBar] = useState(() => Boolean(api.demo) && !new URLSearchParams(window.location.search).has('nobar'));
@@ -28,15 +31,19 @@ export default function App({ api, onLogout }) {
   const closeToast = useCallback(() => setToast(null), []);
   const showKeys = useCallback(() => setKeys(true), []);
 
-  const outbox = useOutbox(useCallback(async (id, text, lastIn) => {
+  const outbox = useOutbox(useCallback(async (id, text, lastIn, attached) => {
     const { dialogs, meId } = api.getState();
     const dialog = dialogs.find((d) => d.id === id);
     if (!dialog) throw new Error('розмову не знайдено');
     // За 5 секунд розмову міг узяти колега: двох відповідей пацієнт не отримає
     if (isForeign(dialog, meId)) throw new Error('розмову вже веде колега');
-    await api.reply(id, text, lastIn); // сервер прийняв; чи доставлено — видно біля самого повідомлення
-    setDraft(id, '');
-  }, [api, setDraft]));
+    for (const { text: caption, file, signed } of splitReply(text, attached)) {
+      await api.reply(id, caption, lastIn, { file, signed }); // сервер прийняв; чи доставлено — видно біля самого повідомлення
+      // Прийняте одразу прибираємо з поля: якщо далі станеться збій, повториться лише решта
+      if (caption || !file) setDraft(id, '');
+      if (file) setFiles(id, (all) => all.filter((f) => f !== file));
+    }
+  }, [api, setDraft, setFiles]));
 
   useEffect(() => {
     if (density === 'auto') delete document.documentElement.dataset.density;
@@ -48,11 +55,12 @@ export default function App({ api, onLogout }) {
   const allowed = canOpen(section, snap.role, me.canEditTexts);
   // У назві вкладки — лише розділ: екран видно стороннім
   useEffect(() => { document.title = `${section.label} · Команда`; }, [section]);
+  useEffect(() => { if (allowed) api.view(section.id); }, [api, section.id, allowed]);
 
   const isDialogs = section.id === 'dialogs';
   const dialogId = isDialogs && snap.dialogs.some((d) => d.id === Number(route[1])) ? Number(route[1]) : null;
   const inConversation = narrow && dialogId !== null && !snap.loading;
-  const counts = { dialogs: snap.loading ? 0 : needsReplyCount(snap.dialogs, snap.meId) };
+  const counts = { dialogs: snap.loading ? 0 : needsReplyCount(snap.dialogs, snap.meId), calls: snap.loading ? 0 : snap.callsLeft || 0 };
 
   const refreshCards = async () => {
     setRefreshing(true);
@@ -74,7 +82,7 @@ export default function App({ api, onLogout }) {
         <Shell
           snap={snap} current={section.id} counts={counts} density={density} setDensity={setDensity}
           collapsed={collapsed === 'true'} setCollapsed={(v) => setCollapsed(String(v))} hideNav={inConversation} onKeys={showKeys}
-          onLogout={logout} sending={Object.keys(outbox.pending).length > 0} draftCount={Object.keys(drafts).length}
+          onLogout={logout} sending={Object.keys(outbox.pending).length > 0} draftCount={new Set([...Object.keys(drafts), ...Object.keys(files)]).size}
         >
           {!inConversation && <Topbar title={section.label} snap={snap} now={now} />}
           <StatusStrips snap={snap} onRetry={api.reconnect} onRefreshCards={refreshCards} refreshing={refreshing} />
@@ -82,9 +90,13 @@ export default function App({ api, onLogout }) {
             {isDialogs ? (
               <DialogsScreen
                 key={snap.loading ? 'loading' : 'ready'} // першу чергу обираємо, коли розмови вже завантажено
-                api={api} snap={snap} now={now} route={route} navigate={navigate} drafts={drafts} setDraft={setDraft} outbox={outbox}
+                api={api} snap={snap} now={now} route={route} navigate={navigate} drafts={drafts} setDraft={setDraft} files={files} setFiles={setFiles} outbox={outbox}
                 notify={setToast} wide={wide} narrow={narrow} onKeys={showKeys}
               />
+            ) : section.id === 'calls' ? (
+              <CallsScreen api={api} snap={snap} route={route} navigate={navigate} notify={setToast} narrow={narrow} now={now} />
+            ) : section.id === 'stats' && allowed ? (
+              <StatsScreen api={api} route={route} navigate={navigate} notify={setToast} now={now} />
             ) : (
               <EmptyState icon={Hammer} title={allowed ? 'Цей розділ ще будуємо' : 'Немає доступу'}>
                 {allowed ? 'Поки що користуйтеся меню бота.' : 'Розділ відкритий лише для головного адміністратора.'}

@@ -7,15 +7,13 @@ from aiogram.types import CallbackQuery, Message
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import Staff, TgUser
-from app.services import support
+from app.services import media, support
 from app.tg import keyboards, texts
 from app.tg.callbacks import MenuCb
 from app.tg.ui import show
 
 router = Router(name="support")
 router.message.filter(F.chat.type == "private")
-
-MEDIA_TYPES = ("photo", "document", "voice", "video", "video_note", "audio", "sticker")
 
 
 @router.callback_query(MenuCb.filter(F.a == "care"))
@@ -32,13 +30,6 @@ async def intro(cb: CallbackQuery, state: FSMContext) -> None:
     await show(cb, texts.SUPPORT_INTRO, keyboards.back_to(MenuCb(a="care").pack()))
 
 
-def _media_type(message: Message) -> str | None:
-    for kind in MEDIA_TYPES:
-        if getattr(message, kind, None):
-            return kind
-    return None
-
-
 @router.message(F.text.startswith("/"))
 async def unknown_command(message: Message) -> None:
     await message.answer("Невідома команда. Скористайтеся меню 👇", reply_markup=keyboards.reply_main())
@@ -51,12 +42,12 @@ async def patient_message(message: Message, session: AsyncSession, tg_user: TgUs
     if staff is not None:
         await message.answer(texts.STAFF_FREE_TEXT_HINT)
         return
-    media = _media_type(message)
-    if media is None and not message.text:
+    kind = media.kind_of(message)
+    if kind is None and not message.text:
         return  # контакт поза профілем, локація тощо
     text = message.text or message.caption or ""
-    intake = await support.patient_message(session, message.bot, tg_user, text,
-                                           tg_message_id=message.message_id, media_type=media)
+    intake = await support.patient_message(session, message.bot, tg_user, text, tg_message_id=message.message_id,
+                                           media_type=kind, media_meta=media.describe(message))
     if intake.message_id is None:
         return
     reply = []

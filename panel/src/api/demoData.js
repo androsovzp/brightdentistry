@@ -62,7 +62,7 @@ export function buildDialogs(now) {
       inn(44, 'Добрий день. Хочу оплатити консультацію заздалегідь, як це зробити?'),
       ev(40, 'taken', ME),
       out(38, 'Можна оплатити на місці карткою або переказом за реквізитами, які я надішлю нижче.'),
-      inn(12, 'Надіслала фото квитанції про оплату', { type: 'photo', name: 'квитанція.jpg', size: '1,2 МБ' }),
+      inn(12, 'Надіслала фото квитанції про оплату', { type: 'photo', mime: 'image/jpeg', size: 1_258_000, w: 900, h: 1200, thumb: true }),
     ]),
     dialog(patient('Катерина Взірцева-Довгопрізвищна', 8), 'in_work', ME, [
       inn(50, 'Вітаю, підкажіть графік роботи'), ev(48, 'taken', ME), out(47, 'Добрий день. Працюємо з понеділка до суботи, з 9:00 до 20:00.'),
@@ -70,7 +70,7 @@ export function buildDialogs(now) {
     ]),
     dialog(patient('Андрій Макетний', 10), 'in_work', ME, [
       inn(90, 'Хочу уточнити час візиту'), ev(80, 'taken', ME), out(79, 'Підкажіть, будь ласка, на яке прізвище запис?'),
-      inn(4, '', { type: 'voice', duration: '0:24' }),
+      inn(4, '', { type: 'voice', mime: 'audio/ogg', size: 98_000, duration: 24 }),
     ]),
     dialog(patient('Богдан Умовний', 5, { birthday: '02.09.1979', visit: visit(3, '10:30', 'Прикладний Олексій Іванович'), reminder: 'confirm', tags: ['перший візит'] }), 'in_work', ME, [
       ev(31, 'opened'),
@@ -91,7 +91,7 @@ export function buildDialogs(now) {
       inn(52, 'Можна записатися на середу, на ранок?'), ev(45, 'taken', ME), out(40, 'Записали вас на середу, 10:30.'),
     ]),
     dialog(patient('Петро Тестовий', 13), 'in_work', ME, [
-      inn(112, 'Надсилаю направлення', { type: 'document', name: 'направлення.pdf', size: '340 КБ' }), ev(111, 'taken', ME), out(110, 'Дякуємо, отримали.'),
+      inn(112, 'Надсилаю направлення', { type: 'document', name: 'направлення.pdf', size: 348_000 }), ev(111, 'taken', ME), out(110, 'Дякуємо, отримали.'),
     ]),
     simple('Назар Модельний', 14, 130, 'О котрій мій візит сьогодні?', 'Чекаємо вас о 15:00.'),
     simple('Леся Ескізна', 15, 152, 'Чи є у вас парковка?', 'Так, парковка є у дворі.'),
@@ -115,4 +115,202 @@ export function buildDialogs(now) {
       inn(2900, 'Скасуйте, будь ласка, мій запис'), ev(2895, 'taken', 2), out(2890, 'Запис скасовано.', 2), ev(2889, 'closed', 2),
     ]),
   ];
+}
+
+// ── Дзвінки: вигаданий розклад дня. Той самий день завжди однаковий, щоб демо можна було перевіряти
+const DOCTORS = ['Тестова Ірина Петрівна', 'Прикладний Олексій Іванович', 'Зразкова Олена Миколаївна', 'Умовний Степан Андрійович'];
+const FIRST = ['Марія', 'Олег', 'Наталія', 'Богдан', 'Світлана', 'Тарас', 'Катерина', 'Андрій', 'Дарина', 'Петро', 'Ірина', 'Юрій', 'Оксана', 'Максим'];
+const LAST = ['Вигадана', 'Зразковий', 'Умовна', 'Тестовий', 'Пробна', 'Макетний', 'Шаблонна', 'Взірцевий', 'Прикладна', 'Демонстраційний'];
+const TITLES = ['Консультація', 'Професійна гігієна', 'Контрольний огляд', 'Повторний прийом', 'Дитячий прийом'];
+const LINE = ['todo', 'confirmed', 'todo', 'done', 'confirmed', 'todo', 'cc', 'done', 'todo', 'confirmed'];
+const WHY = ['no_response', 'not_connected', 'waiting', 'call_me', 'undelivered', 'reschedule', 'no_reminder', 'cancel'];
+const RES = ['ok', 'miss', 'ok', 'move', 'ok', 'cancel'];
+
+export function buildCalls(key) {
+  let seed = [...key].reduce((a, c) => a * 31 + c.charCodeAt(0), 7) % 2147483647;
+  const rnd = (n) => { seed = (seed * 16807) % 2147483647; return seed % n; };
+  const rows = [];
+  let n = 0;
+  DOCTORS.forEach((doctor, di) => {
+    let t = 9 * 60 + di * 15;
+    const count = 8 + rnd(5);
+    for (let k = 0; k < count; k += 1) {
+      n += 1;
+      const kind = LINE[(n + rnd(3)) % LINE.length];
+      const result = kind === 'done' ? RES[rnd(RES.length)] : null;
+      const hh = String(Math.floor(t / 60)).padStart(2, '0');
+      const mm = String(t % 60).padStart(2, '0');
+      rows.push({
+        visit: `demo-${key}-${n}`, at: Date.parse(`${key}T${hh}:${mm}:00+02:00`), doctorId: `d${di}`, doctor, title: TITLES[rnd(TITLES.length)],
+        status: kind === 'cc' || result === 'ok' ? 'CONFIRMED' : 'PLANNED', statusLabel: kind === 'cc' || result === 'ok' ? 'Підтверджено' : 'Заплановано',
+        patient: { id: `p${n}`, name: `${FIRST[rnd(FIRST.length)]} ${LAST[rnd(LAST.length)]}`, phones: [`3800000${String(n).padStart(5, '0')}`], card: String(10300 + n) },
+        linked: kind !== 'todo' || rnd(3) > 0,
+        kind: kind === 'cc' ? 'confirmed' : kind, confirmedBy: kind === 'cc' ? 'cc' : kind === 'confirmed' ? 'bot' : null,
+        reason: kind === 'todo' || kind === 'done' ? WHY[rnd(WHY.length)] : null,
+        mark: result ? { result, comment: null, staffId: [1, 2, 3][rnd(3)], at: Date.parse(`${key}T08:30:00+02:00`) - 86_400_000 } : null,
+        version: result ? 1 : 0,
+        needCc: Boolean(result && result !== 'ok' && rnd(2)),
+        ccPending: false,
+        calling: null,
+      });
+      t += [30, 30, 45, 60][rnd(4)];
+    }
+  });
+  // Особливі випадки — у першого лікаря: родина з одним номером, пацієнт без телефону, колега саме дзвонить
+  const first = rows.filter((r) => r.doctorId === 'd0' && r.kind === 'todo');
+  if (first.length >= 4) {
+    Object.assign(first[0].patient, { name: 'Марія Вигадана', phones: ['380000000090'] });
+    Object.assign(first[1].patient, { name: 'Софія Вигадана', phones: ['380000000090'] });
+    first[1].title = 'Дитячий прийом';
+    Object.assign(first[2], { reason: 'not_connected', linked: false });
+    first[2].patient.phones = [];
+    first[3].calling = { staffId: 2, at: Date.now() - 2 * MIN };
+  }
+  return rows;
+}
+
+export function buildTasks(now) {
+  const task = (id, reason, status, name, phone, visitDays, created, assigneeId = null, outcome = null) => ({
+    id, reason, status, outcome, assigneeId, createdAt: now - created * MIN, updatedAt: now - created * MIN,
+    patient: { id: `t${id}`, name, phones: phone ? [phone] : [] },
+    visit: visitDays === null ? null : {
+      at: Math.floor((now + visitDays * DAY) / DAY) * DAY + 8 * HOUR + (id % 4) * 30 * MIN, // 10:00–11:30 за Києвом doctor: DOCTORS[id % DOCTORS.length], title: 'Консультація', status: 'PLANNED', statusLabel: 'Заплановано', gone: false,
+    },
+  });
+  return [
+    task(1, 'call_me', 'open', 'Світлана Пробна', '380000000008', 6, 40),
+    task(2, 'reschedule', 'in_progress', 'Петро Тестовий', '380000000003', 1, 120, ME),
+    task(3, 'cancel', 'open', 'Андрій Макетний', '380000000006', 8, 200),
+    task(4, 'call_me', 'in_progress', 'Олена Шаблонна', '380000000010', null, 900, 3),
+    task(5, 'reschedule', 'open', 'Ірина Прикладна', null, 5, 1300),
+    task(6, 'undelivered', 'done', 'Назар Модельний', '380000000014', 1, 2900, 2, 'Виконано: Ганна Тестова'),
+    task(7, 'cancel', 'dismissed', 'Леся Ескізна', '380000000015', 0, 3000, ME, 'Відхилено: Вікторія Зразкова'),
+  ];
+}
+
+// ── Статистика: числа вигадані, але сталі для того самого дня — період можна перемикати туди й назад ──
+const dayRandom = (key, salt) => {
+  let seed = [...`${key}${salt}`].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 2147483647, 11) || 1;
+  return (n) => { seed = (seed * 16807) % 2147483647; return seed % n; };
+};
+const STAT_DAY = 86_400_000;
+const statShift = (key, n) => new Date(Date.parse(`${key}T00:00:00Z`) + n * STAT_DAY).toISOString().slice(0, 10);
+const statDays = (from, to) => {
+  const out = [];
+  for (let d = from; d <= to; d = statShift(d, 1)) out.push(d);
+  return out;
+};
+
+// Один день: нові люди, активні, звернення, запити на запис
+function statDay(key, since) {
+  const rnd = dayRandom(key, 'd');
+  const weekend = [0, 6].includes(new Date(`${key}T00:00:00Z`).getUTCDay());
+  const events = key >= since;
+  return {
+    d: key,
+    newUsers: 2 + rnd(weekend ? 4 : 9),
+    activeUsers: events ? 14 + rnd(weekend ? 10 : 26) : 0,
+    dialogs: 1 + rnd(weekend ? 3 : 7),
+    bookings: events ? rnd(weekend ? 3 : 6) : 0,
+  };
+}
+
+function statTotals(from, to, since) {
+  const days = statDays(from, to).map((d) => statDay(d, since));
+  const sum = (k) => days.reduce((a, d) => a + d[k], 0);
+  const rnd = dayRandom(`${from}${to}`, 't');
+  const n = days.length;
+  return {
+    newUsers: sum('newUsers'),
+    activeUsers: Math.round(sum('activeUsers') * 0.45),
+    bookings: sum('bookings'),
+    coverage: 38 + rnd(140) / 10,
+    selfConfirmed: 52 + rnd(160) / 10,
+    noShow: 5 + rnd(50) / 10,
+    csat: 86 + rnd(100) / 10,
+    nps: 48 + rnd(30),
+    dialogs: sum('dialogs'),
+    firstResponse: 420 + rnd(900),
+    orders: Math.round(n * 0.6) + rnd(4),
+    revenue: (Math.round(n * 0.6) + rnd(4)) * (520 + rnd(300)),
+  };
+}
+
+// Журнал подій у демо ведеться 45 днів: за довший період видно попередження, як у житті
+export function buildStats(from, to, today) {
+  const since = statShift(today, -45);
+  const n = statDays(from, to).length;
+  const prevTo = statShift(from, -1);
+  const prevFrom = statShift(from, -n);
+  const now = statTotals(from, to, since);
+  const before = statTotals(prevFrom, prevTo, since);
+  const weekly = n >= 63;
+  const trend = [];
+  statDays(from, to).map((d) => statDay(d, since)).forEach((d) => {
+    const key = weekly ? statShift(d.d, -((new Date(`${d.d}T00:00:00Z`).getUTCDay() + 6) % 7)) : d.d;
+    const last = trend[trend.length - 1];
+    if (last?.d === key) ['newUsers', 'activeUsers', 'dialogs', 'bookings'].forEach((k) => { last[k] += d[k]; });
+    else trend.push({ ...d, d: key });
+  });
+  if (weekly) trend.forEach((t) => { t.activeUsers = Math.round(t.activeUsers * 0.5); });
+  const rnd = dayRandom(`${from}${to}`, 's');
+  const k = (x) => Math.max(0, Math.round(x * (n / 30)));
+  const sources = [
+    ['Instagram — профіль', 'organic', 0.3], ['Google Maps', 'organic', 0.2], ['Реклама в Instagram', 'paid', 0.18],
+    ['Рекомендація знайомих', 'recommendation', 0.12], ['QR у кріслі', 'entry', 0.08], ['Направлення лікаря', 'doctor', 0.05],
+  ].map(([label, category, part]) => {
+    const fresh = Math.round(now.newUsers * part);
+    return { label, category, new: fresh, linked: Math.round(fresh * (0.4 + rnd(30) / 100)), booked: Math.round(fresh * (0.1 + rnd(20) / 100)) };
+  });
+  const counted = sources.reduce((a, s) => a + s.new, 0);
+  sources.push({ label: 'Невідомо', category: 'unknown', new: Math.max(0, now.newUsers - counted), linked: rnd(3), booked: 0 });
+  const menu = [['Записатися на прийом', 1], ['Мої візити', 0.8], ['Поставити запитання', 0.55], ['Наші лікарі', 0.4], ['Про клініку', 0.3],
+    ['Відділ турботи', 0.22], ['Залишити відгук', 0.12], ['Корисні відео', 0.08]]
+    .map(([label, part]) => ({ label, n: Math.round(now.activeUsers * 1.4 * part) + rnd(4) }))
+    .sort((a, b) => b.n - a.n || a.label.localeCompare(b.label, 'uk'));
+  const bookingDoctors = [...DOCTORS, 'Консультація: допомогти обрати']
+    .map((label, i) => ({ label, n: Math.round((now.bookings * [0.3, 0.22, 0.18, 0.12, 0.18][i])) }))
+    .sort((a, b) => b.n - a.n || a.label.localeCompare(b.label, 'uk'));
+  const visitPatients = k(210);
+  const reminded = k(160);
+  const confirm = Math.round(reminded * now.selfConfirmed / 100);
+  const doctors = DOCTORS.map((name, i) => {
+    const answers = k(14 - i * 2) + rnd(3);
+    return { name, n: answers, csat: answers ? 80 + rnd(200) / 10 : null, nps: answers ? 30 + rnd(60) : null };
+  }).sort((a, b) => b.n - a.n || a.name.localeCompare(b.name, 'uk'));
+  const answers = doctors.reduce((a, d) => a + d.n, 0);
+  const orders = now.orders;
+  return {
+    from, to, prevFrom, prevTo, bucket: weekly ? 'week' : 'day', eventsSince: since,
+    kpis: Object.fromEntries(Object.keys(now).map((key) => [key, { value: now[key], prev: before[key] }])),
+    trend,
+    acquisition: { sources: sources.filter((s) => s.new > 0), blocked: k(9) + rnd(3) },
+    bot: {
+      menu, bookingDoctors, bookingVia: { chat: Math.round(now.bookings * 0.7), call: now.bookings - Math.round(now.bookings * 0.7) },
+      visitPatients, linkedPatients: Math.round(visitPatients * now.coverage / 100),
+    },
+    visits: {
+      reminded,
+      answers: { confirm, reschedule: k(9), cancel: k(5), call_me: k(4) },
+      noAnswer: Math.max(0, reminded - confirm - k(18)),
+      responseHours: 1.5 + rnd(40) / 10,
+      calls: { marks: k(70), visits: k(64), missed: k(11) },
+      noShow: { withBot: { visits: k(80), missed: k(3) }, withoutBot: { visits: k(120), missed: k(11) } },
+    },
+    quality: { invited: k(70), completed: answers, answers, doctors },
+    support: {
+      dialogs: now.dialogs, newPatients: Math.round(now.dialogs * 0.35), repeat: now.dialogs - Math.round(now.dialogs * 0.35),
+      firstResponseWork: now.firstResponse, firstResponseOff: 9 * 3600 + rnd(5 * 3600), late: k(6), answered: Math.round(now.dialogs * 0.95), slaMinutes: 20,
+    },
+    shop: {
+      orders, revenue: now.revenue,
+      delivery: { nova_poshta: Math.round(orders * 0.7), pickup: orders - Math.round(orders * 0.7) },
+      payment: { prepayment: Math.round(orders * 0.55), at_clinic: orders - Math.round(orders * 0.55) },
+      top: [['Зубна паста для чутливих зубів', 150], ['Щітка м\'яка', 120], ['Іригатор дорожній', 1900], ['Ополіскувач без спирту', 210], ['Зубна нитка', 95]]
+        .map(([label, price], i) => ({ label, qty: Math.max(1, Math.round(orders * (0.9 - i * 0.15))), sum: price * Math.max(1, Math.round(orders * (0.9 - i * 0.15))) })),
+    },
+    team: STAFF.filter((s) => s.active).map((s, i) => ({
+      name: s.name, active: true, replies: k(60 - i * 11) + rnd(5), calls: k(40 - i * 8), tasks: k(10 - i * 2), panelShare: 40 + rnd(55),
+    })).sort((a, b) => (b.replies + b.calls + b.tasks) - (a.replies + a.calls + a.tasks) || a.name.localeCompare(b.name, 'uk')),
+  };
 }

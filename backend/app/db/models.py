@@ -353,6 +353,7 @@ class SupportMessage(Base):
     tg_message_id: Mapped[int | None] = mapped_column(BigInteger)
     text: Mapped[str] = mapped_column(Text, default="")
     media_type: Mapped[str | None] = mapped_column(String(16))
+    media_meta: Mapped[dict | None] = mapped_column(JSON(none_as_null=True))  # опис файлу в Telegram (services/media.py); None — у старих повідомленнях
     # ok | failed | sending (з панелі чи гілки, ще надсилається) | deleted (відкликано в пацієнта)
     delivery_status: Mapped[str] = mapped_column(String(8), default="ok")
     delivery_error: Mapped[str | None] = mapped_column(String(255))
@@ -425,6 +426,29 @@ class CallTask(Base):
     updated_at: Mapped[datetime] = mapped_column(default=_now)
 
 
+class CallMark(Base):
+    """Результат дзвінка з панелі (екран «Дзвінки»): один рядок на візит, останній стан.
+
+    version росте з кожною зміною: панель каже, яку версію бачила, і чужу свіжу відмітку не перезапише мовчки.
+    Наслідки (статус у ClinicCards, закриття завдань черги) виконуються з затримкою, коли відмітку вже не скасовують:
+    pending — результат змінився, а наслідки ще не виконано.
+    """
+
+    __tablename__ = "call_marks"
+
+    visit_id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    result: Mapped[str | None] = mapped_column(String(8))  # ok | miss | move | cancel; None — відмітку знято
+    comment: Mapped[str | None] = mapped_column(String(500))
+    staff_id: Mapped[int | None] = mapped_column(Integer)
+    marked_at: Mapped[datetime | None]
+    fingerprint: Mapped[str | None] = mapped_column(String(16))  # візит у момент відмітки
+    version: Mapped[int] = mapped_column(Integer, default=0)
+    pending: Mapped[bool] = mapped_column(Boolean, default=False)
+    cc_result: Mapped[str | None] = mapped_column(String(16))  # чим скінчився запис «Підтверджено» в ClinicCards
+    calling_staff_id: Mapped[int | None] = mapped_column(Integer)  # хто саме зараз дзвонить
+    calling_at: Mapped[datetime | None]
+
+
 class Survey(Base):
     __tablename__ = "surveys"
     __table_args__ = (
@@ -483,6 +507,27 @@ class Order(Base):
     attempted_at: Mapped[datetime | None]
     notified_at: Mapped[datetime | None]  # коли повідомлення потрапило в чат замовлень
     notify_error: Mapped[str | None] = mapped_column(String(255))
+
+
+# ---------------------------------------------------------------- Статистика
+class Event(Base):
+    """Журнал подій для статистики (services/events.py): лише додаємо записи.
+
+    Без персональних даних: назва події з каталогу, час, внутрішні id і кілька коротких полів (теж із каталогу).
+    Те, що вже має власну історію (входи, нагадування, анкети, підтримка, замовлення), сюди не дублюється.
+    """
+
+    __tablename__ = "events"
+    __table_args__ = (Index("ix_events_name_at", "name", "at"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    at: Mapped[datetime] = mapped_column(default=_now, index=True)
+    name: Mapped[str] = mapped_column(String(32))
+    tg_user_id: Mapped[int | None] = mapped_column(BigInteger)
+    staff_id: Mapped[int | None] = mapped_column(Integer)
+    patient_id: Mapped[str | None] = mapped_column(String(32))
+    visit_id: Mapped[str | None] = mapped_column(String(32))
+    props: Mapped[dict[str, Any]] = mapped_column(default=lambda: {})
 
 
 # ---------------------------------------------------------------- Службові

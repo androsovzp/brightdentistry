@@ -24,7 +24,7 @@ const REMINDER = {
   stale: ['status-attention', RefreshCw, 'Запис змінився'],
 };
 
-function Badge({ def }) {
+export function Badge({ def }) {
   const [tone, Icon, label, source] = def;
   return (
     <span className={`status ${tone} shrink-0`}>

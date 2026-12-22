@@ -1,4 +1,4 @@
-# Render Blueprint для бекенду Bright Dentistry (код у backend/): Telegram-бот, API для сайту, фонові задачі, Postgres.
+# Render Blueprint для Bright Dentistry: бекенд (backend/ — Telegram-бот, API для сайту, фонові задачі), Postgres і панель команди (panel/).
 # Сайт-магазин живе на Vercel і цей файл не використовує.
 # Після створення через Blueprint сервіс і базу можна перенести в проєкт Render «Bright Dentistry» → Production
 # (кнопка «Move existing services»); наступні синхронізації Blueprint цю прив'язку не скидають.
@@ -45,6 +45,50 @@ services:
         sync: false
       - key: PATIENT_SEND_ALLOWLIST
         sync: false
+
+  - type: web                   # панель команди: готові файли, власного сервера немає
+    name: bright-panel
+    runtime: static
+    # Без rootDir: панель бере кольори й базові стилі з ../styles
+    buildCommand: cd panel && npm ci --no-audit --no-fund && npm test && npm run build
+    staticPublishPath: ./panel/dist
+    autoDeployTrigger: commit
+    buildFilter:
+      paths: [panel/**, styles/**]
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      - key: SKIP_INSTALL_DEPS  # інакше Render спершу ставить залежності магазину з кореня
+        value: "true"
+    routes:                     # та сама адреса для сторінки й API: cookie входу не стороння, CORS не потрібен
+      - type: rewrite
+        source: /api/panel/*
+        destination: https://bright-backend-umt1.onrender.com/api/panel/*
+    headers:                    # ті самі, що в panel/nginx.conf
+      - path: /*
+        name: Content-Security-Policy
+        value: "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; media-src blob:; font-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+      - path: /*
+        name: X-Frame-Options
+        value: "DENY"
+      - path: /*
+        name: X-Content-Type-Options
+        value: "nosniff"
+      - path: /*
+        name: Referrer-Policy
+        value: "no-referrer"
+      - path: /*
+        name: Permissions-Policy
+        value: "camera=(), microphone=(), geolocation=()"
+      - path: /*
+        name: X-Robots-Tag
+        value: "noindex, nofollow"
+      - path: /*
+        name: Strict-Transport-Security
+        value: "max-age=31536000"
+      - path: /assets/*         # у назвах є хеш вмісту
+        name: Cache-Control
+        value: public, max-age=31536000, immutable
 
 databases:
   - name: bright-db

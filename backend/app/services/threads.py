@@ -310,14 +310,17 @@ async def _post(bot: Bot, chat: int, d: SupportDialog, m: SupportMessage, name: 
         head = f"🩷 <b>{esc(author.signature) if author else 'Bright'}</b> (з адмінки)"
         if m.delivery_status == "failed":
             head += f"\n⚠️ Не доставлено: {esc(m.delivery_error)}"
-    if m.direction == "in" and m.media_type and m.tg_message_id:
+    # Файл — копією з розмови з пацієнтом: і від пацієнта, і надісланий йому з панелі
+    if m.media_type and m.tg_message_id and m.delivery_status == "ok":
         # Підпис до фото — до 1024 символів: довгий лишаємо як є, без імені
         caption = {} if m.media_type in NO_CAPTION or len(m.text) > 900 else {"caption": f"{head}\n{esc(m.text)}".strip()}
         try:
             return await _in_thread(lambda: bot.copy_message(chat, d.tg_user_id, m.tg_message_id, message_thread_id=d.thread_id,
                                                              reply_markup=kb, **caption))
-        except TelegramBadRequest:  # пацієнт уже видалив повідомлення
+        except TelegramBadRequest:  # повідомлення вже видалили в розмові з пацієнтом
             head += f"\n{support.media_label(m.media_type)} — відкрити не вдалося"
+    elif m.media_type:  # файл із панелі не дійшов до пацієнта: копіювати нічого
+        head += f"\n{support.media_label(m.media_type)}"
     body = esc(m.text)
     text = f"{head}\n{body}" if len(m.text) <= 3900 else body  # Telegram приймає до 4096 символів
     return await _in_thread(lambda: bot.send_message(chat, text, message_thread_id=d.thread_id, reply_markup=kb))

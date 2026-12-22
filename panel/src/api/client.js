@@ -17,6 +17,16 @@ const REASON = {
   dialog: 'розмову не знайдено',
   cards: 'ClinicCards не відповідає',
   session: 'сеанс завершився',
+  upload: 'файл не дійшов до сервера, спробуйте ще раз',
+  big: 'файл завеликий',
+  file: 'Telegram уже не віддає цей файл',
+  calling: 'цьому пацієнтові зараз дзвонить колега',
+  visit: 'візиту вже немає в розкладі',
+  task: 'завдання не знайдено',
+  handled: 'це завдання вже опрацьовано',
+  day: 'цю дату не можна відкрити',
+  head: 'розділ лише для головного адміністратора',
+  period: 'такий період не можна відкрити',
 };
 
 export class ApiError extends Error {
@@ -24,6 +34,7 @@ export class ApiError extends Error {
     super(REASON[detail] || `помилка сервера (${status})`);
     this.name = 'ApiError';
     this.status = status;
+    this.detail = typeof detail === 'string' ? detail : null; // екран може пояснити по-своєму: «рядок щойно змінив колега»
   }
 }
 
@@ -44,6 +55,11 @@ const get = async (path) => (await request(path)).json();
 const post = async (path, body = {}) => (await request(path, {
   method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Panel': '1' }, body: JSON.stringify(body),
 })).json();
+
+// Файл іде тілом запиту, без назви: вона потрібна лише у відповіді
+const upload = async (file) => (await (await request('/uploads', {
+  method: 'POST', headers: { 'Content-Type': 'application/octet-stream', 'X-Panel': '1' }, body: file,
+})).json()).id;
 
 export const auth = {
   session: () => get('/session'),
@@ -74,7 +90,7 @@ export function createServer(me, { onAuthLost = () => {} } = {}) {
   const read = readMarks(`panel.read.${me.id}`);
   const listeners = new Set();
   let state = {
-    loading: true, online: true, testMode: false, staleCards: false, cardsUpdatedAt: null, closedMore: false,
+    loading: true, online: true, testMode: false, staleCards: false, cardsUpdatedAt: null, closedMore: false, callsLeft: 0,
     meId: me.id, role: me.role, staff: [{ id: me.id, name: me.name, canEditTexts: me.canEditTexts, active: true }], sources: [], dialogs: [],
   };
   let etag = '';
@@ -123,7 +139,7 @@ export function createServer(me, { onAuthLost = () => {} } = {}) {
   // Дія, а за нею одразу свіжий стан. Якщо дія вдалася, а стан не оновився, це не помилка дії.
   async function act(path, body) {
     try {
-      await post(path, body);
+      await post(path, typeof body === 'function' ? await body() : body);
     } catch (e) {
       if (e instanceof OfflineError) { failures = 1; failed(e); } else if (e.status === 401) onAuthLost();
       else load().catch(() => {}); // сервер відмовив, бо щось змінилося: показуємо, що саме
@@ -133,8 +149,38 @@ export function createServer(me, { onAuthLost = () => {} } = {}) {
   }
   const seen = (id) => (find(id) ? leaderOf(find(id)) : null);
 
+  // Дзвінки — окремі запити, не частина /state: список дня потрібен лише на своєму екрані
+  const calls = new Map(); // адреса → { etag, data }
+  async function cached(path) {
+    const known = calls.get(path);
+    try {
+      const res = await request(path, { headers: known ? { 'If-None-Match': known.etag } : {} });
+      if (res.status === 304 && known) return known.data;
+      const data = await res.json();
+      calls.delete(path);
+      calls.set(path, { etag: res.headers.get('ETag') || '', data });
+      if (calls.size > 8) calls.delete(calls.keys().next().value);
+      return data;
+    } catch (e) {
+      if (e.status === 401) onAuthLost();
+      throw e;
+    }
+  }
+  // Дія з відповіддю. Лічильник «Дзвінки» в меню — у стані, тож оновлюємо й його
+  async function send(path, body) {
+    try {
+      return await post(path, body);
+    } catch (e) {
+      if (e.status === 401) onAuthLost();
+      throw e;
+    } finally {
+      load().catch(() => {});
+    }
+  }
+
   // Повтор після обриву зв'язку йде з тим самим ключем: сервер не надішле відповідь удруге
   const attempts = new Map();
+  const thumbs = new Map(); // зменшені фото — у пам'яті, доки відкрита панель
 
   return {
     subscribe(listener) {
@@ -153,6 +199,11 @@ export function createServer(me, { onAuthLost = () => {} } = {}) {
     },
     getState: () => state,
 
+    // Для статистики: який розділ відкрили. Без відповіді й без помилок на екрані
+    view(section) {
+      post('/view', { section }).catch(() => {});
+    },
+
     markRead(id) {
       const d = find(id);
       if (!d?.unread) return;
@@ -164,12 +215,16 @@ export function createServer(me, { onAuthLost = () => {} } = {}) {
     close: (id) => act(`/dialogs/${id}/close`, { seen: seen(id), last_in: find(id)?.lastIn ?? null }),
     setSource: (id, source) => act(`/dialogs/${id}/source`, { source }),
     // lastIn — останнє повідомлення пацієнта на екрані, коли натиснули «Надіслати»: новіші лишаться без відповіді
-    async reply(id, text, lastIn = null) {
+    // signed: false — другий і наступні файли тієї самої відповіді, підпис відділу вже є під першим
+    async reply(id, text, lastIn = null, { file = null, signed = true } = {}) {
       const before = attempts.get(id);
-      const attempt = before?.text === text ? before : { text, key: crypto.randomUUID() };
+      const attempt = before?.text === text && before.file === file ? before : { text, file, key: crypto.randomUUID() };
       attempts.set(id, attempt);
       try {
-        await act(`/dialogs/${id}/reply`, { text, request_id: attempt.key, last_in: lastIn });
+        await act(`/dialogs/${id}/reply`, async () => ({
+          text, request_id: attempt.key, last_in: lastIn,
+          ...(file && { file: { id: await upload(file), name: file.name.slice(0, 500), type: file.type }, signed }),
+        }));
         attempts.delete(id);
       } catch (e) {
         if (!(e instanceof OfflineError)) attempts.delete(id);
@@ -178,7 +233,38 @@ export function createServer(me, { onAuthLost = () => {} } = {}) {
       // Результат доставки з'являється за мить — не чекаємо чергового опитування
       setTimeout(poll, 1000);
     },
+    // Вміст вкладення. part: 'file' — оригінал, 'thumb' — зменшене зображення
+    async media(itemId, part) {
+      const path = `/media/${itemId.slice(1)}/${part}`;
+      if (thumbs.has(path)) return thumbs.get(path);
+      try {
+        const blob = await (await request(path)).blob();
+        if (part === 'thumb') {
+          thumbs.set(path, blob);
+          if (thumbs.size > 200) thumbs.delete(thumbs.keys().next().value);
+        }
+        return blob;
+      } catch (e) {
+        if (e.status === 401) onAuthLost();
+        throw e instanceof ApiError || e instanceof OfflineError ? e : new OfflineError(); // зв'язок обірвався посеред файлу
+      }
+    },
     reconnect: () => load().catch(() => {}),
     refreshCards: () => act('/refresh-cards'),
+
+    // day — 2026-12-08. Відповідь: { day, today, rows }
+    callsDay: (day) => cached(`/calls?day=${encodeURIComponent(day)}`),
+    // seen — версія рядка на екрані; повертає { version }. result: ok | miss | move | cancel | null (зняти)
+    markCall: (visit, { result, seen, comment }) => send(`/calls/${encodeURIComponent(visit)}/mark`, {
+      result, seen, ...(comment !== undefined && { comment }),
+    }),
+    callingNow: (visit) => send(`/calls/${encodeURIComponent(visit)}/calling`),
+    refreshDay: (day) => send('/calls/refresh', { day }),
+    // state: active | done. Відповідь: { state, tasks }
+    callTasks: (state) => cached(`/calls/tasks?state=${state}`),
+    taskAction: (id, action) => send(`/calls/tasks/${id}/${action}`),
+
+    // Статистика за дні from–to включно (2026-12-01). Відповідь — report() у backend/app/services/stats.py
+    stats: (from, to) => cached(`/stats?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`),
   };
 }

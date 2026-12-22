@@ -1,8 +1,8 @@
 """support threads: a topic per dialog in the staff group
 
 Revision ID: a1c7e94d2b60
-Revises: f4b0e2d18c69
-Create Date: 2026-12-20 20:00:00
+Revises: d5a1c8e3f720
+Create Date: 2026-12-22 14:00:00
 """
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = 'a1c7e94d2b60'
-down_revision: str | None = 'f4b0e2d18c69'
+down_revision: str | None = 'd5a1c8e3f720'
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

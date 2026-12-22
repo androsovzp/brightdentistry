@@ -10,7 +10,7 @@ from sqlalchemy import func, select
 
 from app.db.models import Staff, SupportDialog, SupportMessage
 from app.db.session import session_scope
-from app.services import runtime, threads
+from app.services import panel_state, runtime, support, threads
 from app.tg import texts
 from app.tg.callbacks import DlgCb, SetCb, ThreadCb
 from tests.conftest import ADMIN, HEAD, OUTSIDER, PATIENT, PATIENT2, cb_update, dlg_button, feed, msg_update, user
@@ -140,6 +140,23 @@ async def test_photo_deleted_by_patient_leaves_a_trace(env, monkeypatch):
     broken(env, monkeypatch, "CopyMessage", lambda m: TelegramBadRequest(method=m, message="Bad Request: message to copy not found"))
     await go(env, msg_update(PATIENT, message_id=12, voice={"file_id": "f", "file_unique_id": "u", "duration": 1}))
     assert "Голосове" in in_group(env)[-1] and "не вдалося" in in_group(env)[-1]
+
+
+async def test_file_from_panel_is_copied_to_thread(env):
+    d = await opened(env)
+    async with session_scope() as s:
+        staff = await s.get(Staff, await staff_of(ADMIN))
+        sent = await support.queue_reply(s, await s.get(SupportDialog, d.id), staff, "Ось направлення", "panel-1",
+                                         media_type="document", media_meta={"file_id": "f"})
+        lost = await support.queue_reply(s, await s.get(SupportDialog, d.id), staff, "", "panel-2", media_type="photo")
+        ok, failed = await s.get(SupportMessage, sent), await s.get(SupportMessage, lost)
+        ok.delivery_status, ok.tg_message_id = "ok", 77
+        failed.delivery_status, failed.delivery_error = "failed", "бот заблоковано"
+    await threads.sync_pending()
+    copy, = calls(env, "CopyMessage")
+    assert (copy.chat_id, copy.from_chat_id, copy.message_id, copy.message_thread_id) == (GROUP, PATIENT, 77, d.thread_id)
+    assert "з адмінки" in copy.caption and "Ось направлення" in copy.caption
+    assert any("Не доставлено" in t and "Фото" in t for t in in_group(env))  # копіювати нічого, але видно, що був файл
 
 
 async def test_open_dialogs_appear_after_connecting(env):
@@ -323,7 +340,9 @@ async def test_withdraw_returns_dialog_to_waiting(env):
     assert len([r for r in calls(env, "DeleteMessage") if r.chat_id == PATIENT]) == 1
     assert (await dialog()).awaiting_reply
     async with session_scope() as s:
-        assert await s.scalar(select(SupportMessage.delivery_status).where(SupportMessage.direction == "out")) == "deleted"
+        withdrawn = await s.scalar(select(SupportMessage).where(SupportMessage.direction == "out"))
+        assert withdrawn.delivery_status == "deleted"
+        assert panel_state._message(withdrawn, withdrawn.created_at)["delivery"] == "deleted"  # не помилка: панель не пропонує повтор
 
 
 async def test_edit_changes_patient_copy(env):

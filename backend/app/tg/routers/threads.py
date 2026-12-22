@@ -23,13 +23,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import Staff, SupportDialog, SupportMessage
 from app.db.session import session_scope
-from app.services import support, threads
+from app.services import media, support, threads
 from app.services.notify import notify_staff
 from app.services.staff import active_staff, get_staff_by_tg
 from app.services.support import esc
 from app.tg import texts
 from app.tg.callbacks import ThreadCb
-from app.tg.routers.support import _media_type
 
 router = Router(name="threads")
 
@@ -152,7 +151,7 @@ _albums: dict[str, list[Message]] = {}
 @router.message(InGroup())
 async def staff_message(message: Message, session: AsyncSession) -> None:
     user = message.from_user
-    content = message.text is not None or _media_type(message) is not None
+    content = message.text is not None or media.kind_of(message) is not None
     unsupported = any(getattr(message, kind, None) for kind in UNSUPPORTED)
     if user is None or not (content or unsupported) or (user.is_bot and user.id != ANONYMOUS):
         return
@@ -221,7 +220,8 @@ async def answer(bot: Bot, dialog_id: int, staff_id: int, messages: list[Message
             for m in messages:
                 # Той самий номер повідомлення вдруге — це повтор від Telegram: другої відповіді не буде
                 message_id = await support.queue_reply(session, dialog, staff, m.text or m.caption or "", f"tg:{m.chat.id}:{m.message_id}",
-                                                       media_type=_media_type(m), thread_msg_id=m.message_id)
+                                                       media_type=media.kind_of(m), media_meta=media.describe(m),
+                                                       thread_msg_id=m.message_id)
                 if message_id is not None:
                     queued.append((message_id, m))
             if queued and before != staff_id:  # хто веде, напишемо в «Надіслано»: окремий рядок у гілці не потрібен
@@ -267,7 +267,7 @@ async def _sender(session: AsyncSession, bot: Bot, dialog: SupportDialog, m: Mes
     if m.text is not None:
         return lambda: bot.send_message(patient, _signed(m.html_text), **reply)
     caption = {}
-    if _media_type(m) not in threads.NO_CAPTION and (m.caption or not m.media_group_id):  # в альбомі підпис потрібен лише раз
+    if media.kind_of(m) not in threads.NO_CAPTION and (m.caption or not m.media_group_id):  # в альбомі підпис потрібен лише раз
         caption = {"caption": _signed(m.html_text if m.caption else "")}
     return lambda: bot.copy_message(patient, m.chat.id, m.message_id, **caption, **reply)
 

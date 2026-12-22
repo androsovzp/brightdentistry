@@ -12,7 +12,7 @@ from typing import Any
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.clock import now_utc
+from app.clock import now_utc, today_local
 from app.db.models import (
     CcPatient,
     CcVisit,
@@ -29,7 +29,7 @@ from app.db.models import (
     TgUser,
     TrafficSource,
 )
-from app.services import runtime, traffic
+from app.services import calls, media, runtime, traffic
 from app.services.cliniccards import get_cc
 from app.services.cliniccards.schemas import ACTIVE_STATUSES, STATUS_LABELS
 
@@ -72,13 +72,11 @@ async def _last_per_dialog(session: AsyncSession, model: Any, ids: list[int], *w
 def _message(m: SupportMessage, now: datetime) -> dict:
     item: dict[str, Any] = {"id": f"m{m.id}", "dir": "in" if m.direction == "in" else "out", "at": _ms(m.created_at), "text": m.text}
     if m.media_type:
-        item["media"] = {"type": m.media_type}
+        item["media"] = media.for_panel(m.media_type, m.media_meta)
     if item["dir"] == "out":
         item |= {"staffId": m.staff_id, "delivery": m.delivery_status}
         if m.delivery_status == "failed":
             item["error"] = m.delivery_error or "невідома помилка"
-        elif m.delivery_status == "deleted":
-            item |= {"delivery": "failed", "error": "відкликано"}
         elif m.delivery_status == "sending" and now - m.created_at > SENDING_TIMEOUT:
             # Сервер перезапустився посеред надсилання. Самі не повторюємо: пацієнт міг отримати відповідь
             item |= {"delivery": "failed", "error": "сервер перезапускався, невідомо, чи дійшло"}
@@ -191,6 +189,7 @@ async def snapshot(session: AsyncSession, me_id: int) -> dict:
         "staff": [{"id": s.id, "name": s.signature, "role": s.role, "active": s.active, "duty": s.is_duty,
                    "canEditTexts": s.is_head or s.can_edit_texts} for s in staff],
         "sources": [{"id": s.id, "label": s.label} for s in await traffic.manual_choices(session)],
+        "callsLeft": await calls.left_count(session, today_local() + timedelta(days=1)),
         "closedMore": len(closed) > CLOSED_LIMIT,
         "dialogs": rows,
     }

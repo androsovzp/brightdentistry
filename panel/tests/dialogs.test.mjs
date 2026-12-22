@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createDemoServer } from '../src/api/demo.js';
-import { isForeign, leaderOf, matchesQuery, needsReplyCount, previewText, queueOf, rowBadge, sortDialogs, waitingSince } from '../src/lib/dialogs.js';
+import {
+  formatDuration, formatSize, isForeign, leaderOf, matchesQuery, needsReplyCount, previewText, queueOf, rowBadge, sortDialogs, splitReply, waitingSince,
+} from '../src/lib/dialogs.js';
 import { formatDay, formatMoment, formatWaiting } from '../src/lib/time.js';
 import { plural } from '../src/lib/plural.js';
 
@@ -36,6 +38,9 @@ test('відповідь у нічийній розмові бере її на �
   assert.equal(d.awaitingReply, false);
   assert.equal(rowBadge(d), 'in_work');
   assert.equal(previewText(d, 1, {}), 'Ви: Так, можна');
+  // Відкликана в групі з гілками відповідь — не збій доставки
+  const withdrawn = { ...d, items: d.items.map((i, n) => (n === d.items.length - 1 ? { ...i, delivery: 'deleted' } : i)) };
+  assert.equal(rowBadge(withdrawn), 'in_work');
 });
 
 test('пацієнт написав, поки відповідь надсилалася: розмова далі чекає', async () => {
@@ -107,4 +112,17 @@ test('відмінювання', () => {
   assert.equal(plural(1, 'нова', 'нові', 'нових'), '1\u00A0нова');
   assert.equal(plural(3, 'нова', 'нові', 'нових'), '3\u00A0нові');
   assert.equal(plural(11, 'нова', 'нові', 'нових'), '11\u00A0нових');
+});
+
+test('відповідь із файлами: текст — підпис першого, довгий іде окремо', () => {
+  const files = [{ name: 'а' }, { name: 'б' }];
+  assert.deepEqual(splitReply('Привіт'), [{ text: 'Привіт' }]);
+  assert.deepEqual(splitReply('Привіт', files), [{ text: 'Привіт', file: files[0], signed: true }, { text: '', file: files[1], signed: false }]);
+  const long = 'а'.repeat(901);
+  assert.deepEqual(splitReply(long, files.slice(0, 1)), [{ text: long }, { text: '', file: files[0], signed: false }]);
+});
+
+test('розмір і тривалість', () => {
+  assert.deepEqual([0, 300, 348_000, 1_258_000, 50 * 1024 * 1024].map(formatSize), ['', '1 КБ', '340 КБ', '1,2 МБ', '50 МБ']);
+  assert.deepEqual([4, 84, 600].map(formatDuration), ['0:04', '1:24', '10:00']);
 });

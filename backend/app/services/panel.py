@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.clock import now_utc
 from app.config import get_settings
 from app.db.models import DeepLinkToken, PanelSession, Staff
+from app.services import events
 
 START_PAYLOAD = "panel"  # t.me/<bot>?start=panel
 CODE_TTL_MINUTES = 5
@@ -59,6 +60,7 @@ async def login(session: AsyncSession, code: str) -> tuple[str, Staff] | None:
     raw = secrets.token_urlsafe(32)
     session.add(PanelSession(token_sha256=_sha(raw), staff_id=staff.id,
                              expires_at=now + timedelta(hours=get_settings().panel_session_hours)))
+    events.track(session, "panel.login", staff_id=staff.id)
     return raw, staff
 
 

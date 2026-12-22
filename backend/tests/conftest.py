@@ -12,7 +12,7 @@ import pytest_asyncio
 import time_machine
 from aiogram import Bot
 from aiogram.client.session.base import BaseSession
-from aiogram.exceptions import TelegramForbiddenError
+from aiogram.exceptions import TelegramBadRequest, TelegramForbiddenError
 from aiogram.methods import TelegramMethod
 from aiogram.types import (
     BotDescription,
@@ -20,6 +20,7 @@ from aiogram.types import (
     BotShortDescription,
     Chat,
     ChatMemberAdministrator,
+    File,
     ForumTopic,
     Message,
     MessageId,
@@ -61,12 +62,16 @@ class MockedSession(BaseSession):
         self.forbidden: set[int] = set()
         self.webhook_url = ""
         self.bot_rights: dict[str, bool] = {}
+        self.files: dict[str, bytes] = {}  # file_id -> вміст
+        self.not_a_photo = False
 
     async def close(self) -> None:
         return None
 
-    async def stream_content(self, *args: Any, **kwargs: Any):  # pragma: no cover
-        yield b""
+    async def stream_content(self, url: str, *args: Any, **kwargs: Any):
+        content = self.files[url.rpartition("/")[2]]
+        for i in range(0, len(content), 4):
+            yield content[i:i + 4]
 
     async def make_request(self, bot: Bot, method: TelegramMethod, timeout: int | None = None) -> Any:
         self.requests.append(method)
@@ -77,6 +82,27 @@ class MockedSession(BaseSession):
         if name == "SendMessage":
             return Message(message_id=next(self._ids), date=datetime.now(UTC),
                            chat=Chat(id=chat_id, type="private"), text=method.text)
+        if name in ("SendPhoto", "SendDocument", "SendVideo", "SendAudio"):
+            kind = name[4:].lower()
+            if kind == "photo" and self.not_a_photo:
+                raise TelegramBadRequest(method=method, message="Bad Request: PHOTO_INVALID_DIMENSIONS")
+            file = getattr(method, kind)
+            content = b"".join([chunk async for chunk in file.read(bot)])
+            file_id = f"sent{next(self._ids)}"
+            self.files[file_id] = content
+            data = {"file_id": file_id, "file_unique_id": file_id, "file_size": len(content)}
+            if kind == "photo":
+                media: Any = [data | {"width": 90, "height": 60}, data | {"width": 900, "height": 600}]
+            elif kind == "document":
+                media = data | {"file_name": file.filename, "mime_type": "application/octet-stream"}
+            else:
+                media = data | {"width": 640, "height": 480, "duration": 5, "mime_type": "video/mp4" if kind == "video" else "audio/mpeg"}
+            return Message.model_validate({"message_id": next(self._ids), "date": int(datetime.now(UTC).timestamp()),
+                                           "chat": {"id": chat_id, "type": "private"}, "caption": method.caption, kind: media})
+        if name == "GetFile":
+            if method.file_id not in self.files:
+                raise TelegramBadRequest(method=method, message="Bad Request: wrong file_id or the file is temporarily unavailable")
+            return File(file_id=method.file_id, file_unique_id="u", file_size=len(self.files[method.file_id]), file_path=f"documents/{method.file_id}")
         if name == "CopyMessage":
             return MessageId(message_id=next(self._ids))
         if name == "CreateForumTopic":
@@ -130,8 +156,9 @@ async def env(tmp_path, monkeypatch, frozen_time) -> AsyncGenerator[dict, None]:
     pg_url = os.environ.get("TEST_DATABASE_URL")
     monkeypatch.setenv("DATABASE_URL", pg_url or f"sqlite+aiosqlite:///{(tmp_path / 'test.db').as_posix()}")
     get_settings.cache_clear()
-    from app.services import runtime, texts_store
+    from app.services import events, runtime, texts_store
 
+    monkeypatch.setattr(events, "STRICT", True)  # помилка в описі події — помилка тесту
     runtime.reset()
     texts_store.reset_all()
     init_engine()
