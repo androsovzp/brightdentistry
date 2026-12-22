@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
-  Archive, ArrowDown, Check, ChevronLeft, Compass, CornerUpRight, Loader2, RotateCcw, Sparkles, User, UserCheck,
+  Archive, ArrowDown, Check, ChevronLeft, Compass, CornerUpRight, Loader2, RotateCcw, Sparkles, Undo2, User, UserCheck,
 } from 'lucide-react';
 import { ActionMenu, Avatar, IconButton, StatusBadge } from '../components/ui.jsx';
 import { FILE_LIMIT, FILES_LIMIT, formatSize, isForeign, statusOf, waitingSince } from '../lib/dialogs.js';
@@ -31,7 +31,7 @@ function Message({ api, item, ctx, blocked, canResend, onResend }) {
   const failed = item.delivery === 'failed';
   const author = item.staffId === ctx.meId ? `Ви · ${ctx.staffById[ctx.meId].name}` : ctx.staffById[item.staffId]?.name;
   return (
-    <div className={`msg ${mine ? 'msg-team' : 'msg-patient'} ${failed ? 'msg-failed' : ''}`}>
+    <div className={`msg ${mine ? 'msg-team' : 'msg-patient'} ${failed ? 'msg-failed' : ''} ${item.delivery === 'deleted' ? 'opacity-70' : ''}`}>
       {mine ? <p className="msg-author">{author}</p> : <span className="sr-only">Пацієнт:</span>}
       {item.media && <Attachment api={api} item={item} />}
       {item.text && <p className="whitespace-pre-wrap break-words">{item.text}</p>}
@@ -39,6 +39,7 @@ function Message({ api, item, ctx, blocked, canResend, onResend }) {
         {formatTime(item.at)}
         {item.delivery === 'ok' && <><Check size={14} aria-hidden="true" />Доставлено</>}
         {item.delivery === 'sending' && <><Loader2 size={14} aria-hidden="true" className="animate-spin" />Надсилається</>}
+        {item.delivery === 'deleted' && <><Undo2 size={14} aria-hidden="true" />Відкликано в пацієнта</>}
       </p>
       {failed && (
         <div className="mt-1 flex flex-wrap items-center gap-2 border-t border-status-error-line pt-1.5 text-small font-bold text-status-error">

@@ -9,8 +9,8 @@ from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.clock import now_utc
-from app.db.models import CcPatient, Staff, TgUser
-from app.services import events, linking, panel, traffic
+from app.db.models import CcPatient, Staff, SupportDialog, TgUser
+from app.services import events, linking, panel, threads, traffic
 from app.services import staff as staff_svc
 from app.services.notify import notify_staff
 from app.services.staff import active_staff
@@ -33,6 +33,14 @@ async def start_deep_link(message: Message, command: CommandObject, session: Asy
 
         await send_login(message, session, staff)
         return
+    dialog_id = payload.removeprefix(threads.START_PREFIX)
+    if staff and payload != dialog_id and dialog_id.isdecimal() and len(dialog_id) < 10:
+        from app.tg.routers.admin.messages import render_dialog
+
+        if dialog := await session.get(SupportDialog, int(dialog_id)):
+            await state.set_state(None)
+            await render_dialog(message, session, dialog, staff)
+            return
     if payload.startswith(staff_svc.STAFF_INVITE_PREFIX):
         member, token = await staff_svc.consume_staff_invite(session, payload, tg_user)
         if member is None:

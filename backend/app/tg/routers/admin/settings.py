@@ -14,7 +14,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import Staff, TgUser
-from app.services import runtime
+from app.services import runtime, threads
 from app.services import staff as staff_svc
 from app.services.notify import notify_staff
 from app.services.staff import active_staff
@@ -74,6 +74,7 @@ async def render_home(event: CallbackQuery | Message, session: AsyncSession, not
         *[[btn(f"{runtime.FLAGS[n]}: {ON if runtime.flag(n) else OFF}", _flag_cb(n))]
           for n in ("auto_reminders_enabled", "surveys_enabled", "cliniccards_write_enabled", "phone_autoconfirm_single")],
         [btn("🌍 Відкрити бот для всіх" if test_mode else "🧪 Повернути тестовий режим", _flag_cb("patient_send_restricted"))],
+        [btn(f"💬 Група з гілками: {'підключено' if threads.group_id() else 'не підключено'}", SetCb(a="grp"))],
         [btn(f"👥 Працівники ({n_staff})", SetCb(a="staff")), btn("📝 Тексти бота", TxCb(a="home"))],
     ]
     await show(event, text, nav(*rows))
@@ -117,6 +118,43 @@ async def toggle(cb: CallbackQuery, callback_data: SetCb, session: AsyncSession,
     await _notify_heads(cb.bot, session, staff, what)
     await cb.answer("Збережено")
     await render_home(cb, session, note=f"✅ {what[:1].upper() + what[1:]}")
+
+
+# ---------------------------------------------------------------- група з гілками
+@router.callback_query(SetCb.filter(F.a == "grp"))
+async def group(cb: CallbackQuery, staff: Staff) -> None:
+    await cb.answer()
+    if not _deny(staff):
+        await render_group(cb)
+
+
+async def render_group(cb: CallbackQuery) -> None:
+    title = "💬 <b>Група з гілками</b>\n\n"
+    if threads.group_id():
+        await show(cb, title + f"Підключено: <b>{esc(runtime.value(runtime.SUPPORT_GROUP_TITLE, ''))}</b>\n\n"
+                               "Кожен пацієнт має свою гілку. Учасники групи бачать усі розмови.\n"
+                               "Щоб перейти в іншу групу, надішліть у ній <code>/connect</code>.",
+                   nav([btn("🚫 Вимкнути", SetCb(a="grpoff"))], [btn("↩️ До налаштувань", SetCb(a="home"))], back=None))
+        return
+    await show(cb, title + "Розмови з пацієнтами можна вести в спільній групі: одна гілка — один пацієнт.\n\n"
+                           "1. Створіть групу й увімкніть у ній «Теми».\n"
+                           "2. Додайте бота адміністратором із правами «Керування темами», «Видалення повідомлень» "
+                           "і «Блокування користувачів».\n"
+                           "3. Надішліть у групі <code>/connect</code>.\n\n"
+                           "Додавайте лише працівників: учасники бачать усі розмови.",
+               nav([btn("↩️ До налаштувань", SetCb(a="home"))], back=None))
+
+
+@router.callback_query(SetCb.filter(F.a == "grpoff"))
+async def group_off(cb: CallbackQuery, session: AsyncSession, staff: Staff) -> None:
+    if _deny(staff):
+        await cb.answer()
+        return
+    if threads.group_id():
+        await threads.disconnect(session, staff.tg_user_id)
+        await _notify_heads(cb.bot, session, staff, "вимкнено групу з гілками. Розмови — в адмінці, «💬 Повідомлення»")
+    await cb.answer("Вимкнено")
+    await render_group(cb)
 
 
 # ---------------------------------------------------------------- тестувальники
@@ -332,12 +370,14 @@ async def member_off(cb: CallbackQuery, callback_data: SetCb, session: AsyncSess
         await cb.answer(error, show_alert=True)
         return
     await cb.answer("Доступ вимкнено")
+    removed = await threads.remove_member(cb.bot, m.tg_user_id)
     try:
         await cb.bot.delete_my_commands(scope=BotCommandScopeChat(chat_id=m.tg_user_id))
     except TelegramAPIError:
         pass
     await _notify_heads(cb.bot, session, staff, f"вимкнено доступ: {esc(m.signature)}")
-    await render_staff(cb, session, note=f"🚫 Доступ для {esc(m.signature)} вимкнено")
+    await render_staff(cb, session, note=f"🚫 Доступ для {esc(m.signature)} вимкнено" + (
+        "" if removed else "\n⚠️ Видаліть цю людину з групи з гілками вручну: у бота не вийшло"))
 
 
 @router.callback_query(SetCb.filter(F.a == "sig"))

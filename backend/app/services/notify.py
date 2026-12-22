@@ -69,7 +69,7 @@ async def may_message(session: AsyncSession, tg_user_id: int, purpose: Purpose) 
 async def send_to_patient(bot: Bot, session: AsyncSession, tg_user_id: int, text: str,
                           reply_markup: InlineKeyboardMarkup | None = None, purpose: Purpose = "reply",
                           send: Callable[[], Awaitable[Any]] | None = None) -> SendResult:
-    """send — надіслати не text, а щось інше (фото, документ); помилки обробляються так само."""
+    """send — надіслати не text, а щось інше (фото, документ, голосове); помилки обробляються так само."""
     reason = await may_message(session, tg_user_id, purpose)
     if reason:
         return SendResult(False, error=reason)

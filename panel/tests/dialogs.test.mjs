@@ -38,6 +38,9 @@ test('відповідь у нічийній розмові бере її на �
   assert.equal(d.awaitingReply, false);
   assert.equal(rowBadge(d), 'in_work');
   assert.equal(previewText(d, 1, {}), 'Ви: Так, можна');
+  // Відкликана в групі з гілками відповідь — не збій доставки
+  const withdrawn = { ...d, items: d.items.map((i, n) => (n === d.items.length - 1 ? { ...i, delivery: 'deleted' } : i)) };
+  assert.equal(rowBadge(withdrawn), 'in_work');
 });
 
 test('пацієнт написав, поки відповідь надсилалася: розмова далі чекає', async () => {

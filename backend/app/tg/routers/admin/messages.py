@@ -6,13 +6,13 @@ import statistics
 from aiogram import F, Router
 from aiogram.exceptions import TelegramAPIError
 from aiogram.fsm.context import FSMContext
-from aiogram.types import CallbackQuery, Message
+from aiogram.types import CallbackQuery, InlineKeyboardButton, Message
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.clock import fmt_dt_short
 from app.db.models import PatientLink, Staff, SupportDialog, SupportMessage, TgUser
-from app.services import support, traffic
+from app.services import support, threads, traffic
 from app.services.notify import describe_error
 from app.services.staff import active_staff, duty_staff
 from app.services.support import QUEUES, esc
@@ -75,6 +75,8 @@ def _history_line(m: SupportMessage, author: Staff | None) -> str:
     line = f"🩷 <b>{when} {who}:</b> {body}"
     if m.delivery_status == "failed":
         line += f"\n   ⚠️ Не доставлено: {esc(m.delivery_error)}"
+    elif m.delivery_status == "deleted":
+        line += "\n   ↩️ Відкликано: пацієнт цього не бачить"
     return line
 
 
@@ -106,6 +108,8 @@ async def render_dialog(event: CallbackQuery | Message, session: AsyncSession, d
         return DlgActCb(a=a, d=dialog.id, s=leader or 0, m=last_in)
 
     rows = []
+    if url := threads.dialog_link(dialog):
+        rows.append([InlineKeyboardButton(text="💬 Гілка в групі", url=url)])
     first = []
     if leader != staff.id:
         first.append(btn("✋ Взяти собі" if leader else "✋ Взяти", act("take")))

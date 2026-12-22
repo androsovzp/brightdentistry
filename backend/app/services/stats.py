@@ -240,7 +240,9 @@ async def _team(session: AsyncSession, span: Span) -> list[dict]:
         mine = [r for r in replies if r.staff_id == s.id]
         marks = [e for e in acts if e.staff_id == s.id and e.name == "call.mark"]
         tasks = [e for e in acts if e.staff_id == s.id and e.name == "task.action"]
-        panel = sum(1 for r in mine if r.request_id) + len(marks) + sum(1 for e in tasks if e.props.get("via") == "panel")
+        # request_id є у відповідей із панелі й з групи з гілками; з групи — «tg:…» (tg/routers/threads.py)
+        panel = (sum(1 for r in mine if r.request_id and not r.request_id.startswith("tg:")) + len(marks)
+                 + sum(1 for e in tasks if e.props.get("via") == "panel"))
         total = len(mine) + len(marks) + len(tasks)
         if total or s.active:
             rows.append({"name": s.signature, "active": s.active, "replies": len(mine), "calls": len(marks),

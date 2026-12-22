@@ -62,6 +62,15 @@ class DlgActCb(CallbackData, prefix="da"):
     x: int = 0  # to: кому передати
 
 
+class ThreadCb(CallbackData, prefix="th"):
+    """Кнопка в гілці групи. s — хто вів розмову, коли кнопку показали; m — останнє повідомлення над нею."""
+    a: str  # take | ho | to | back | close | force (взяти й надіслати) | undo (відкликати повідомлення m…x)
+    d: int
+    s: int = 0
+    m: int = 0
+    x: int = 0  # to: кому передати
+
+
 class PatCb(CallbackData, prefix="pt"):
     a: str  # list | card | write | hist | visits | notes | addnote | delnote | tags | tag | pref | prefset
     #        invite | linkchat | linkto | search | tagf
@@ -108,7 +117,7 @@ class TrCb(CallbackData, prefix="tr"):
 
 
 class SetCb(CallbackData, prefix="st"):
-    a: str  # home | flag | flagok | launch | testers | tdel | tadd | staff | sm | inv | invr | sig | role | duty | off | offok | txt
+    a: str  # home | flag | flagok | grp | grpoff | launch | testers | tdel | tadd | staff | sm | inv | invr | sig | role | duty | off | offok | txt
     x: str = ""  # flag, flagok — назва; duty, txt — «1» увімкнути, «0» вимкнути
     i: int = 0  # flag, flagok — 1 увімкнути, 2 вимкнути; решта — staff.id
 

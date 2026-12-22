@@ -15,7 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.clock import now_utc
 from app.db.helpers import insert_ignore
 from app.db.models import Staff, SupportDialog, SupportEvent, SupportMessage, TgUser
-from app.services import catalog, media
+from app.services import catalog, media, runtime
 from app.services.notify import SendResult, notify_staff, send_to_patient
 from app.services.staff import fallback_recipients
 from app.services.users import patient_label_for_user
@@ -30,6 +30,7 @@ QUEUES = {
     "closed": "✅ Закриті",
 }
 PAGE = 8
+TOUCHED = "touched_dialogs"  # session.info: розмови, які після commit треба оновити в групі
 
 
 @dataclass
@@ -65,6 +66,13 @@ async def get_or_create_dialog(session: AsyncSession, tg_user_id: int) -> Suppor
 async def lock_dialog(session: AsyncSession, dialog_id: int) -> SupportDialog | None:
     """Свіжий стан розмови під блокуванням: двоє, що натиснули одночасно, проходять по черзі."""
     return await session.get(SupportDialog, dialog_id, with_for_update=True, populate_existing=True)
+
+
+def touch(session: AsyncSession, dialog: SupportDialog) -> None:
+    """Розмова змінилася: після commit services/threads.py оновить її гілку в групі. Рядок має бути заблокований."""
+    if runtime.value(runtime.SUPPORT_GROUP):
+        dialog.thread_rev = (dialog.thread_rev or 0) + 1
+        session.info.setdefault(TOUCHED, set()).add(dialog.id)
 
 
 def leader_id(dialog: SupportDialog) -> int | None:
@@ -128,7 +136,7 @@ async def patient_message(session: AsyncSession, bot: Bot, user: TgUser, text: s
         _start_episode(dialog)
         await _event(session, dialog, "reopened")
     if new_episode or not dialog.topic:
-        dialog.topic = preview(topic_hint or text or _media_label(media_type), 60)
+        dialog.topic = preview(topic_hint or text or media_label(media_type), 60)
     dialog.awaiting_reply = True
     dialog.last_in_at = now
 
@@ -137,21 +145,26 @@ async def patient_message(session: AsyncSession, bot: Bot, user: TgUser, text: s
         if dialog.offhours_notice_at is None or now - dialog.offhours_notice_at > timedelta(hours=8):
             dialog.offhours_notice_at = now
             offhours = texts.SUPPORT_OFFHOURS.format(when=catalog.next_open_text())
+    touch(session, dialog)
     await session.commit()  # повідомлення збережено, навіть якщо сповістити працівників не вийде
 
-    await _notify_new_message(session, bot, dialog, user, msg_id, text or _media_label(media_type))
+    await _notify_new_message(session, bot, dialog, user, msg_id, text or media_label(media_type))
     return Intake(dialog, msg_id, new_episode, offhours)
 
 
-def _media_label(media_type: str | None) -> str:
+def media_label(media_type: str | None) -> str:
     return {"photo": "📷 Фото", "document": "📎 Документ", "voice": "🎤 Голосове", "video": "🎬 Відео",
             "video_note": "🎬 Відеоповідомлення", "audio": "🎵 Аудіо", "sticker": "Стікер"}.get(media_type or "", "Вкладення")
 
 
-def open_dialog_kb(dialog_id: int):
+def open_dialog_kb(dialog: SupportDialog):
+    from app.services import threads  # threads спирається на цей модуль
+
     kb = InlineKeyboardBuilder()
-    kb.button(text="💬 Відкрити діалог", callback_data=DlgCb(a="open", d=dialog_id))
-    return kb.as_markup()
+    if url := threads.dialog_link(dialog):
+        kb.button(text="💬 Гілка в групі", url=url)
+    kb.button(text="⚙️ Відкрити в боті" if url else "💬 Відкрити діалог", callback_data=DlgCb(a="open", d=dialog.id))
+    return kb.adjust(1).as_markup()
 
 
 async def _notify_new_message(session: AsyncSession, bot: Bot, dialog: SupportDialog, user: TgUser,
@@ -165,8 +178,13 @@ async def _notify_new_message(session: AsyncSession, bot: Bot, dialog: SupportDi
     if not recipients:
         recipients = await fallback_recipients(session)
     label = await patient_label_for_user(session, user)
+    if runtime.value(runtime.SUPPORT_GROUP):
+        from app.services import threads
+
+        await threads.ready(dialog.id)
+        await session.refresh(dialog)  # гілку могли щойно створити
     body = f"💬 <b>Нове повідомлення</b> ({who})\n👤 {esc(label)}\n\n«{esc(preview(text, 300))}»"
-    await notify_staff(bot, session, f"msg:{msg_id}", [s.tg_user_id for s in recipients], body, open_dialog_kb(dialog.id))
+    await notify_staff(bot, session, f"msg:{msg_id}", [s.tg_user_id for s in recipients], body, open_dialog_kb(dialog))
 
 
 # ---------------------------------------------------------------- дії працівників
@@ -179,6 +197,7 @@ async def take(session: AsyncSession, dialog: SupportDialog, staff: Staff) -> bo
         _start_episode(dialog)
     dialog.status = "in_work"
     await _event(session, dialog, "taken", actor_staff_id=staff.id, from_staff_id=prev, to_staff_id=staff.id)
+    touch(session, dialog)
     return True
 
 
@@ -193,6 +212,7 @@ async def reply(session: AsyncSession, bot: Bot, dialog: SupportDialog, staff: S
     session.add(SupportMessage(
         dialog_id=dialog.id, direction="out", staff_id=staff.id, tg_message_id=result.message_id, text=text,
         delivery_status="ok" if result.ok else "failed", delivery_error=result.error))
+    touch(session, dialog)
     if not result.ok:
         await _event(session, dialog, "delivery_failed", actor_staff_id=staff.id, meta={"error": result.error})
         return result
@@ -220,15 +240,17 @@ async def _answered(session: AsyncSession, dialog: SupportDialog, staff_id: int)
 
 
 async def queue_reply(session: AsyncSession, dialog: SupportDialog, staff: Staff, text: str, request_id: str, *,
-                      media_type: str | None = None, media_meta: dict | None = None) -> int | None:
-    """Відповідь із панелі, крок 1: записати й узяти розмову. Після commit — deliver_reply.
+                      media_type: str | None = None, media_meta: dict | None = None,
+                      thread_msg_id: int | None = None) -> int | None:
+    """Відповідь із панелі або гілки, крок 1: записати й узяти розмову. Після commit — deliver_reply.
 
     None — цей запит уже був (зв'язок обірвався, і панель повторила): вдруге не надсилаємо.
     """
     now = now_utc()  # в історії «взято в роботу» стоїть перед відповіддю
     msg_id = await insert_ignore(session, SupportMessage, {
         "dialog_id": dialog.id, "direction": "out", "staff_id": staff.id, "text": text,
-        "delivery_status": "sending", "request_id": request_id, "media_type": media_type, "media_meta": media_meta}, ["request_id"])
+        "delivery_status": "sending", "request_id": request_id, "media_type": media_type, "media_meta": media_meta,
+        "thread_msg_id": thread_msg_id}, ["request_id"])
     if msg_id is None:
         return None
     if dialog.status == "closed":
@@ -237,13 +259,14 @@ async def queue_reply(session: AsyncSession, dialog: SupportDialog, staff: Staff
         prev, dialog.assignee_staff_id = dialog.assignee_staff_id, staff.id
         await _event(session, dialog, "taken", actor_staff_id=staff.id, from_staff_id=prev, to_staff_id=staff.id, created_at=now)
     dialog.status = "in_work"
+    touch(session, dialog)
     await session.flush()
     return msg_id
 
 
 async def deliver_reply(session: AsyncSession, bot: Bot | None, message_id: int, last_seen: int | None,
-                        send: Callable[[], Awaitable[Any]] | None = None) -> None:
-    """Відповідь із панелі, крок 2: надіслати й записати результат. bot=None — Telegram вимкнено (локальний запуск).
+                        send: Callable[[], Awaitable[Any]] | None = None) -> SendResult:
+    """Відповідь із панелі або гілки, крок 2: надіслати й записати результат. bot=None — Telegram вимкнено (локальний запуск).
 
     last_seen — останнє повідомлення пацієнта, яке бачив автор відповіді: на новіші він ще не відповів.
     """
@@ -253,15 +276,29 @@ async def deliver_reply(session: AsyncSession, bot: Bot | None, message_id: int,
               if bot else SendResult(False, error="Telegram вимкнено (локальний запуск)"))
     # Поки надсилали, пацієнт міг написати, а колега — закрити розмову: беремо свіжий стан
     await session.refresh(dialog, with_for_update=True)
+    touch(session, dialog)
     msg.tg_message_id = result.message_id
     if sent := media.describe(result.message):  # тепер файл у Telegram, і панель може його відкрити
         msg.media_type, msg.media_meta = media.kind_of(result.message), {**(msg.media_meta or {}), **sent}
     msg.delivery_status, msg.delivery_error = ("ok", None) if result.ok else ("failed", result.error)
     if not result.ok:
         await _event(session, dialog, "delivery_failed", actor_staff_id=msg.staff_id, meta={"error": result.error})
-        return
+        return result
     await _answered(session, dialog, msg.staff_id)
     dialog.awaiting_reply = dialog.awaiting_reply and await wrote_after(session, dialog.id, last_seen)
+    return result
+
+
+async def withdraw(session: AsyncSession, dialog: SupportDialog, staff: Staff, messages: list[SupportMessage]) -> None:
+    """Відповіді видалено в пацієнта. Якщо інших після його повідомлення не було — розмова знову чекає."""
+    for m in messages:
+        m.delivery_status = "deleted"
+    await _event(session, dialog, "withdrawn", actor_staff_id=staff.id, meta={"messages": [m.id for m in messages]})
+    answered = await session.scalar(select(func.max(SupportMessage.id)).where(
+        SupportMessage.dialog_id == dialog.id, SupportMessage.direction == "out", SupportMessage.delivery_status == "ok")) or 0
+    if dialog.status != "closed" and await wrote_after(session, dialog.id, answered):
+        dialog.awaiting_reply = True
+    touch(session, dialog)
 
 
 async def handover(session: AsyncSession, bot: Bot | None, dialog: SupportDialog, actor: Staff, to: Staff) -> bool:
@@ -273,10 +310,11 @@ async def handover(session: AsyncSession, bot: Bot | None, dialog: SupportDialog
         _start_episode(dialog)
     dialog.status = "in_work"
     ev = await _event(session, dialog, "handed_over", actor_staff_id=actor.id, from_staff_id=prev, to_staff_id=to.id)
+    touch(session, dialog)
     user = await session.get(TgUser, dialog.tg_user_id)
     label = await patient_label_for_user(session, user) if user else f"ID {dialog.tg_user_id}"
     body = f"🔁 <b>Вам передали діалог</b>\n👤 {esc(label)}\nТема: {esc(dialog.topic)}\nПередав(ла): {esc(actor.signature)}"
-    await notify_staff(bot, session, f"handover:{ev.id}", [to.tg_user_id], body, open_dialog_kb(dialog.id))
+    await notify_staff(bot, session, f"handover:{ev.id}", [to.tg_user_id], body, open_dialog_kb(dialog))
     return True
 
 
@@ -287,6 +325,7 @@ async def close(session: AsyncSession, dialog: SupportDialog, staff: Staff) -> b
     dialog.closed_at = now_utc()
     dialog.awaiting_reply = False
     await _event(session, dialog, "closed", actor_staff_id=staff.id)
+    touch(session, dialog)
     return True
 
 

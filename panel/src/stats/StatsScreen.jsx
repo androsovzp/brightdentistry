@@ -415,7 +415,7 @@ function Team({ data }) {
         empty="За період дій команди немає"
         rows={data.team.map((t) => [t.name, <>{t.name}{!t.active && sub('доступ вимкнено')}</>, formatInt(t.replies), formatInt(t.calls), formatInt(t.tasks), formatValue('pct', t.panelShare)])}
       />
-      <p className="text-micro font-medium text-ink-muted">«Через панель» — частка відповідей, відміток дзвінків і завдань, зроблених у вебпанелі, а не в боті.</p>
+      <p className="text-micro font-medium text-ink-muted">«Через панель» — частка відповідей, відміток дзвінків і завдань, зроблених у вебпанелі, а не в боті чи групі з гілками.</p>
     </Card>
   );
 }

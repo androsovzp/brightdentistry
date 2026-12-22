@@ -102,6 +102,9 @@ async def seed() -> None:
             SupportEvent(dialog_id=dialog.id, kind="first_response", created_at=kyiv(12, 5, 21), meta={"seconds": 3600}),
             SupportMessage(dialog_id=dialog.id, direction="out", staff_id=admin_id, text="…", request_id="k1", created_at=kyiv(12, 1, 10, 10)),
             SupportMessage(dialog_id=dialog.id, direction="out", staff_id=admin_id, text="…", created_at=kyiv(12, 2, 10, 30)),
+            # з групи з гілками — не панель
+            SupportMessage(dialog_id=dialog.id, direction="out", staff_id=admin_id, text="…", request_id="tg:-100:5",
+                           created_at=kyiv(12, 2, 11)),
         ])
 
 
@@ -153,7 +156,7 @@ async def test_every_number_on_made_up_data(env, head):
     assert data["shop"] == {"orders": 1, "revenue": 500, "delivery": {"nova_poshta": 1}, "payment": {"prepayment": 1},
                             "top": [{"label": "Паста", "qty": 2, "sum": 500}]}
     admin_row = next(r for r in data["team"] if r["calls"])
-    assert (admin_row["replies"], admin_row["calls"], admin_row["tasks"], admin_row["panelShare"]) == (2, 2, 1, 60.0)
+    assert (admin_row["replies"], admin_row["calls"], admin_row["tasks"], admin_row["panelShare"]) == (3, 2, 1, 50.0)
 
     day = next(r for r in data["trend"] if r["d"] == "2026-12-01")
     assert (data["bucket"], len(data["trend"])) == ("day", 30)

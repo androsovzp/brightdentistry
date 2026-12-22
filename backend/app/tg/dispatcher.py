@@ -22,7 +22,7 @@ log = logging.getLogger("bot")
 _BOT: Bot | None = None
 _DP: Dispatcher | None = None
 
-ALLOWED_UPDATES = ["message", "callback_query", "my_chat_member"]
+ALLOWED_UPDATES = ["message", "edited_message", "callback_query", "my_chat_member"]
 
 
 def get_bot() -> Bot:
@@ -47,14 +47,14 @@ def set_bot(bot: Bot | None) -> None:
 
 
 def build_dispatcher() -> Dispatcher:
-    from app.tg.routers import admin, booking, feedback, info, patient_flows, profile, start, support, visits
+    from app.tg.routers import admin, booking, feedback, info, patient_flows, profile, start, support, threads, visits
 
     # Апдейти однієї людини обробляються по черзі (подвійне натискання не дає гонки), різних — паралельно
     dp = Dispatcher(storage=SqlStorage(), events_isolation=SimpleEventIsolation())
     dp.update.outer_middleware(DbSessionMiddleware())
     dp.update.outer_middleware(AppContextMiddleware())
     # Порядок важливий: перший роутер із відповідним обробником отримує апдейт
-    for r in (start.router, admin.router, info.router, booking.router, profile.router, visits.router, patient_flows.router,
+    for r in (threads.router, start.router, admin.router, info.router, booking.router, profile.router, visits.router, patient_flows.router,
               feedback.router, support.router):
         dp.include_router(r)
     return dp
