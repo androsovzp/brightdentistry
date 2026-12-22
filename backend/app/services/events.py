@@ -50,8 +50,12 @@ EVENTS: dict[str, Spec] = {
     "call.cc": _spec("Запис «Підтверджено» в ClinicCards", "result"),
     "task.action": _spec("Дія із завданням черги дзвінків", "action", "reason", "via"),
     # Панель
-    "panel.login": _spec("Вхід у вебпанель"),
+    "panel.login": _spec("Вхід у вебпанель", "device"),
+    "panel.logout": _spec("Вихід із вебпанелі"),
+    "panel.revoke": _spec("Головний адміністратор завершив чужий сеанс", "target"),
     "panel.view": _spec("Відкрито розділ вебпанелі", "section"),
+    # Журнал доступу: хто відкривав і змінював картки пацієнтів у панелі (без змісту — лише що саме зроблено)
+    "panel.patient": _spec("Картка пацієнта у вебпанелі", "action", "kind", "request"),
 }
 
 # Дрібні події, які чистимо через EVENTS_KEEP_DAYS; решту тримаємо, поки клініка не вирішить інакше

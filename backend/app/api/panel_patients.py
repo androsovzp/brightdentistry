@@ -13,6 +13,7 @@ from app.api.panel_sources import _bot_username
 from app.config import get_settings
 from app.db.models import Staff
 from app.db.session import session_scope
+from app.services import panel_audit
 from app.services import panel_patients as pp
 from app.tg.dispatcher import bot_or_none
 
@@ -61,6 +62,7 @@ class LinkIn(BaseModel):
 async def link(request_id: int, body: LinkIn, me: Me) -> dict:
     async with acting(me) as (session, staff):
         done = await pp.confirm(session, bot_or_none(), request_id, body.patient, body.relation, staff)
+        await panel_audit.track_patient(session, me, body.patient, "link", request=request_id)
     return {"done": done}
 
 
@@ -72,6 +74,7 @@ class CloseIn(BaseModel):
 async def close(request_id: int, body: CloseIn, me: Me) -> dict:
     async with acting(me) as (session, staff):
         await pp.close(session, bot_or_none(), request_id, body.result, staff)
+        await panel_audit.track_patient(session, me, None, "reject" if body.result == "rejected" else "close", request=request_id)
     return OK
 
 
@@ -81,6 +84,7 @@ async def card(patient_id: PatientId, me: Me, if_none_match: Annotated[str, Head
     async with acting(me) as (session, staff):
         data = await pp.card(session, patient_id, staff)
         data["allTags"] = await pp.all_tags(session)
+        await panel_audit.track_patient(session, me, patient_id, "open")
     return etagged(data, if_none_match)
 
 
@@ -91,13 +95,16 @@ class NoteIn(BaseModel):
 @router.post("/{patient_id}/notes", **post)
 async def add_note(patient_id: PatientId, body: NoteIn, me: Me) -> dict:
     async with acting(me) as (session, staff):
-        return {"id": await pp.add_note(session, patient_id, body.text, staff)}
+        note_id = await pp.add_note(session, patient_id, body.text, staff)
+        await panel_audit.track_patient(session, me, patient_id, "note")
+    return {"id": note_id}
 
 
 @router.post("/{patient_id}/notes/{note_id}/delete", **post)
 async def delete_note(patient_id: PatientId, note_id: int, me: Me) -> dict:
     async with acting(me) as (session, staff):
         await pp.delete_note(session, patient_id, note_id, staff)
+        await panel_audit.track_patient(session, me, patient_id, "note_delete")
     return OK
 
 
@@ -117,6 +124,7 @@ class TagIn(BaseModel):
 async def tag(patient_id: PatientId, body: TagIn, me: Me) -> dict:
     async with acting(me) as (session, staff):
         await pp.set_tag(session, patient_id, staff, tag_id=body.tag, name=body.name, on=body.on)
+        await panel_audit.track_patient(session, me, patient_id, "tag")
     return OK
 
 
@@ -129,6 +137,7 @@ class ContactIn(BaseModel):
 async def contact(patient_id: PatientId, body: ContactIn, me: Me) -> dict:
     async with acting(me) as (session, staff):
         await pp.set_contact(session, patient_id, staff, channel=body.channel, time=body.time)
+        await panel_audit.track_patient(session, me, patient_id, "contact")
     return OK
 
 
@@ -139,4 +148,5 @@ async def invite(patient_id: PatientId, me: Me) -> dict:
         raise HTTPException(status_code=409, detail="telegram")
     async with acting(me) as (session, staff):
         raw = await pp.invite(session, patient_id, staff)
+        await panel_audit.track_patient(session, me, patient_id, "invite")
     return {"link": f"https://t.me/{username}?start={raw}", "hours": get_settings().invite_ttl_hours}

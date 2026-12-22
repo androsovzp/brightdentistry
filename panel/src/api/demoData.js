@@ -435,3 +435,38 @@ export const buildFeedback = (now) => [
   { id: 2, at: now - 20 * DAY, text: 'Було б добре бачити ціни на послуги в боті.', name: 'Андрій', username: null, patients: ['p12'], dialogId: 74 },
   { id: 1, at: now - 41 * DAY, text: 'Дякую!', name: 'Софія', username: null, patients: [], dialogId: null },
 ];
+
+// ── Журнал доступу ─────────────────────────────────────────
+// Вигадані сеанси й події працівників з STAFF. Пацієнти — картки p1–p34.
+export function buildAudit(now) {
+  const sessions = [
+    { id: 11, staffId: 1, device: 'Chrome · Windows', createdAt: now - 3 * HOUR, lastSeenAt: now - 2 * MIN, expiresAt: now + 9 * HOUR },
+    { id: 12, staffId: 2, device: 'Safari · iPhone', createdAt: now - 7 * HOUR, lastSeenAt: now - 40 * MIN, expiresAt: now + 5 * HOUR },
+    { id: 13, staffId: 4, device: 'Edge · Windows', createdAt: now - 26 * HOUR + 15 * HOUR, lastSeenAt: now - 5 * HOUR, expiresAt: now + HOUR },
+  ];
+  const rows = [];
+  let id = 500;
+  const add = (ago, staffId, event, extra = {}) => rows.push({ id: (id += 1), at: now - ago, staffId, event, ...extra });
+  add(2 * MIN, 1, 'patient', { action: 'open', patientId: 'p5' });
+  add(4 * MIN, 1, 'patient', { action: 'note', patientId: 'p5' });
+  add(6 * MIN, 1, 'view', { section: 'patients' });
+  add(30 * MIN, 2, 'patient', { action: 'link', patientId: 'p3', request: 7 });
+  add(32 * MIN, 2, 'view', { section: 'patients' });
+  add(41 * MIN, 2, 'patient', { action: 'open', tgOnly: true });
+  add(2 * HOUR, 1, 'view', { section: 'calls' });
+  add(3 * HOUR, 1, 'login', { device: 'Chrome · Windows' });
+  add(5 * HOUR, 4, 'view', { section: 'stats' });
+  add(5 * HOUR + 10 * MIN, 4, 'revoke', { target: 'Роман Колишній' });
+  add(6 * HOUR, 2, 'patient', { action: 'reject', request: 6 });
+  add(7 * HOUR, 2, 'login', { device: 'Safari · iPhone' });
+  add(11 * HOUR, 4, 'login', { device: 'Edge · Windows' });
+  add(DAY + 2 * HOUR, 3, 'patient', { action: 'tag', patientId: 'p12' });
+  add(DAY + 3 * HOUR, 3, 'patient', { action: 'open', patientId: 'p12' });
+  add(DAY + 4 * HOUR, 3, 'logout');
+  add(DAY + 9 * HOUR, 3, 'login', { device: 'Firefox · Linux' });
+  add(3 * DAY, 5, 'patient', { action: 'open', patientId: 'p20' });
+  add(3 * DAY + HOUR, 5, 'login', { device: 'Chrome · Android' });
+  add(12 * DAY, 1, 'patient', { action: 'invite', patientId: 'p9' });
+  add(40 * DAY, 2, 'patient', { action: 'contact', patientId: 'p30' });
+  return { sessions, rows };
+}

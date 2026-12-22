@@ -2,12 +2,13 @@
 // Екрани знають лише про методи нижче (перелік — у panel/README.md), тож замінити його на справжній можна без змін в екранах.
 import { ApiError, OfflineError } from './client.js';
 import {
-  buildCalls, buildDialogs, buildFeedback, buildLinkRequests, buildPatients, buildSources, buildStats, buildSurveys, buildTasks, buildTgOnly, DEMO_BOT, DEMO_TAGS,
+  buildAudit, buildCalls, buildDialogs, buildFeedback, buildLinkRequests, buildPatients, buildSources, buildStats, buildSurveys, buildTasks, buildTgOnly, DEMO_BOT, DEMO_TAGS,
   ME, nextId, SOURCES, sourceNumbers, STAFF,
 } from './demoData.js';
 import { PAGE_SIZE } from '../lib/patients.js';
 import { rangeError } from '../lib/stats.js';
 import { isLow, PAGE_SIZE as SURVEY_PAGE, summarize } from '../lib/surveys.js';
+import { PAGE_SIZE as AUDIT_PAGE, PERIODS as AUDIT_PERIODS } from '../lib/audit.js';
 import { dayKey } from '../lib/time.js';
 
 // Замість файлів із Telegram: намальована картинка й секунда тону
@@ -55,6 +56,7 @@ export function createDemoServer({ now = () => Date.now(), latency = 600 } = {})
   let tgOnly = buildTgOnly();
   let requests = buildLinkRequests(now());
   let tags = [...DEMO_TAGS];
+  let audit = buildAudit(now());
   const tomorrow = () => dayKey(now() + DAY_MS);
   const rowsOf = (key) => {
     if (!days.has(key)) days.set(key, buildCalls(key));
@@ -384,6 +386,43 @@ export function createDemoServer({ now = () => Date.now(), latency = 600 } = {})
         })),
       };
     },
+    async audit({ days = 7, staff = null, kind = '', page = 0 } = {}) {
+      guard();
+      await wait();
+      if (state.role !== 'head') throw new ApiError(403, 'head');
+      if (!AUDIT_PERIODS.some((p) => p.days === days)) throw new ApiError(400, 'period');
+      const from = dayKey(now() - (days - 1) * 86_400_000);
+      const kinds = { access: ['login', 'logout', 'revoke'], views: ['view'], patients: ['patient'] }[kind];
+      const rows = audit.rows.filter((r) => dayKey(r.at) >= from && (!staff || r.staffId === staff) && (!kinds || kinds.includes(r.event)));
+      const person = (id) => STAFF.find((x) => x.id === id);
+      return {
+        days, staffId: staff, kind, page, pageSize: AUDIT_PAGE, total: rows.length,
+        staff: STAFF.map(({ id, name, role, active }) => ({ id, name, role, active })).sort((a, b) => a.name.localeCompare(b.name, 'uk')),
+        sessions: audit.sessions.map((x) => ({
+          ...x, name: person(x.staffId).name, role: person(x.staffId).role, mine: x.staffId === state.meId, disabled: !person(x.staffId).active,
+        })),
+        rows: rows.slice(page * AUDIT_PAGE, (page + 1) * AUDIT_PAGE).map((r) => {
+          const p = r.patientId && people.find((x) => x.id === r.patientId);
+          return {
+            section: null, device: null, action: null, request: null, tgOnly: false, target: null, ...r,
+            staff: person(r.staffId)?.name ?? 'Невідомий працівник', patientId: p ? p.id : null, patient: p ? p.name : null,
+          };
+        }),
+      };
+    },
+    async endSession(id) {
+      guard();
+      await wait();
+      if (state.role !== 'head') throw new ApiError(403, 'head');
+      const target = audit.sessions.find((x) => x.id === id);
+      if (target?.staffId === state.meId) throw new ApiError(409, 'own');
+      if (!target) throw new ApiError(409, 'ended');
+      audit = {
+        sessions: audit.sessions.filter((x) => x !== target),
+        rows: [{ id: nextId(), at: now(), staffId: state.meId, event: 'revoke', target: STAFF.find((x) => x.id === target.staffId).name }, ...audit.rows],
+      };
+      return { ok: true };
+    },
     async linkRequests() {
       guard();
       await wait();
@@ -442,6 +481,7 @@ export function createDemoServer({ now = () => Date.now(), latency = 600 } = {})
         tgOnly = buildTgOnly();
         requests = buildLinkRequests(now());
         tags = [...DEMO_TAGS];
+        audit = buildAudit(now());
         set(initial());
       },
       toggle: (key) => set({ [key]: !state[key] }),

@@ -53,6 +53,7 @@ async def current_staff_id(token: Token = None) -> int:
         staff = await panel.session_staff(session, token)
         if staff is None or not staff.active:
             raise HTTPException(status_code=401, detail="session")
+        await panel.touch(session, token)
         return staff.id
 
 
@@ -85,10 +86,11 @@ async def get_session(token: Token = None) -> dict:
 
 
 @router.post("/login", dependencies=[Depends(same_site)])
-async def login(payload: LoginIn, response: Response, token: Token = None) -> dict:
+async def login(payload: LoginIn, response: Response, token: Token = None,
+                user_agent: Annotated[str, Header()] = "") -> dict:
     s = get_settings()
     async with session_scope() as session:
-        result = await panel.login(session, payload.code)
+        result = await panel.login(session, payload.code, panel.device_label(user_agent))
         if result is None:
             raise HTTPException(status_code=400, detail="bad code")
         await panel.logout(session, token)  # у цьому браузері міг лишитися вхід іншої людини

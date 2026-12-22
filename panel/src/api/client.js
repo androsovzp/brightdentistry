@@ -10,6 +10,8 @@ export class OfflineError extends Error {
 
 const REASON = {
   taken: 'розмову вже веде колега',
+  own: 'свій сеанс завершують кнопкою «Вийти»',
+  ended: 'цей сеанс уже завершено',
   changed: 'розмову щойно змінив колега',
   message: 'пацієнт щойно написав',
   staff: 'цей працівник більше не має доступу',
@@ -280,6 +282,8 @@ export function createServer(me, { onAuthLost = () => {} } = {}) {
     sources: (days) => cached(`/sources?days=${days}`),
     surveys: ({ days = 30, doctor = '', only = '', page = 0 } = {}) => cached(`/surveys?${new URLSearchParams({ days, doctor, only, page })}`),
     feedback: (page = 0) => cached(`/surveys/feedback?page=${page}`),
+    audit: ({ days = 7, staff = null, kind = '', page = 0 } = {}) => cached(`/audit?${new URLSearchParams({ days, kind, page, ...(staff ? { staff } : {}) })}`),
+    endSession: (id) => send(`/audit/sessions/${id}/end`),
     // Лише головному. Відповідь: { id }
     createSource: ({ category, label }) => send('/sources', { category, label }),
     // label, active — те, що змінюється; решту не передаємо
