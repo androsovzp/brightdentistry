@@ -1,7 +1,8 @@
 // Демо-сервер: тримає вигадані розмови в пам'яті й поводиться як майбутній бекенд.
 // Екрани знають лише про методи нижче (перелік — у panel/README.md), тож замінити його на справжній можна без змін в екранах.
 import { ApiError, OfflineError } from './client.js';
-import { buildCalls, buildDialogs, buildTasks, ME, nextId, SOURCES, STAFF } from './demoData.js';
+import { buildCalls, buildDialogs, buildStats, buildTasks, ME, nextId, SOURCES, STAFF } from './demoData.js';
+import { rangeError } from '../lib/stats.js';
 import { dayKey } from '../lib/time.js';
 
 // Замість файлів із Telegram: намальована картинка й секунда тону
@@ -183,6 +184,15 @@ export function createDemoServer({ now = () => Date.now(), latency = 600 } = {})
         ...t, status, assigneeId: state.meId, updatedAt: now(),
         outcome: status === 'in_progress' ? t.outcome : `${status === 'done' ? 'Виконано' : 'Відхилено'}: ${me}`,
       } : t));
+    },
+
+    // Статистика — лише головному адміністраторові, як на сервері (api/panel_stats.py)
+    async stats(from, to) {
+      guard();
+      await wait();
+      if (state.role !== 'head') throw new ApiError(403, 'head');
+      if (rangeError(from, to, dayKey(now()))) throw new ApiError(400, 'period');
+      return buildStats(from, to, dayKey(now()));
     },
 
     reconnect: () => set({ online: true }),

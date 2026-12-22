@@ -2,7 +2,7 @@
 
 Окремий вебзастосунок для адміністраторів бота. Магазин і бот від нього не залежать.
 
-**Стан:** вхід через Telegram, «Діалоги» і «Дзвінки» працюють зі справжніми даними бота. Решти розділів ще немає. Що вміє панель, описано для користувачів у [docs/panel.md](../docs/panel.md). Розміщення описане в `render.yaml`; як його ввімкнути — у [backend/README.md](../backend/README.md#панель-команди).
+**Стан:** вхід через Telegram, «Діалоги», «Дзвінки» і «Статистика» працюють зі справжніми даними бота. Решти розділів ще немає. Що вміє панель, описано для користувачів у [docs/panel.md](../docs/panel.md). Розміщення описане в `render.yaml`; як його ввімкнути — у [backend/README.md](../backend/README.md#панель-команди).
 
 ## Запуск
 
@@ -51,6 +51,7 @@ npm run build    # результат у panel/dist
 | `src/components/` | Каркас, меню, бейджі, вікна, сповіщення |
 | `src/dialogs/` | Екран «Діалоги»: черга, розмова, вкладення, поле відповіді, картка |
 | `src/calls/`, `src/lib/calls.js` | Екран «Дзвінки»: кому дзвонити на день, результат дзвінка, завдання черги дзвінків |
+| `src/stats/`, `src/lib/stats.js` | Екран «Статистика»: період, головні числа з порівнянням, графік, розділи, CSV |
 | `src/panel.css` | Класи панелі; кольори й розміри — зі спільного `styles/tokens.js` |
 
 Технології: React 18, Vite, Tailwind CSS 3, Lucide.
@@ -121,8 +122,9 @@ npm run build    # результат у panel/dist
 | `callingNow(visit)` | «Я дзвоню»: колеги бачать це 3 хвилини |
 | `refreshDay(day)` | Свіжий розклад дня з ClinicCards |
 | `callTasks(state)`, `taskAction(id, action)` | Завдання черги дзвінків: `active` або `done`; дії `take`, `grab`, `done`, `dismiss` |
+| `stats(from, to)` | Статистика за дні from–to включно: показники, динаміка, розділи (`report()` у `backend/app/services/stats.py`). Лише головному адміністраторові |
 
-Бекенд: `backend/app/api/panel_dialogs.py` і `panel_calls.py` (адреси), `services/panel_state.py` (знімок), `services/support.py` і `services/calls.py` (правила, спільні з ботом).
+Бекенд: `backend/app/api/panel_dialogs.py`, `panel_calls.py` і `panel_stats.py` (адреси), `services/stats.py` (обчислення статистики), `services/panel_state.py` (знімок), `services/support.py` і `services/calls.py` (правила, спільні з ботом).
 
 ## Правила, які легко зламати
 

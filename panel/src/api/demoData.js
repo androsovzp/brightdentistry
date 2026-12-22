@@ -187,3 +187,130 @@ export function buildTasks(now) {
     task(7, 'cancel', 'dismissed', 'Леся Ескізна', '380000000015', 0, 3000, ME, 'Відхилено: Вікторія Зразкова'),
   ];
 }
+
+// ── Статистика: числа вигадані, але сталі для того самого дня — період можна перемикати туди й назад ──
+const dayRandom = (key, salt) => {
+  let seed = [...`${key}${salt}`].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 2147483647, 11) || 1;
+  return (n) => { seed = (seed * 16807) % 2147483647; return seed % n; };
+};
+const STAT_DAY = 86_400_000;
+const statShift = (key, n) => new Date(Date.parse(`${key}T00:00:00Z`) + n * STAT_DAY).toISOString().slice(0, 10);
+const statDays = (from, to) => {
+  const out = [];
+  for (let d = from; d <= to; d = statShift(d, 1)) out.push(d);
+  return out;
+};
+
+// Один день: нові люди, активні, звернення, запити на запис
+function statDay(key, since) {
+  const rnd = dayRandom(key, 'd');
+  const weekend = [0, 6].includes(new Date(`${key}T00:00:00Z`).getUTCDay());
+  const events = key >= since;
+  return {
+    d: key,
+    newUsers: 2 + rnd(weekend ? 4 : 9),
+    activeUsers: events ? 14 + rnd(weekend ? 10 : 26) : 0,
+    dialogs: 1 + rnd(weekend ? 3 : 7),
+    bookings: events ? rnd(weekend ? 3 : 6) : 0,
+  };
+}
+
+function statTotals(from, to, since) {
+  const days = statDays(from, to).map((d) => statDay(d, since));
+  const sum = (k) => days.reduce((a, d) => a + d[k], 0);
+  const rnd = dayRandom(`${from}${to}`, 't');
+  const n = days.length;
+  return {
+    newUsers: sum('newUsers'),
+    activeUsers: Math.round(sum('activeUsers') * 0.45),
+    bookings: sum('bookings'),
+    coverage: 38 + rnd(140) / 10,
+    selfConfirmed: 52 + rnd(160) / 10,
+    noShow: 5 + rnd(50) / 10,
+    csat: 86 + rnd(100) / 10,
+    nps: 48 + rnd(30),
+    dialogs: sum('dialogs'),
+    firstResponse: 420 + rnd(900),
+    orders: Math.round(n * 0.6) + rnd(4),
+    revenue: (Math.round(n * 0.6) + rnd(4)) * (520 + rnd(300)),
+  };
+}
+
+// Журнал подій у демо ведеться 45 днів: за довший період видно попередження, як у житті
+export function buildStats(from, to, today) {
+  const since = statShift(today, -45);
+  const n = statDays(from, to).length;
+  const prevTo = statShift(from, -1);
+  const prevFrom = statShift(from, -n);
+  const now = statTotals(from, to, since);
+  const before = statTotals(prevFrom, prevTo, since);
+  const weekly = n >= 63;
+  const trend = [];
+  statDays(from, to).map((d) => statDay(d, since)).forEach((d) => {
+    const key = weekly ? statShift(d.d, -((new Date(`${d.d}T00:00:00Z`).getUTCDay() + 6) % 7)) : d.d;
+    const last = trend[trend.length - 1];
+    if (last?.d === key) ['newUsers', 'activeUsers', 'dialogs', 'bookings'].forEach((k) => { last[k] += d[k]; });
+    else trend.push({ ...d, d: key });
+  });
+  if (weekly) trend.forEach((t) => { t.activeUsers = Math.round(t.activeUsers * 0.5); });
+  const rnd = dayRandom(`${from}${to}`, 's');
+  const k = (x) => Math.max(0, Math.round(x * (n / 30)));
+  const sources = [
+    ['Instagram — профіль', 'organic', 0.3], ['Google Maps', 'organic', 0.2], ['Реклама в Instagram', 'paid', 0.18],
+    ['Рекомендація знайомих', 'recommendation', 0.12], ['QR у кріслі', 'entry', 0.08], ['Направлення лікаря', 'doctor', 0.05],
+  ].map(([label, category, part]) => {
+    const fresh = Math.round(now.newUsers * part);
+    return { label, category, new: fresh, linked: Math.round(fresh * (0.4 + rnd(30) / 100)), booked: Math.round(fresh * (0.1 + rnd(20) / 100)) };
+  });
+  const counted = sources.reduce((a, s) => a + s.new, 0);
+  sources.push({ label: 'Невідомо', category: 'unknown', new: Math.max(0, now.newUsers - counted), linked: rnd(3), booked: 0 });
+  const menu = [['Записатися на прийом', 1], ['Мої візити', 0.8], ['Поставити запитання', 0.55], ['Наші лікарі', 0.4], ['Про клініку', 0.3],
+    ['Відділ турботи', 0.22], ['Залишити відгук', 0.12], ['Корисні відео', 0.08]]
+    .map(([label, part]) => ({ label, n: Math.round(now.activeUsers * 1.4 * part) + rnd(4) }))
+    .sort((a, b) => b.n - a.n || a.label.localeCompare(b.label, 'uk'));
+  const bookingDoctors = [...DOCTORS, 'Консультація: допомогти обрати']
+    .map((label, i) => ({ label, n: Math.round((now.bookings * [0.3, 0.22, 0.18, 0.12, 0.18][i])) }))
+    .sort((a, b) => b.n - a.n || a.label.localeCompare(b.label, 'uk'));
+  const visitPatients = k(210);
+  const reminded = k(160);
+  const confirm = Math.round(reminded * now.selfConfirmed / 100);
+  const doctors = DOCTORS.map((name, i) => {
+    const answers = k(14 - i * 2) + rnd(3);
+    return { name, n: answers, csat: answers ? 80 + rnd(200) / 10 : null, nps: answers ? 30 + rnd(60) : null };
+  }).sort((a, b) => b.n - a.n || a.name.localeCompare(b.name, 'uk'));
+  const answers = doctors.reduce((a, d) => a + d.n, 0);
+  const orders = now.orders;
+  return {
+    from, to, prevFrom, prevTo, bucket: weekly ? 'week' : 'day', eventsSince: since,
+    kpis: Object.fromEntries(Object.keys(now).map((key) => [key, { value: now[key], prev: before[key] }])),
+    trend,
+    acquisition: { sources: sources.filter((s) => s.new > 0), blocked: k(9) + rnd(3) },
+    bot: {
+      menu, bookingDoctors, bookingVia: { chat: Math.round(now.bookings * 0.7), call: now.bookings - Math.round(now.bookings * 0.7) },
+      visitPatients, linkedPatients: Math.round(visitPatients * now.coverage / 100),
+    },
+    visits: {
+      reminded,
+      answers: { confirm, reschedule: k(9), cancel: k(5), call_me: k(4) },
+      noAnswer: Math.max(0, reminded - confirm - k(18)),
+      responseHours: 1.5 + rnd(40) / 10,
+      calls: { marks: k(70), visits: k(64), missed: k(11) },
+      noShow: { withBot: { visits: k(80), missed: k(3) }, withoutBot: { visits: k(120), missed: k(11) } },
+    },
+    quality: { invited: k(70), completed: answers, answers, doctors },
+    support: {
+      dialogs: now.dialogs, newPatients: Math.round(now.dialogs * 0.35), repeat: now.dialogs - Math.round(now.dialogs * 0.35),
+      firstResponseWork: now.firstResponse, firstResponseOff: 9 * 3600 + rnd(5 * 3600), late: k(6), answered: Math.round(now.dialogs * 0.95), slaMinutes: 20,
+    },
+    shop: {
+      orders, revenue: now.revenue,
+      delivery: { nova_poshta: Math.round(orders * 0.7), pickup: orders - Math.round(orders * 0.7) },
+      payment: { prepayment: Math.round(orders * 0.55), at_clinic: orders - Math.round(orders * 0.55) },
+      top: [['Зубна паста для чутливих зубів', 150], ['Щітка м\'яка', 120], ['Іригатор дорожній', 1900], ['Ополіскувач без спирту', 210], ['Зубна нитка', 95]]
+        .map(([label, price], i) => ({ label, qty: Math.max(1, Math.round(orders * (0.9 - i * 0.15))), sum: price * Math.max(1, Math.round(orders * (0.9 - i * 0.15))) })),
+    },
+    team: STAFF.filter((s) => s.active).map((s, i) => ({
+      name: s.name, active: true, replies: k(60 - i * 11) + rnd(5), calls: k(40 - i * 8), tasks: k(10 - i * 2), panelShare: 40 + rnd(55),
+    })).sort((a, b) => (b.replies + b.calls + b.tasks) - (a.replies + a.calls + a.tasks) || a.name.localeCompare(b.name, 'uk')),
+  };
+}
