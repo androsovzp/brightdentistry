@@ -218,6 +218,8 @@ ClinicCards — медична система клініки, джерело п�
 | GET | `/patients/requests` | Відкриті запити на прив'язку з картками-кандидатами |
 | POST | `/patients/requests/{id}/link` | Підключити картку `{ patient, relation: self \| guardian }`; повертає `{ done }`. Запит уже закрито — 409 `closed` |
 | POST | `/patients/requests/{id}/close` | `{ result: done \| rejected }`. «Не знайдено» після підключеної картки — 409 `linked` |
+| GET | `/surveys?days=&doctor=&only=&page=` | Екран «Анкети»: зведення (CSAT, NPS, низькі), лікарі й анкети (по 20) за 7, 30, 90 днів або весь час (`0`), за датою візиту. `only` — `low` чи `comments`, звужує лише список. Будь-якому працівникові |
+| GET | `/surveys/feedback?page=` | Загальні відгуки, нові зверху (по 20) |
 
 Списки повертаються з ETag: якщо нічого не змінилося, відповідь — порожня 304. Подробиці про поведінку панелі — у [panel/README.md](../panel/README.md).
 
