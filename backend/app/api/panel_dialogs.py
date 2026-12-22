@@ -6,8 +6,6 @@
 from __future__ import annotations
 
 import asyncio
-import hashlib
-import json
 import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -20,7 +18,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, StringConstraints, model_validator
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.panel import COOKIE_PATH, current_staff_id, enabled, same_site
+from app.api.panel import COOKIE_PATH, current_staff_id, enabled, etagged, same_site
 from app.db.models import Staff, SupportDialog, SupportMessage, TgUser, TrafficSource
 from app.db.session import session_scope
 from app.services import media, panel_state, support, sync, traffic, uploads
@@ -37,12 +35,8 @@ OK = {"ok": True}
 @router.get("/state")
 async def state(me: Me, if_none_match: Annotated[str, Header()] = "") -> Response:
     async with session_scope() as session:
-        body = json.dumps(await panel_state.snapshot(session, me), ensure_ascii=False, separators=(",", ":")).encode()
-    tag = f'"{hashlib.sha256(body).hexdigest()[:32]}"'
-    headers = {"ETag": tag, "Cache-Control": "no-store"}
-    if if_none_match.removeprefix("W/") == tag:  # nginx зі стисненням робить мітку «слабкою»
-        return Response(status_code=304, headers=headers)
-    return Response(body, media_type="application/json", headers=headers)
+        data = await panel_state.snapshot(session, me)
+    return etagged(data, if_none_match)
 
 
 @dataclass

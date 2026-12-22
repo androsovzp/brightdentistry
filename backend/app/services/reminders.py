@@ -22,6 +22,7 @@ from app.clock import fmt_date, fmt_time, now_utc
 from app.config import get_settings
 from app.db.helpers import insert_ignore
 from app.db.models import CallTask, CcPatient, CcVisit, PatientLink, Reminder
+from app.services import calls
 from app.services.cc_status import CONFIRM_FROM, NO_ANSWER_FROM, push_status
 from app.services.cliniccards import ClinicCardsError, ClinicCardsPort, get_cc
 from app.services.cliniccards.schemas import ACTIVE_STATUSES
@@ -337,6 +338,8 @@ async def process_deadlines(session: AsyncSession, bot: Bot, cc: ClinicCardsPort
             continue
         if visit.status == get_settings().cc_status_confirmed:
             continue  # рецепція вже підтвердила візит іншим шляхом — дзвонити не треба
+        if await calls.marked(session, [visit.visit_id]):
+            continue  # пацієнтові вже подзвонили з панелі
         # Пацієнт міг відповісти на інше нагадування про цей самий візит (напр., з другого акаунта опікуна)
         answered = await session.scalar(select(func.count()).select_from(Reminder).where(
             Reminder.visit_id == visit.visit_id, Reminder.response.is_not(None)))
@@ -357,8 +360,9 @@ async def process_deadlines(session: AsyncSession, bot: Bot, cc: ClinicCardsPort
 
 async def not_connected_tomorrow(session: AsyncSession, visits_tomorrow: list[CcVisit]) -> int:
     created = 0
+    called = await calls.marked(session, [v.visit_id for v in visits_tomorrow])
     for visit in visits_tomorrow:
-        if visit.status not in ACTIVE_STATUSES:
+        if visit.status not in ACTIVE_STATUSES or visit.visit_id in called:
             continue
         if await chats_for_patient(session, visit.patient_id):
             continue

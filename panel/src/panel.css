@@ -196,6 +196,25 @@
   .result-btn[data-result='move'][aria-pressed='true'] { @apply border-status-progress bg-status-progress-soft text-status-progress; }
   .result-btn[data-result='cancel'][aria-pressed='true'] { @apply border-status-done bg-status-done-soft text-status-done; }
 
+  /* ── Екран «Дзвінки» ─────────────────────────────────────── */
+  .calls-bar { @apply flex flex-wrap items-center gap-x-5 gap-y-2.5 border-b border-ink-line bg-surface-panel px-4 py-2.5; }
+  .calls-tiles { @apply flex flex-wrap gap-1.5 max-md:grid max-md:w-full max-md:grid-cols-4; }
+  .calls-tile { @apply grid min-w-[5.75rem] rounded-thumb bg-surface-app px-3 py-1 max-md:min-w-0 max-md:px-2; }
+  .calls-tile > b { @apply text-h3 font-extrabold leading-tight tabular-nums; }
+  .calls-tile > span { @apply text-micro text-ink-muted max-md:leading-tight md:whitespace-nowrap; }
+  .calls-tile[data-hl='true'] { @apply bg-status-waiting-soft; }
+  .calls-tile[data-hl='true'] > span { @apply text-pink-800; }
+  .progress { @apply block h-1.5 w-36 overflow-hidden rounded-full bg-ink-line; }
+  .progress > i { @apply block h-full bg-status-success transition-[width] duration-fast; }
+  .calls-table td { @apply h-auto; }
+  .call-dim > td, .call-card.call-dim { @apply text-ink-muted; }
+  .call-ghost > td { @apply bg-surface-chat; }
+  .call-ghost b { @apply text-ink-muted line-through; }
+  tr[data-busy='true'] > td { @apply bg-surface-chat; }
+  .call-card { @apply grid gap-2 rounded-card border border-ink-line bg-surface-panel p-3; }
+  .call-card[data-busy='true'] { @apply bg-surface-chat; }
+  .result-btn:disabled { @apply cursor-not-allowed opacity-50 hover:border-ink-line hover:text-ink-soft; }
+
   /* ── 17. Стрічка подій ───────────────────────────────────── */
   .timeline { @apply relative m-0 list-none p-0; }
   .timeline > li { @apply relative grid grid-cols-[1.75rem_minmax(0,1fr)_auto] gap-2 py-1.5 text-row; }

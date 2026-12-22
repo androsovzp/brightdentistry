@@ -3,6 +3,7 @@ import { Hammer } from 'lucide-react';
 import { DemoBar } from './components/DemoBar.jsx';
 import { canOpen, SECTIONS, Shell, StatusStrips, Topbar } from './components/Shell.jsx';
 import { EmptyState, Modal, Toast } from './components/ui.jsx';
+import { CallsScreen } from './calls/CallsScreen.jsx';
 import { DialogsScreen } from './dialogs/DialogsScreen.jsx';
 import { isForeign, needsReplyCount, splitReply } from './lib/dialogs.js';
 import { useDrafts, useFiles, useMedia, useNow, useOutbox, useRoute, useStored } from './lib/hooks.js';
@@ -57,7 +58,7 @@ export default function App({ api, onLogout }) {
   const isDialogs = section.id === 'dialogs';
   const dialogId = isDialogs && snap.dialogs.some((d) => d.id === Number(route[1])) ? Number(route[1]) : null;
   const inConversation = narrow && dialogId !== null && !snap.loading;
-  const counts = { dialogs: snap.loading ? 0 : needsReplyCount(snap.dialogs, snap.meId) };
+  const counts = { dialogs: snap.loading ? 0 : needsReplyCount(snap.dialogs, snap.meId), calls: snap.loading ? 0 : snap.callsLeft || 0 };
 
   const refreshCards = async () => {
     setRefreshing(true);
@@ -90,6 +91,8 @@ export default function App({ api, onLogout }) {
                 api={api} snap={snap} now={now} route={route} navigate={navigate} drafts={drafts} setDraft={setDraft} files={files} setFiles={setFiles} outbox={outbox}
                 notify={setToast} wide={wide} narrow={narrow} onKeys={showKeys}
               />
+            ) : section.id === 'calls' ? (
+              <CallsScreen api={api} snap={snap} route={route} navigate={navigate} notify={setToast} narrow={narrow} now={now} />
             ) : (
               <EmptyState icon={Hammer} title={allowed ? 'Цей розділ ще будуємо' : 'Немає доступу'}>
                 {allowed ? 'Поки що користуйтеся меню бота.' : 'Розділ відкритий лише для головного адміністратора.'}

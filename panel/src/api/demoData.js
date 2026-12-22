@@ -116,3 +116,74 @@ export function buildDialogs(now) {
     ]),
   ];
 }
+
+// ── Дзвінки: вигаданий розклад дня. Той самий день завжди однаковий, щоб демо можна було перевіряти
+const DOCTORS = ['Тестова Ірина Петрівна', 'Прикладний Олексій Іванович', 'Зразкова Олена Миколаївна', 'Умовний Степан Андрійович'];
+const FIRST = ['Марія', 'Олег', 'Наталія', 'Богдан', 'Світлана', 'Тарас', 'Катерина', 'Андрій', 'Дарина', 'Петро', 'Ірина', 'Юрій', 'Оксана', 'Максим'];
+const LAST = ['Вигадана', 'Зразковий', 'Умовна', 'Тестовий', 'Пробна', 'Макетний', 'Шаблонна', 'Взірцевий', 'Прикладна', 'Демонстраційний'];
+const TITLES = ['Консультація', 'Професійна гігієна', 'Контрольний огляд', 'Повторний прийом', 'Дитячий прийом'];
+const LINE = ['todo', 'confirmed', 'todo', 'done', 'confirmed', 'todo', 'cc', 'done', 'todo', 'confirmed'];
+const WHY = ['no_response', 'not_connected', 'waiting', 'call_me', 'undelivered', 'reschedule', 'no_reminder', 'cancel'];
+const RES = ['ok', 'miss', 'ok', 'move', 'ok', 'cancel'];
+
+export function buildCalls(key) {
+  let seed = [...key].reduce((a, c) => a * 31 + c.charCodeAt(0), 7) % 2147483647;
+  const rnd = (n) => { seed = (seed * 16807) % 2147483647; return seed % n; };
+  const rows = [];
+  let n = 0;
+  DOCTORS.forEach((doctor, di) => {
+    let t = 9 * 60 + di * 15;
+    const count = 8 + rnd(5);
+    for (let k = 0; k < count; k += 1) {
+      n += 1;
+      const kind = LINE[(n + rnd(3)) % LINE.length];
+      const result = kind === 'done' ? RES[rnd(RES.length)] : null;
+      const hh = String(Math.floor(t / 60)).padStart(2, '0');
+      const mm = String(t % 60).padStart(2, '0');
+      rows.push({
+        visit: `demo-${key}-${n}`, at: Date.parse(`${key}T${hh}:${mm}:00+02:00`), doctorId: `d${di}`, doctor, title: TITLES[rnd(TITLES.length)],
+        status: kind === 'cc' || result === 'ok' ? 'CONFIRMED' : 'PLANNED', statusLabel: kind === 'cc' || result === 'ok' ? 'Підтверджено' : 'Заплановано',
+        patient: { id: `p${n}`, name: `${FIRST[rnd(FIRST.length)]} ${LAST[rnd(LAST.length)]}`, phones: [`3800000${String(n).padStart(5, '0')}`], card: String(10300 + n) },
+        linked: kind !== 'todo' || rnd(3) > 0,
+        kind: kind === 'cc' ? 'confirmed' : kind, confirmedBy: kind === 'cc' ? 'cc' : kind === 'confirmed' ? 'bot' : null,
+        reason: kind === 'todo' || kind === 'done' ? WHY[rnd(WHY.length)] : null,
+        mark: result ? { result, comment: null, staffId: [1, 2, 3][rnd(3)], at: Date.parse(`${key}T08:30:00+02:00`) - 86_400_000 } : null,
+        version: result ? 1 : 0,
+        needCc: Boolean(result && result !== 'ok' && rnd(2)),
+        ccPending: false,
+        calling: null,
+      });
+      t += [30, 30, 45, 60][rnd(4)];
+    }
+  });
+  // Особливі випадки — у першого лікаря: родина з одним номером, пацієнт без телефону, колега саме дзвонить
+  const first = rows.filter((r) => r.doctorId === 'd0' && r.kind === 'todo');
+  if (first.length >= 4) {
+    Object.assign(first[0].patient, { name: 'Марія Вигадана', phones: ['380000000090'] });
+    Object.assign(first[1].patient, { name: 'Софія Вигадана', phones: ['380000000090'] });
+    first[1].title = 'Дитячий прийом';
+    Object.assign(first[2], { reason: 'not_connected', linked: false });
+    first[2].patient.phones = [];
+    first[3].calling = { staffId: 2, at: Date.now() - 2 * MIN };
+  }
+  return rows;
+}
+
+export function buildTasks(now) {
+  const task = (id, reason, status, name, phone, visitDays, created, assigneeId = null, outcome = null) => ({
+    id, reason, status, outcome, assigneeId, createdAt: now - created * MIN, updatedAt: now - created * MIN,
+    patient: { id: `t${id}`, name, phones: phone ? [phone] : [] },
+    visit: visitDays === null ? null : {
+      at: Math.floor((now + visitDays * DAY) / DAY) * DAY + 8 * HOUR + (id % 4) * 30 * MIN, // 10:00–11:30 за Києвом doctor: DOCTORS[id % DOCTORS.length], title: 'Консультація', status: 'PLANNED', statusLabel: 'Заплановано', gone: false,
+    },
+  });
+  return [
+    task(1, 'call_me', 'open', 'Світлана Пробна', '380000000008', 6, 40),
+    task(2, 'reschedule', 'in_progress', 'Петро Тестовий', '380000000003', 1, 120, ME),
+    task(3, 'cancel', 'open', 'Андрій Макетний', '380000000006', 8, 200),
+    task(4, 'call_me', 'in_progress', 'Олена Шаблонна', '380000000010', null, 900, 3),
+    task(5, 'reschedule', 'open', 'Ірина Прикладна', null, 5, 1300),
+    task(6, 'undelivered', 'done', 'Назар Модельний', '380000000014', 1, 2900, 2, 'Виконано: Ганна Тестова'),
+    task(7, 'cancel', 'dismissed', 'Леся Ескізна', '380000000015', 0, 3000, ME, 'Відхилено: Вікторія Зразкова'),
+  ];
+}

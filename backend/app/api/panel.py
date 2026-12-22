@@ -1,8 +1,10 @@
 """API вебпанелі команди: вхід, сесія, вихід. Працює, лише якщо задано PANEL_URL."""
 from __future__ import annotations
 
+import hashlib
+import json
 import logging
-from typing import Annotated
+from typing import Annotated, Any
 
 from aiogram.exceptions import TelegramAPIError
 from fastapi import APIRouter, Cookie, Depends, Header, HTTPException, Response
@@ -33,6 +35,16 @@ def same_site(x_panel: Annotated[str, Header()] = "") -> None:
 
 
 router = APIRouter(prefix=COOKIE_PATH, dependencies=[Depends(enabled)])
+
+
+def etagged(data: Any, if_none_match: str) -> Response:
+    """JSON з міткою версії: панель опитує сервер щокілька секунд, і незмінна відповідь коштує їй лише 304."""
+    body = json.dumps(data, ensure_ascii=False, separators=(",", ":")).encode()
+    tag = f'"{hashlib.sha256(body).hexdigest()[:32]}"'
+    headers = {"ETag": tag, "Cache-Control": "no-store"}
+    if if_none_match.removeprefix("W/") == tag:  # nginx зі стисненням робить мітку «слабкою»
+        return Response(status_code=304, headers=headers)
+    return Response(body, media_type="application/json", headers=headers)
 
 
 async def current_staff_id(token: Token = None) -> int:
