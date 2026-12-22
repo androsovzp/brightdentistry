@@ -26,7 +26,9 @@ const MOBILE = SECTIONS.slice(0, 4);
 // Для читача екрана: що означає число біля розділу
 const counterLabel = (id, n) => (id === 'calls'
   ? `: стільки пацієнтів чекають дзвінка на завтра`
-  : `, ${plural(n, 'чекає', 'чекають', 'чекають')} на відповідь`);
+  : id === 'patients'
+    ? `: стільки запитів на прив'язку картки чекають`
+    : `, ${plural(n, 'чекає', 'чекають', 'чекають')} на відповідь`);
 
 export function canOpen(section, role, canEditTexts) {
   if (!section.access || role === 'head') return true;

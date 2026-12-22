@@ -2,8 +2,10 @@
 // Екрани знають лише про методи нижче (перелік — у panel/README.md), тож замінити його на справжній можна без змін в екранах.
 import { ApiError, OfflineError } from './client.js';
 import {
-  buildCalls, buildDialogs, buildSources, buildStats, buildTasks, DEMO_BOT, ME, nextId, SOURCES, sourceNumbers, STAFF,
+  buildCalls, buildDialogs, buildLinkRequests, buildPatients, buildSources, buildStats, buildTasks, buildTgOnly, DEMO_BOT, DEMO_TAGS,
+  ME, nextId, SOURCES, sourceNumbers, STAFF,
 } from './demoData.js';
+import { PAGE_SIZE } from '../lib/patients.js';
 import { rangeError } from '../lib/stats.js';
 import { dayKey } from '../lib/time.js';
 
@@ -48,6 +50,10 @@ export function createDemoServer({ now = () => Date.now(), latency = 600 } = {})
   const days = new Map(); // день → рядки «Дзвінків», змінені в демо
   let tasks = buildTasks(now());
   let sources = buildSources(dayKey(now()));
+  let people = buildPatients(now());
+  let tgOnly = buildTgOnly();
+  let requests = buildLinkRequests(now());
+  let tags = [...DEMO_TAGS];
   const tomorrow = () => dayKey(now() + DAY_MS);
   const rowsOf = (key) => {
     if (!days.has(key)) days.set(key, buildCalls(key));
@@ -68,6 +74,7 @@ export function createDemoServer({ now = () => Date.now(), latency = 600 } = {})
     sources: SOURCES,
     dialogs: buildDialogs(now()),
     callsLeft: callsLeft(),
+    linkRequests: buildLinkRequests(now()).length,
   });
   let state = initial();
 
@@ -254,6 +261,134 @@ export function createDemoServer({ now = () => Date.now(), latency = 600 } = {})
     },
     qrUrl: (id) => fakeQr(sources.find((s) => s.id === id)?.code || String(id)),
 
+    // Пацієнти — як на сервері (api/panel_patients.py): пошук, картка, нотатки, теги, зв'язок, запрошення, запити
+    async patients({ q = '', tag = null, page = 0 } = {}) {
+      guard();
+      await wait();
+      const words = q.trim().toLocaleLowerCase('uk').split(/\s+/).filter(Boolean);
+      const digits = q.replace(/\D/g, '');
+      const hit = (p) => (digits.length >= 5
+        ? p.phones.some((x) => x.replace(/\D/g, '').endsWith(digits.slice(-9)))
+        : words.every((w) => `${p.name} ${p.code || ''}`.toLocaleLowerCase('uk').includes(w)));
+      const found = people.filter((p) => !p.missing && hit(p) && (!tag || p.tags.some((t) => t.id === tag)))
+        .sort((a, b) => a.name.localeCompare(b.name, 'uk'));
+      const flags = (p) => ({ telegram: p.chats.length > 0, linked: p.chats.length > 0, canWrite: p.chats.some((c) => !c.blocked) });
+      return {
+        q, tag, page, pageSize: PAGE_SIZE, total: found.length, tags,
+        rows: found.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE).map((p) => ({
+          id: p.id, name: p.name, code: p.code, phones: p.phones, birthday: p.birthday, tags: p.tags, ...flags(p),
+        })),
+        tgOnly: words.length && page === 0 && !tag
+          ? tgOnly.filter((u) => words.every((w) => `${u.name} ${u.username || ''}`.toLocaleLowerCase('uk').includes(w)))
+            .map((u) => ({ id: u.id, name: u.name, username: u.username, phone: u.phones[0] || null, canWrite: u.canWrite }))
+          : [],
+      };
+    },
+    async patient(id) {
+      guard();
+      await wait();
+      const u = tgOnly.find((x) => x.id === id);
+      if (u) {
+        return { ...u, telegram: true, linked: false, chats: [{ name: u.name, username: u.username, relation: null, blocked: !u.canWrite, dialogId: null }],
+          openRequest: requests.some((r) => r.id === u.openRequest) ? u.openRequest : null };
+      }
+      const p = people.find((x) => x.id === id);
+      if (!p) throw new ApiError(404, 'patient');
+      return {
+        ...p, telegram: p.chats.length > 0, linked: p.chats.length > 0, canWrite: p.chats.some((c) => !c.blocked),
+        chats: p.chats.map(({ tgId, ...c }) => c), // Telegram ID, як і на сервері, панелі не віддаємо
+        notes: p.notes.map(({ authorId, ...n }) => ({ ...n, mine: authorId === state.meId })), allTags: tags,
+      };
+    },
+    async addNote(id, text) {
+      guard();
+      await wait();
+      const p = people.find((x) => x.id === id);
+      if (!p) throw new ApiError(404, 'patient');
+      const note = { id: nextId(), text: text.trim(), at: now(), author: STAFF.find((x) => x.id === state.meId).name, authorId: state.meId };
+      people = people.map((x) => (x === p ? { ...x, notes: [note, ...x.notes] } : x));
+      return { id: note.id };
+    },
+    async deleteNote(id, noteId) {
+      guard();
+      await wait();
+      const p = people.find((x) => x.id === id);
+      if (!p?.notes.some((n) => n.id === noteId)) throw new ApiError(404, 'note');
+      people = people.map((x) => (x === p ? { ...x, notes: x.notes.filter((n) => n.id !== noteId) } : x));
+      return { ok: true };
+    },
+    async setTag(id, { tag, name, on = true }) {
+      guard();
+      await wait();
+      const p = people.find((x) => x.id === id);
+      if (!p) throw new ApiError(404, 'patient');
+      let t = tags.find((x) => x.id === tag);
+      if (name !== undefined) {
+        if (state.role !== 'head') throw new ApiError(403, 'head');
+        t = tags.find((x) => x.name.toLocaleLowerCase('uk') === name.trim().toLocaleLowerCase('uk'));
+        if (!t) {
+          t = { id: nextId(), name: name.trim() };
+          tags = [...tags, t].sort((a, b) => a.name.localeCompare(b.name, 'uk'));
+        }
+      }
+      if (!t) throw new ApiError(404, 'tag');
+      const rest = p.tags.filter((x) => x.id !== t.id);
+      people = people.map((x) => (x === p ? { ...x, tags: on ? [...rest, t].sort((a, b) => a.name.localeCompare(b.name, 'uk')) : rest } : x));
+      return { ok: true };
+    },
+    async setContact(id, { channel, time }) {
+      guard();
+      await wait();
+      const p = people.find((x) => x.id === id);
+      if (!p) throw new ApiError(404, 'patient');
+      people = people.map((x) => (x === p ? { ...x, preferred: { channel: channel || null, time: time?.trim() || null } } : x));
+      return { ok: true };
+    },
+    async invite(id) {
+      guard();
+      await wait();
+      if (!people.some((x) => x.id === id)) throw new ApiError(404, 'patient');
+      return { link: `https://t.me/${DEMO_BOT}?start=inv_demo${nextId()}`, hours: 72 };
+    },
+    async linkRequests() {
+      guard();
+      await wait();
+      return {
+        requests: requests.map(({ tgId, ...r }) => ({
+          ...r, dialogId: null,
+          candidates: r.candidates.map((pid) => people.find((x) => x.id === pid)).filter(Boolean).map((c) => ({
+            id: c.id, name: c.name, code: c.code, birthday: c.birthday, phones: c.phones, missing: c.missing,
+            linked: c.chats.some((ch) => ch.tgId === tgId),
+          })),
+        })),
+      };
+    },
+    async linkPatient(requestId, pid, relation) {
+      guard();
+      await wait();
+      const r = requests.find((x) => x.id === requestId);
+      if (!r) throw new ApiError(409, 'closed');
+      if (!r.candidates.includes(pid)) throw new ApiError(404, 'patient');
+      people = people.map((x) => (x.id === pid && !x.chats.some((c) => c.tgId === r.tgId) ? {
+        ...x, chats: [...x.chats, { tgId: r.tgId, name: r.name, username: r.username, relation, blocked: false, dialogId: null }],
+        consents: { ...x.consents, service: true },
+      } : x));
+      const done = r.candidates.length <= 1;
+      if (done) requests = requests.filter((x) => x !== r);
+      set({ linkRequests: requests.length });
+      return { done };
+    },
+    async closeRequest(requestId, result) {
+      guard();
+      await wait();
+      const r = requests.find((x) => x.id === requestId);
+      if (!r) throw new ApiError(409, 'closed');
+      if (result === 'rejected' && people.some((p) => r.candidates.includes(p.id) && p.chats.some((c) => c.tgId === r.tgId))) throw new ApiError(409, 'linked');
+      requests = requests.filter((x) => x !== r);
+      set({ linkRequests: requests.length });
+      return { ok: true };
+    },
+
     reconnect: () => set({ online: true }),
     view() {},
     async refreshCards() {
@@ -269,6 +404,10 @@ export function createDemoServer({ now = () => Date.now(), latency = 600 } = {})
         days.clear();
         tasks = buildTasks(now());
         sources = buildSources(dayKey(now()));
+        people = buildPatients(now());
+        tgOnly = buildTgOnly();
+        requests = buildLinkRequests(now());
+        tags = [...DEMO_TAGS];
         set(initial());
       },
       toggle: (key) => set({ [key]: !state[key] }),

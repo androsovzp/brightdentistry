@@ -346,3 +346,54 @@ export function sourceNumbers(source, days) {
     entries: source.active ? Math.round(source.part * 170 * scale) + rnd(3) : 0,
   };
 }
+
+// ── Пацієнти ───────────────────────────────────────────────
+// Вигадані картки, люди з Telegram без картки й запити на прив'язку. Номери — +380 00 …: таких операторів немає.
+const SURNAMES = ['Іваненко', 'Петренко', 'Сидоренко', 'Коваленко', 'Бондаренко', 'Ткаченко', 'Кравченко', 'Олійник', 'Шевчук', 'Поліщук',
+  'Мельник', 'Савченко', 'Руденко', 'Марченко', 'Лисенко', 'Мороз', 'Гончар', 'Левченко', 'Яковенко', 'Захарченко'];
+const GIVEN = ['Марія', 'Олег', 'Ліна', 'Тарас', 'Ірина', 'Андрій', 'Софія', 'Богдан', 'Оксана', 'Дмитро', 'Наталія', 'Максим'];
+export const DEMO_TAGS = [{ id: 1, name: 'Дитина' }, { id: 2, name: 'З анестезією' }, { id: 3, name: 'Боїться лікування' }];
+
+const demoPhone = (n) => `+380 00 000 ${String(10 + (n % 90)).padStart(2, '0')} ${String(n % 100).padStart(2, '0')}`;
+
+export function buildPatients(now) {
+  const list = [];
+  for (let n = 1; n <= 34; n += 1) {
+    const last = SURNAMES[(n * 7) % SURNAMES.length];
+    const first = GIVEN[(n * 5) % GIVEN.length];
+    const linked = n % 3 !== 0;
+    list.push({
+      id: `p${n}`, kind: 'card', name: `${last} ${first}`, code: `B-${1000 + n}`,
+      phones: n % 4 === 0 ? [demoPhone(n), demoPhone(n + 50)] : [demoPhone(n)],
+      birthday: `${1960 + (n * 3) % 55}-${String(1 + (n % 12)).padStart(2, '0')}-${String(1 + (n * 7) % 28).padStart(2, '0')}`,
+      missing: n === 34,
+      chats: linked ? [{ tgId: 7000 + n, name: first, username: n % 2 ? `demo_${n}` : null, relation: n === 5 ? 'guardian' : 'self', blocked: n === 8, dialogId: null }] : [],
+      consents: { service: linked, marketing: linked && n % 2 === 0 },
+      tags: n % 6 === 0 ? [DEMO_TAGS[0]] : n % 7 === 0 ? [DEMO_TAGS[1]] : [],
+      preferred: n % 5 === 0 ? { channel: 'call', time: 'будні після 18:00' } : { channel: null, time: null },
+      notes: n === 1 ? [{ id: 1, text: 'Просила дзвонити лише після обіду.', at: now - 3 * DAY, author: 'Ганна Тестова', authorId: 2 }] : [],
+      visits: [
+        { id: `v${n}a`, at: now + ((n % 9) + 1) * DAY, doctor: 'Прикладний Олексій Іванович', status: 'PLANNED', statusLabel: 'Заплановано', missing: false, reminder: n % 2 ? 'confirm' : null },
+        { id: `v${n}b`, at: now - ((n % 20) + 5) * DAY, doctor: 'Тестова Ірина Петрівна', status: 'VISITED', statusLabel: 'Завершено', missing: false, reminder: 'sent' },
+      ],
+    });
+  }
+  // Ліна й Тарас Сидоренки — мати й син з одним номером: для запиту з двома картками
+  list.push(
+    { ...list[1], id: 'p40', name: 'Сидоренко Ліна', code: 'B-1040', phones: ['+380 00 000 77 77'], chats: [], consents: { service: false, marketing: false }, tags: [], notes: [] },
+    { ...list[1], id: 'p41', name: 'Сидоренко Тарас', code: 'B-1041', phones: ['+380 00 000 77 77'], birthday: '2015-03-09', chats: [], consents: { service: false, marketing: false }, tags: [DEMO_TAGS[0]], notes: [] },
+  );
+  return list;
+}
+
+export const buildTgOnly = () => [
+  { id: 't9001', kind: 'tg', name: 'Ліна', username: '@lina_demo', phones: ['+380 00 000 77 77'], canWrite: true, openRequest: 2 },
+  { id: 't9002', kind: 'tg', name: 'Олег Новенький', username: null, phones: ['+380 00 000 66 66'], canWrite: true, openRequest: 1 },
+  { id: 't9003', kind: 'tg', name: 'Вікторина', username: '@vika_demo', phones: [], canWrite: false, openRequest: null },
+];
+
+export const buildLinkRequests = (now) => [
+  { id: 1, tgId: 9002, name: 'Олег Новенький', username: null, phone: '+380 00 000 66 66', createdAt: now - 40 * MIN, candidates: ['p3'] },
+  { id: 2, tgId: 9001, name: 'Ліна', username: '@lina_demo', phone: '+380 00 000 77 77', createdAt: now - 3 * HOUR, candidates: ['p40', 'p41'] },
+  { id: 3, tgId: 9004, name: 'Невідомий Гість', username: '@guest_demo', phone: '+380 00 000 55 55', createdAt: now - DAY, candidates: [] },
+];

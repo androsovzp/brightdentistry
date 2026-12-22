@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { AlertTriangle, Check, Copy, Link2, Phone, X } from 'lucide-react';
+import { AlertTriangle, Check, Copy, Contact, Link2, Phone, X } from 'lucide-react';
 import { Avatar, ReminderBadge } from '../components/ui.jsx';
 import { formatMoment, formatTime, formatVisit } from '../lib/time.js';
 import { eventText } from './Conversation.jsx';
@@ -43,10 +43,16 @@ export function PatientAside({ dialog, snap, staffById, now, narrow, notify }) {
         <Reach ok={!p.blocked}>{p.blocked ? 'Писати не можна' : 'Можна написати'}</Reach>
       </div>
 
-      {p.blocked && p.phones[0] && <a className="btn-primary btn-xs justify-self-start" href={tel(p.phones[0])}><Phone size={16} aria-hidden="true" />Подзвонити</a>}
+      {(p.blocked && p.phones[0]) || p.patientId ? (
+        <div className="flex flex-wrap gap-2">
+          {p.blocked && p.phones[0] && <a className="btn-primary btn-xs" href={tel(p.phones[0])}><Phone size={16} aria-hidden="true" />Подзвонити</a>}
+          {p.patientId && <a className="btn-secondary btn-xs" href={`#/patients/${encodeURIComponent(p.patientId)}`}><Contact size={16} aria-hidden="true" />Картка пацієнта</a>}
+        </div>
+      ) : null}
       {!p.linked && (
         <p className="flex gap-2 rounded-thumb bg-status-attention-soft p-3 text-small font-bold text-status-attention-ink">
-          <Link2 size={16} aria-hidden="true" className="mt-0.5 shrink-0" />Картку ClinicCards ще не визначено. Поки що прив&apos;язати її можна в боті, у розділі «Прив&apos;язки».
+          <Link2 size={16} aria-hidden="true" className="mt-0.5 shrink-0" />
+          <span>Картку ClinicCards ще не визначено. Якщо людина поділилася номером, запит чекає в <a className="underline" href="#/patients/requests">«Пацієнти → Запити на прив&apos;язку»</a>. Іншу картку поки прив&apos;язують у боті.</span>
         </p>
       )}
 

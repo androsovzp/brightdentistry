@@ -89,12 +89,15 @@ async def test_guardian_writes_for_child(env, admin):
     async with session_scope() as s:
         from app.db.models import PatientLink
 
-        (await s.scalar(select(PatientLink))).relation = "guardian"
+        link = await s.scalar(select(PatientLink))
+        link.relation = "guardian"
+        child = link.patient_id
     await feed(env, msg_update(PATIENT, "Доброго дня"))
     p = (await only(admin))["patient"]
     # Ім'я дорослого з Telegram, а картка й візит — дитини, і це підписано
     assert p["name"] == f"Тест{PATIENT}" and p["card"] is None and p["alsoWritesFor"] == "Демо Пацієнт"
     assert p["visit"]["who"] == "Демо Пацієнт"
+    assert p["patientId"] == child  # «Картка пацієнта» відкриває картку дитини
 
 
 async def test_unchanged_state_is_304(env, admin):

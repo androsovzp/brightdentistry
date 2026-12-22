@@ -12,7 +12,7 @@ from fastapi import FastAPI, Header, HTTPException, Request
 
 from app.api import orders as orders_api
 from app.api import panel as panel_api
-from app.api import panel_calls, panel_dialogs, panel_sources, panel_stats
+from app.api import panel_calls, panel_dialogs, panel_patients, panel_sources, panel_stats
 from app.config import get_settings
 from app.db.session import create_all, dispose_engine, session_scope
 from app.services import runtime, texts_store, threads
@@ -92,6 +92,7 @@ app.include_router(panel_dialogs.router)
 app.include_router(panel_calls.router)
 app.include_router(panel_stats.router)
 app.include_router(panel_sources.router)
+app.include_router(panel_patients.router)
 
 
 @app.get("/health")
