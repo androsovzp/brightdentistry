@@ -19,9 +19,12 @@ from aiogram.types import (
     BotFullInfo,
     BotShortDescription,
     Chat,
+    ChatMemberAdministrator,
+    ForumTopic,
     Message,
     MessageId,
     Update,
+    User,
     WebhookInfo,
 )
 
@@ -57,6 +60,7 @@ class MockedSession(BaseSession):
         self._ids = itertools.count(1000)
         self.forbidden: set[int] = set()
         self.webhook_url = ""
+        self.bot_rights: dict[str, bool] = {}
 
     async def close(self) -> None:
         return None
@@ -75,6 +79,11 @@ class MockedSession(BaseSession):
                            chat=Chat(id=chat_id, type="private"), text=method.text)
         if name == "CopyMessage":
             return MessageId(message_id=next(self._ids))
+        if name == "CreateForumTopic":
+            return ForumTopic(message_thread_id=next(self._ids), name=method.name, icon_color=0)
+        if name == "GetChatMember":
+            return ChatMemberAdministrator.model_construct(status="administrator", user=User(id=42, is_bot=True, first_name="Bright"),
+                                                           **self.bot_rights)
         if name == "GetMe":
             return BotFullInfo(id=42, is_bot=True, first_name="Bright", username="bright_test_bot",
                                can_join_groups=False, can_read_all_group_messages=False, supports_guest_queries=False,

@@ -27,6 +27,8 @@ FLAGS: dict[str, str] = {
 }
 TESTERS = "testers"  # list[int] — тестувальники, додані в боті (до них додаються PATIENT_SEND_ALLOWLIST з env)
 DUTY = "duty_tg_id"  # черговий, обраний у боті (має пріоритет над BRIGHT_DUTY_ADMIN_ID)
+SUPPORT_GROUP = "support_group"  # int — група працівників з гілками; 0 — не підключено
+SUPPORT_GROUP_TITLE = "support_group_title"
 
 _cache: dict[str, Any] = {}
 

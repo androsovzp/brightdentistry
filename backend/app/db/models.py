@@ -332,6 +332,14 @@ class SupportDialog(Base):
     offhours_notice_at: Mapped[datetime | None]
     created_at: Mapped[datetime] = mapped_column(default=_now)
     closed_at: Mapped[datetime | None]
+    # Гілка розмови в групі працівників (services/threads.py)
+    thread_chat_id: Mapped[int | None] = mapped_column(BigInteger)
+    thread_id: Mapped[int | None] = mapped_column(Integer)
+    thread_from_id: Mapped[int] = mapped_column(Integer, default=0, server_default="0")  # повідомлення до нього — лише в короткій історії
+    thread_state: Mapped[str] = mapped_column(String(32), default="", server_default="")  # що вже показано: значок:хто веде:закрито
+    # Скільки було змін і скільки з них уже в гілці. Різні — гілку треба оновити, навіть після перезапуску сервера
+    thread_rev: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    thread_done: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
 
 
 class SupportMessage(Base):
@@ -345,9 +353,11 @@ class SupportMessage(Base):
     tg_message_id: Mapped[int | None] = mapped_column(BigInteger)
     text: Mapped[str] = mapped_column(Text, default="")
     media_type: Mapped[str | None] = mapped_column(String(16))
-    delivery_status: Mapped[str] = mapped_column(String(8), default="ok")  # ok | failed | sending (з панелі, ще надсилається)
+    # ok | failed | sending (з панелі чи гілки, ще надсилається) | deleted (відкликано в пацієнта)
+    delivery_status: Mapped[str] = mapped_column(String(8), default="ok")
     delivery_error: Mapped[str | None] = mapped_column(String(255))
-    request_id: Mapped[str | None] = mapped_column(String(36), unique=True)  # ключ повтору з панелі: другої відповіді не буде
+    request_id: Mapped[str | None] = mapped_column(String(36), unique=True)  # ключ повтору з панелі чи гілки: другої відповіді не буде
+    thread_msg_id: Mapped[int | None] = mapped_column(Integer, index=True)  # це саме повідомлення в гілці групи
     created_at: Mapped[datetime] = mapped_column(default=_now)
 
 

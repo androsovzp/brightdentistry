@@ -15,7 +15,7 @@ from app.api import panel as panel_api
 from app.api import panel_dialogs
 from app.config import get_settings
 from app.db.session import create_all, dispose_engine, session_scope
-from app.services import runtime, texts_store
+from app.services import runtime, texts_store, threads
 from app.services.cliniccards import close_cc, get_cc
 from app.services.staff import seed_staff
 from app.services.traffic import seed_sources
@@ -79,6 +79,7 @@ async def lifespan(app: FastAPI):
     left = await dispatcher.drain()
     if left:
         log.warning("%d updates did not finish before shutdown", left)
+    await threads.drain()
     await dispatcher.close_bot()
     await close_cc()
     await dispose_engine()

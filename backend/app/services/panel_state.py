@@ -77,6 +77,8 @@ def _message(m: SupportMessage, now: datetime) -> dict:
         item |= {"staffId": m.staff_id, "delivery": m.delivery_status}
         if m.delivery_status == "failed":
             item["error"] = m.delivery_error or "невідома помилка"
+        elif m.delivery_status == "deleted":
+            item |= {"delivery": "failed", "error": "відкликано"}
         elif m.delivery_status == "sending" and now - m.created_at > SENDING_TIMEOUT:
             # Сервер перезапустився посеред надсилання. Самі не повторюємо: пацієнт міг отримати відповідь
             item |= {"delivery": "failed", "error": "сервер перезапускався, невідомо, чи дійшло"}
