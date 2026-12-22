@@ -1,5 +1,7 @@
 // «Пацієнти»: пошук, картка, запити на прив'язку. Правила ті самі, що в боті (backend/app/services/panel_patients.py).
 
+import { dayKey, formatVisit } from './time.js';
+
 export const PAGE_SIZE = 25; // як на сервері
 export const NOTE_MAX = 1000;
 export const TAG_MAX = 48;
@@ -20,6 +22,12 @@ export function viewOf(route) {
 export function formatBirthday(raw) {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(raw || '');
   return m ? `${m[3]}.${m[2]}.${m[1]}` : raw || null;
+}
+
+// Дата візиту: рік — лише коли він не поточний, інакше травень наступного року стоїть «раніше» за грудень
+export function visitDate(ts, now) {
+  const year = (t) => dayKey(t).slice(0, 4);
+  return year(ts) === year(now) ? formatVisit(ts) : `${formatVisit(ts).replace(',', ` ${year(ts)},`)}`;
 }
 
 export const pageCount = (total) => Math.max(1, Math.ceil(total / PAGE_SIZE));

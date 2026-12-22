@@ -164,14 +164,15 @@ async def _notes(session: AsyncSession, pid: str, me: Staff) -> list[dict]:
 
 
 async def _visits(session: AsyncSession, pid: str) -> list[dict]:
-    items = await visits.for_patient(session, pid)
+    ahead, past = await visits.for_patient(session, pid)
+    items = ahead + past
     answers: dict[str, Reminder] = {}
     for r in await session.scalars(select(Reminder).where(Reminder.visit_id.in_([v.visit_id for v in items])).order_by(Reminder.id)):
         answers[r.visit_id] = r  # останнє нагадування візиту
     out = []
     for v in items:
         r = answers.get(v.visit_id)
-        out.append({"id": v.visit_id, "at": _ms(v.start_at), "doctor": v.doctor_name, "status": v.status,
+        out.append({"id": v.visit_id, "at": _ms(v.start_at), "ahead": v in ahead, "doctor": v.doctor_name, "status": v.status,
                     "statusLabel": STATUS_LABELS.get(v.status, v.status), "missing": v.missing_since is not None,
                     "reminder": (r.response or r.status) if r and r.status != "sending" else None})
     return out

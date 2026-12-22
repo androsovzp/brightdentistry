@@ -2,9 +2,12 @@
 """«Пацієнти» у вебпанелі: пошук, картка, нотатки, теги, зв'язок, запрошення, запити на прив'язку — за правилами бота."""
 from __future__ import annotations
 
+from datetime import timedelta
+
 from sqlalchemy import select
 
-from app.db.models import LinkRequest, PatientLink, PatientNote, PatientTag, Tag, TgUser
+from app.clock import now_utc
+from app.db.models import CcVisit, LinkRequest, PatientLink, PatientNote, PatientTag, Tag, TgUser
 from app.db.session import session_scope
 from app.services import consents, linking, patients
 from app.services.cliniccards.schemas import CcPatientIn
@@ -184,3 +187,18 @@ async def test_link_request_not_found(env, admin):
     assert (res.status_code, res.json()["detail"]) == (409, "closed")
     res = await admin.post("patients/requests/999/close", json={"result": "done"})
     assert (res.status_code, res.json()["detail"]) == (404, "request")
+
+
+async def test_visits_nearest_first_then_latest_past(env, admin):
+    await seed()
+    now = now_utc().replace(microsecond=0)
+    hours = {"far": 24 * 140, "next": 24 * 3, "now": -1, "today": -5, "old": -24 * 10, "gone": -24 * 61}
+    async with session_scope() as s:
+        for vid, h in hours.items():
+            start = now + timedelta(hours=h)
+            s.add(CcVisit(visit_id=vid, patient_id="p1", doctor_id="d1", doctor_name="Вигаданий Лікар", status="PLANNED",
+                          start_at=start, end_at=start + timedelta(minutes=30), title="Консультація", fingerprint=f"f-{vid}"))
+    items = (await get(admin, "/p1"))["visits"]
+    # попереду — від найближчого (і той, що йде зараз), далі минулі — від останнього; старші за 60 днів не показуємо
+    assert [(v["id"], v["ahead"]) for v in items] == [
+        ("now", True), ("next", True), ("far", True), ("today", False), ("old", False)]

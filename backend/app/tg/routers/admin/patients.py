@@ -7,7 +7,7 @@ from aiogram.types import CallbackQuery, Message
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.clock import fmt_dt_short, now_utc
+from app.clock import fmt_dt_dated, fmt_dt_short, now_utc
 from app.config import get_settings
 from app.db.models import (
     CcPatient,
@@ -255,15 +255,17 @@ async def hist(cb: CallbackQuery, callback_data: PatCb, session: AsyncSession, s
 @router.callback_query(PatCb.filter(F.a == "visits"))
 async def patient_visits(cb: CallbackQuery, callback_data: PatCb, session: AsyncSession) -> None:
     await cb.answer()
-    items = await visits.for_patient(session, callback_data.p)
+    ahead, past = await visits.for_patient(session, callback_data.p)
     rows = []
-    for v in items:
-        summary = await reminder_summary(session, v.visit_id)
-        label = f"{fmt_dt_short(v.start_at)} · {STATUS_LABELS.get(v.status, v.status)}" + (f" · {summary}" if summary else "")
-        rows.append([btn(label, VisitAdmCb(a="open", v=v.visit_id))])
+    for mark, group in (("🗓", ahead), ("🕘", past)):
+        for v in group:
+            summary = await reminder_summary(session, v.visit_id)
+            label = f"{mark} {fmt_dt_dated(v.start_at)} · {STATUS_LABELS.get(v.status, v.status)}" + (f" · {summary}" if summary else "")
+            rows.append([btn(label, VisitAdmCb(a="open", v=v.visit_id))])
     rows.append([btn("↩️ До картки", PatCb(a="card", p=callback_data.p))])
-    await show(cb, "📅 <b>Візити пацієнта</b> (останні 60 днів і майбутні)" if items else "Візитів у дзеркалі не знайдено.",
-               nav(*rows, back="patients"))
+    text = ("📅 <b>Візити пацієнта</b>\n🗓 попереду — від найближчого\n🕘 минулі (60 днів) — від останнього"
+            if ahead or past else "Візитів у дзеркалі не знайдено.")
+    await show(cb, text, nav(*rows, back="patients"))
 
 
 # ---------------------------------------------------------------- нотатки

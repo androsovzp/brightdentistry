@@ -87,12 +87,22 @@ async def upcoming_for_patients(session: AsyncSession, patient_ids: list[str], l
     return list(rows)
 
 
-async def for_patient(session: AsyncSession, patient_id: str, past_days: int = 60, limit: int = 15) -> list[CcVisit]:
-    since = now_utc() - timedelta(days=past_days)
-    rows = await session.scalars(
-        select(CcVisit).where(CcVisit.patient_id == patient_id, CcVisit.start_at >= since)
-        .order_by(CcVisit.start_at.desc()).limit(limit))
-    return list(rows)
+# Візити в картці пацієнта (бот і панель): попереду — від найближчого, минулі — від останнього.
+# Поточний візит (почався до 2 год тому) — ще попереду, як у «Моїх візитах».
+VISITS_AHEAD = 10
+VISITS_PAST = 10
+PAST_DAYS = 60
+CURRENT = timedelta(hours=2)
+
+
+async def for_patient(session: AsyncSession, patient_id: str) -> tuple[list[CcVisit], list[CcVisit]]:
+    edge = now_utc() - CURRENT
+    ahead = await session.scalars(select(CcVisit).where(CcVisit.patient_id == patient_id, CcVisit.start_at >= edge)
+                                  .order_by(CcVisit.start_at).limit(VISITS_AHEAD))
+    past = await session.scalars(select(CcVisit).where(
+        CcVisit.patient_id == patient_id, CcVisit.start_at < edge, CcVisit.start_at >= now_utc() - timedelta(days=PAST_DAYS))
+        .order_by(CcVisit.start_at.desc()).limit(VISITS_PAST))
+    return list(ahead), list(past)
 
 
 async def on_day(session: AsyncSession, day: date) -> list[CcVisit]:
