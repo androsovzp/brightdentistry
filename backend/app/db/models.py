@@ -416,6 +416,29 @@ class CallTask(Base):
     updated_at: Mapped[datetime] = mapped_column(default=_now)
 
 
+class CallMark(Base):
+    """Результат дзвінка з панелі (екран «Дзвінки»): один рядок на візит, останній стан.
+
+    version росте з кожною зміною: панель каже, яку версію бачила, і чужу свіжу відмітку не перезапише мовчки.
+    Наслідки (статус у ClinicCards, закриття завдань черги) виконуються з затримкою, коли відмітку вже не скасовують:
+    pending — результат змінився, а наслідки ще не виконано.
+    """
+
+    __tablename__ = "call_marks"
+
+    visit_id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    result: Mapped[str | None] = mapped_column(String(8))  # ok | miss | move | cancel; None — відмітку знято
+    comment: Mapped[str | None] = mapped_column(String(500))
+    staff_id: Mapped[int | None] = mapped_column(Integer)
+    marked_at: Mapped[datetime | None]
+    fingerprint: Mapped[str | None] = mapped_column(String(16))  # візит у момент відмітки
+    version: Mapped[int] = mapped_column(Integer, default=0)
+    pending: Mapped[bool] = mapped_column(Boolean, default=False)
+    cc_result: Mapped[str | None] = mapped_column(String(16))  # чим скінчився запис «Підтверджено» в ClinicCards
+    calling_staff_id: Mapped[int | None] = mapped_column(Integer)  # хто саме зараз дзвонить
+    calling_at: Mapped[datetime | None]
+
+
 class Survey(Base):
     __tablename__ = "surveys"
     __table_args__ = (

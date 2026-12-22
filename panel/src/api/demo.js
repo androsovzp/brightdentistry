@@ -1,7 +1,8 @@
 // Демо-сервер: тримає вигадані розмови в пам'яті й поводиться як майбутній бекенд.
 // Екрани знають лише про методи нижче (перелік — у panel/README.md), тож замінити його на справжній можна без змін в екранах.
-import { OfflineError } from './client.js';
-import { buildDialogs, ME, nextId, SOURCES, STAFF } from './demoData.js';
+import { ApiError, OfflineError } from './client.js';
+import { buildCalls, buildDialogs, buildTasks, ME, nextId, SOURCES, STAFF } from './demoData.js';
+import { dayKey } from '../lib/time.js';
 
 // Замість файлів із Telegram: намальована картинка й секунда тону
 const picture = () => new Blob([`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 1200"><rect width="900" height="1200" fill="#FBE4F1"/><rect x="150" y="150" width="600" height="900" rx="24" fill="#fff"/>${[300, 400, 500, 600, 700].map((y) => `<rect x="230" y="${y}" width="440" height="28" rx="14" fill="#E5DEE2"/>`).join('')}<text x="450" y="940" font-size="56" font-family="sans-serif" text-anchor="middle" fill="#A3166F">Вигадане фото</text></svg>`], { type: 'image/svg+xml' });
@@ -20,8 +21,19 @@ function tone() {
 
 const kindOf = (file) => (/^image\/(jpeg|png|webp)$/.test(file.type) ? 'photo' : file.type === 'video/mp4' ? 'video' : 'document');
 
+const DAY_MS = 86_400_000;
+const CALLING_MS = 3 * 60_000;
+
 export function createDemoServer({ now = () => Date.now(), latency = 600 } = {}) {
   const listeners = new Set();
+  const days = new Map(); // день → рядки «Дзвінків», змінені в демо
+  let tasks = buildTasks(now());
+  const tomorrow = () => dayKey(now() + DAY_MS);
+  const rowsOf = (key) => {
+    if (!days.has(key)) days.set(key, buildCalls(key));
+    return days.get(key);
+  };
+  const callsLeft = () => rowsOf(tomorrow()).filter((r) => r.kind === 'todo').length;
   let delivery = Promise.resolve();
   const sent = new Map(); // файли, «надіслані» в демо
   const initial = () => ({
@@ -35,6 +47,7 @@ export function createDemoServer({ now = () => Date.now(), latency = 600 } = {})
     staff: STAFF,
     sources: SOURCES,
     dialogs: buildDialogs(now()),
+    callsLeft: callsLeft(),
   });
   let state = initial();
 
@@ -109,6 +122,69 @@ export function createDemoServer({ now = () => Date.now(), latency = 600 } = {})
       const { media } = state.dialogs.flatMap((d) => d.items).find((i) => i.id === itemId);
       return media.type === 'photo' ? picture() : media.type === 'voice' ? tone() : new Blob(['Вигаданий документ'], { type: 'application/octet-stream' });
     },
+    // Дзвінки — ті самі правила, що й на сервері (services/calls.py)
+    async callsDay(day) {
+      guard();
+      await wait();
+      return { day, today: dayKey(now()), rows: rowsOf(day).map((r) => ({ ...r, calling: r.calling && now() - r.calling.at < CALLING_MS ? r.calling : null })) };
+    },
+    async markCall(visit, { result, seen, comment }) {
+      guard();
+      await wait();
+      const row = [...days.values()].flat().find((r) => r.visit === visit);
+      if (!row) throw new ApiError(404, 'visit');
+      if (row.version !== seen) throw new ApiError(409, 'changed');
+      if (row.calling && row.calling.staffId !== state.meId && now() - row.calling.at < CALLING_MS) throw new ApiError(409, 'calling');
+      if (result !== (row.mark?.result ?? null)) {
+        row.mark = result ? { result, comment: row.mark?.comment ?? null, staffId: state.meId, at: now() } : null;
+        row.kind = result ? 'done' : 'todo';
+        row.needCc = Boolean(result && result !== 'ok');
+        row.ccPending = result === 'ok';
+        if (result === 'ok') {
+          const version = row.version + 1;
+          setTimeout(() => { // «Підтверджено» сервер ставить у ClinicCards сам, коли «Скасувати» вже не натиснуть
+            if (row.version !== version || row.mark?.result !== 'ok') return;
+            Object.assign(row, { ccPending: false, status: 'CONFIRMED', statusLabel: 'Підтверджено' });
+          }, 10_000);
+        }
+      }
+      if (comment !== undefined && row.mark) row.mark.comment = comment?.trim() || null;
+      row.calling = null;
+      row.version += 1;
+      set({ callsLeft: callsLeft() });
+      return { version: row.version };
+    },
+    async callingNow(visit) {
+      guard();
+      const row = [...days.values()].flat().find((r) => r.visit === visit);
+      if (row?.calling && row.calling.staffId !== state.meId && now() - row.calling.at < CALLING_MS) throw new ApiError(409, 'calling');
+      if (row) row.calling = { staffId: state.meId, at: now() };
+    },
+    async refreshDay() {
+      guard();
+      await wait();
+    },
+    async callTasks(which) {
+      guard();
+      await wait();
+      const statuses = which === 'done' ? ['done', 'dismissed'] : ['open', 'in_progress'];
+      return { state: which, tasks: tasks.filter((t) => statuses.includes(t.status)) };
+    },
+    async taskAction(id, action) {
+      guard();
+      await wait();
+      const task = tasks.find((t) => t.id === id);
+      if (!task) throw new ApiError(404, 'task');
+      if (!['open', 'in_progress'].includes(task.status)) throw new ApiError(409, 'handled');
+      if (task.status === 'in_progress' && ![null, state.meId].includes(task.assigneeId) && action !== 'grab') throw new ApiError(409, 'taken');
+      const me = STAFF.find((x) => x.id === state.meId).name;
+      const status = { take: 'in_progress', grab: 'in_progress', done: 'done', dismiss: 'dismissed' }[action];
+      tasks = tasks.map((t) => (t.id === id ? {
+        ...t, status, assigneeId: state.meId, updatedAt: now(),
+        outcome: status === 'in_progress' ? t.outcome : `${status === 'done' ? 'Виконано' : 'Відхилено'}: ${me}`,
+      } : t));
+    },
+
     reconnect: () => set({ online: true }),
     async refreshCards() {
       guard();
@@ -119,7 +195,11 @@ export function createDemoServer({ now = () => Date.now(), latency = 600 } = {})
     // Лише для демо: подивитися стани, які в житті трапляються самі.
     demo: {
       delivered: () => delivery,
-      reset: () => set(initial()),
+      reset: () => {
+        days.clear();
+        tasks = buildTasks(now());
+        set(initial());
+      },
       toggle: (key) => set({ [key]: !state[key] }),
       setRole: (role) => set({ role }),
       setStale: (on) => set({ staleCards: on, cardsUpdatedAt: now() - (on ? 45 : 3) * 60_000 }),

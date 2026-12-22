@@ -12,7 +12,7 @@ from typing import Any
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.clock import now_utc
+from app.clock import now_utc, today_local
 from app.db.models import (
     CcPatient,
     CcVisit,
@@ -29,7 +29,7 @@ from app.db.models import (
     TgUser,
     TrafficSource,
 )
-from app.services import media, runtime, traffic
+from app.services import calls, media, runtime, traffic
 from app.services.cliniccards import get_cc
 from app.services.cliniccards.schemas import ACTIVE_STATUSES, STATUS_LABELS
 
@@ -189,6 +189,7 @@ async def snapshot(session: AsyncSession, me_id: int) -> dict:
         "staff": [{"id": s.id, "name": s.signature, "role": s.role, "active": s.active, "duty": s.is_duty,
                    "canEditTexts": s.is_head or s.can_edit_texts} for s in staff],
         "sources": [{"id": s.id, "label": s.label} for s in await traffic.manual_choices(session)],
+        "callsLeft": await calls.left_count(session, today_local() + timedelta(days=1)),
         "closedMore": len(closed) > CLOSED_LIMIT,
         "dialogs": rows,
     }

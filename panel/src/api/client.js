@@ -20,6 +20,11 @@ const REASON = {
   upload: 'файл не дійшов до сервера, спробуйте ще раз',
   big: 'файл завеликий',
   file: 'Telegram уже не віддає цей файл',
+  calling: 'цьому пацієнтові зараз дзвонить колега',
+  visit: 'візиту вже немає в розкладі',
+  task: 'завдання не знайдено',
+  handled: 'це завдання вже опрацьовано',
+  day: 'цю дату не можна відкрити',
 };
 
 export class ApiError extends Error {
@@ -27,6 +32,7 @@ export class ApiError extends Error {
     super(REASON[detail] || `помилка сервера (${status})`);
     this.name = 'ApiError';
     this.status = status;
+    this.detail = typeof detail === 'string' ? detail : null; // екран може пояснити по-своєму: «рядок щойно змінив колега»
   }
 }
 
@@ -82,7 +88,7 @@ export function createServer(me, { onAuthLost = () => {} } = {}) {
   const read = readMarks(`panel.read.${me.id}`);
   const listeners = new Set();
   let state = {
-    loading: true, online: true, testMode: false, staleCards: false, cardsUpdatedAt: null, closedMore: false,
+    loading: true, online: true, testMode: false, staleCards: false, cardsUpdatedAt: null, closedMore: false, callsLeft: 0,
     meId: me.id, role: me.role, staff: [{ id: me.id, name: me.name, canEditTexts: me.canEditTexts, active: true }], sources: [], dialogs: [],
   };
   let etag = '';
@@ -140,6 +146,35 @@ export function createServer(me, { onAuthLost = () => {} } = {}) {
     await load().catch(() => {});
   }
   const seen = (id) => (find(id) ? leaderOf(find(id)) : null);
+
+  // Дзвінки — окремі запити, не частина /state: список дня потрібен лише на своєму екрані
+  const calls = new Map(); // адреса → { etag, data }
+  async function cached(path) {
+    const known = calls.get(path);
+    try {
+      const res = await request(path, { headers: known ? { 'If-None-Match': known.etag } : {} });
+      if (res.status === 304 && known) return known.data;
+      const data = await res.json();
+      calls.delete(path);
+      calls.set(path, { etag: res.headers.get('ETag') || '', data });
+      if (calls.size > 8) calls.delete(calls.keys().next().value);
+      return data;
+    } catch (e) {
+      if (e.status === 401) onAuthLost();
+      throw e;
+    }
+  }
+  // Дія з відповіддю. Лічильник «Дзвінки» в меню — у стані, тож оновлюємо й його
+  async function send(path, body) {
+    try {
+      return await post(path, body);
+    } catch (e) {
+      if (e.status === 401) onAuthLost();
+      throw e;
+    } finally {
+      load().catch(() => {});
+    }
+  }
 
   // Повтор після обриву зв'язку йде з тим самим ключем: сервер не надішле відповідь удруге
   const attempts = new Map();
@@ -209,5 +244,17 @@ export function createServer(me, { onAuthLost = () => {} } = {}) {
     },
     reconnect: () => load().catch(() => {}),
     refreshCards: () => act('/refresh-cards'),
+
+    // day — 2026-12-08. Відповідь: { day, today, rows }
+    callsDay: (day) => cached(`/calls?day=${encodeURIComponent(day)}`),
+    // seen — версія рядка на екрані; повертає { version }. result: ok | miss | move | cancel | null (зняти)
+    markCall: (visit, { result, seen, comment }) => send(`/calls/${encodeURIComponent(visit)}/mark`, {
+      result, seen, ...(comment !== undefined && { comment }),
+    }),
+    callingNow: (visit) => send(`/calls/${encodeURIComponent(visit)}/calling`),
+    refreshDay: (day) => send('/calls/refresh', { day }),
+    // state: active | done. Відповідь: { state, tasks }
+    callTasks: (state) => cached(`/calls/tasks?state=${state}`),
+    taskAction: (id, action) => send(`/calls/tasks/${id}/${action}`),
   };
 }

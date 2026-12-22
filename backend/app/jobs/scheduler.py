@@ -15,7 +15,7 @@ from app.config import get_settings
 from app.db.helpers import try_advisory_lock
 from app.db.models import CcVisit, DeepLinkToken, PanelSession, SyncRun
 from app.db.session import session_scope
-from app.services import orders, reminders, runtime, surveys, sync
+from app.services import calls, orders, reminders, runtime, surveys, sync
 from app.services.cliniccards import get_cc
 from app.services.visits import on_day
 from app.tg.dispatcher import get_bot
@@ -132,6 +132,11 @@ async def job_surveys() -> None:
         await _each_visit("Survey invite", await surveys.due(session), invite)
 
 
+async def job_settle_calls() -> None:
+    """Наслідки відміток дзвінків з панелі, які не виконалися одразу (наприклад, сервер перезапускався)."""
+    await calls.settle_due(get_bot())
+
+
 async def job_orders() -> None:
     """Замовлення магазину, які не вдалося надіслати в чат одразу."""
     await orders.retry_undelivered()
@@ -171,6 +176,7 @@ def build_scheduler() -> AsyncIOScheduler:
     sch.add_job(job_not_connected, CronTrigger(hour=18, minute=0, timezone=tz), id="not_connected")
     sch.add_job(job_surveys, CronTrigger(minute="3-59/10", hour="8-21", timezone=tz), id="surveys")
     sch.add_job(job_orders, CronTrigger(minute="*", timezone=tz), id="orders")
+    sch.add_job(job_settle_calls, CronTrigger(minute="*", timezone=tz), id="settle_calls")
     sch.add_job(job_cleanup, CronTrigger(hour=3, minute=0, timezone=tz), id="cleanup")
     sch.add_job(job_reload_settings, CronTrigger(minute="*", timezone=tz), id="reload_settings")
     # Одноразово після старту (за 20 с, щоб webhook і перші апдейти встигли обробитись)

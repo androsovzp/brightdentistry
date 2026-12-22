@@ -23,6 +23,11 @@ export const SECTIONS = [
 ];
 const MOBILE = SECTIONS.slice(0, 4);
 
+// Для читача екрана: що означає число біля розділу
+const counterLabel = (id, n) => (id === 'calls'
+  ? `: стільки пацієнтів чекають дзвінка на завтра`
+  : `, ${plural(n, 'чекає', 'чекають', 'чекають')} на відповідь`);
+
 export function canOpen(section, role, canEditTexts) {
   if (!section.access || role === 'head') return true;
   return section.access === 'texts' && canEditTexts;
@@ -39,7 +44,7 @@ function NavLink({ section, current, counts, allowed, onNavigate }) {
     <>
       <Icon size={20} aria-hidden="true" className="shrink-0" />
       <span className="nav-label">{section.label}</span>
-      {allowed && <Counter value={n} label={`, ${plural(n, 'чекає', 'чекають', 'чекають')} на відповідь`} />}
+      {allowed && <Counter value={n} label={counterLabel(section.id, n)} />}
       {!allowed && <Lock size={14} aria-hidden="true" className="nav-label ml-auto shrink-0" />}
     </>
   );
@@ -103,7 +108,7 @@ export function Shell({ snap, current, counts, density, setDensity, collapsed, s
             <a key={s.id} href={`#/${s.id}`} aria-current={current === s.id ? 'page' : undefined}>
               <span className="relative">
                 <s.icon size={22} aria-hidden="true" />
-                {counts[s.id] > 0 && <span className="absolute -right-4 -top-2"><Counter value={counts[s.id]} label={`, ${plural(counts[s.id], 'чекає', 'чекають', 'чекають')} на відповідь`} /></span>}
+                {counts[s.id] > 0 && <span className="absolute -right-4 -top-2"><Counter value={counts[s.id]} label={counterLabel(s.id, counts[s.id])} /></span>}
               </span>
               {s.label}
             </a>
