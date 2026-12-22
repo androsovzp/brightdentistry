@@ -1,7 +1,9 @@
 // Демо-сервер: тримає вигадані розмови в пам'яті й поводиться як майбутній бекенд.
 // Екрани знають лише про методи нижче (перелік — у panel/README.md), тож замінити його на справжній можна без змін в екранах.
 import { ApiError, OfflineError } from './client.js';
-import { buildCalls, buildDialogs, buildStats, buildTasks, ME, nextId, SOURCES, STAFF } from './demoData.js';
+import {
+  buildCalls, buildDialogs, buildSources, buildStats, buildTasks, DEMO_BOT, ME, nextId, SOURCES, sourceNumbers, STAFF,
+} from './demoData.js';
 import { rangeError } from '../lib/stats.js';
 import { dayKey } from '../lib/time.js';
 
@@ -20,6 +22,22 @@ function tone() {
   return new Blob([wav], { type: 'audio/wav' });
 }
 
+// Замість QR-коду із сервера: візерунок, схожий на QR, з написом «Демо». Сканувати його не треба
+function fakeQr(seed) {
+  let x = [...seed].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
+  const cells = [];
+  const finder = (r, c) => [[0, 0], [0, 18], [18, 0]].some(([fr, fc]) => r >= fr && r < fr + 7 && c >= fc && c < fc + 7);
+  for (let r = 0; r < 25; r += 1) {
+    for (let c = 0; c < 25; c += 1) {
+      x = (x * 1103515245 + 12345) >>> 0;
+      if (!finder(r, c) && x % 3 === 0) cells.push(`M${c + 4} ${r + 4}h1v1h-1z`);
+    }
+  }
+  const eye = (r, c) => `M${c + 4} ${r + 4}h7v7h-7zM${c + 5} ${r + 5}v5h5v-5zM${c + 6} ${r + 6}h3v3h-3z`;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 33 33"><rect width="33" height="33" fill="#fff"/><path fill="#2B1A27" fill-rule="evenodd" d="${cells.join('')}${eye(0, 0)}${eye(0, 18)}${eye(18, 0)}"/><rect x="11.5" y="14.5" width="10" height="4" rx="1" fill="#fff"/><text x="16.5" y="17.6" font-size="2.6" font-family="sans-serif" font-weight="700" text-anchor="middle" fill="#A3166F">ДЕМО</text></svg>`;
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+}
+
 const kindOf = (file) => (/^image\/(jpeg|png|webp)$/.test(file.type) ? 'photo' : file.type === 'video/mp4' ? 'video' : 'document');
 
 const DAY_MS = 86_400_000;
@@ -29,6 +47,7 @@ export function createDemoServer({ now = () => Date.now(), latency = 600 } = {})
   const listeners = new Set();
   const days = new Map(); // день → рядки «Дзвінків», змінені в демо
   let tasks = buildTasks(now());
+  let sources = buildSources(dayKey(now()));
   const tomorrow = () => dayKey(now() + DAY_MS);
   const rowsOf = (key) => {
     if (!days.has(key)) days.set(key, buildCalls(key));
@@ -195,6 +214,46 @@ export function createDemoServer({ now = () => Date.now(), latency = 600 } = {})
       return buildStats(from, to, dayKey(now()));
     },
 
+    // Джерела бачать усі, змінює лише головний — як на сервері (api/panel_sources.py)
+    async sources(days) {
+      guard();
+      await wait();
+      if (![7, 30, 90, 0].includes(days)) throw new ApiError(400, 'period');
+      const rows = sources.map(({ part, ...s }) => ({
+        ...s, ...sourceNumbers({ ...s, part }, days), link: s.system ? null : `https://t.me/${DEMO_BOT}?start=s_${s.code}`,
+      }));
+      const total = rows.reduce((a, r) => a + r.new, 0) + Math.round(days === 0 ? 260 : days * 1.2);
+      return { days, bot: DEMO_BOT, total, unknown: total - rows.reduce((a, r) => a + r.new, 0), sources: rows };
+    },
+    async createSource({ category, label }) {
+      guard();
+      await wait();
+      if (state.role !== 'head') throw new ApiError(403, 'head');
+      if (sources.some((s) => s.active && s.label.toLocaleLowerCase('uk') === label.trim().toLocaleLowerCase('uk'))) throw new ApiError(409, 'label');
+      const id = Math.max(...sources.map((s) => s.id)) + 1;
+      const prefix = { organic: 'o', paid: 'ad', recommendation: 'rec', doctor: 'dr', partner: 'pt', entry: 'e' }[category];
+      sources = [...sources, {
+        id, code: `${prefix}${id}`, category, label: label.trim(), part: 0, active: true, system: false,
+        createdAt: dayKey(now()), createdBy: STAFF.find((s) => s.id === state.meId).name,
+      }];
+      return { id };
+    },
+    async changeSource(id, { label, active }) {
+      guard();
+      await wait();
+      if (state.role !== 'head') throw new ApiError(403, 'head');
+      const src = sources.find((s) => s.id === id);
+      if (!src) throw new ApiError(404, 'source');
+      const next = label === undefined ? src.label : label.trim();
+      if ((label !== undefined || active) && sources.some((s) => s.id !== id && s.active && s.label.toLocaleLowerCase('uk') === next.toLocaleLowerCase('uk'))) {
+        throw new ApiError(409, 'label');
+      }
+      if (active !== undefined && src.system) throw new ApiError(409, 'system');
+      sources = sources.map((s) => (s.id === id ? { ...s, label: next, active: active ?? s.active } : s));
+      return { ok: true };
+    },
+    qrUrl: (id) => fakeQr(sources.find((s) => s.id === id)?.code || String(id)),
+
     reconnect: () => set({ online: true }),
     view() {},
     async refreshCards() {
@@ -209,6 +268,7 @@ export function createDemoServer({ now = () => Date.now(), latency = 600 } = {})
       reset: () => {
         days.clear();
         tasks = buildTasks(now());
+        sources = buildSources(dayKey(now()));
         set(initial());
       },
       toggle: (key) => set({ [key]: !state[key] }),
