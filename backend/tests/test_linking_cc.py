@@ -237,6 +237,17 @@ def test_title_fallbacks():
     assert CcVisitIn(**base).title() == "Прийом"
 
 
+def test_html_entities_from_cliniccards_are_decoded():
+    from app.services.cliniccards.schemas import CcStaffIn, CcVisitIn
+
+    p = CcPatientIn(patient_id=1, lastname="Тестова", firstname="Дар&#39;я")
+    assert p.firstname == "Дар'я"
+    assert CcStaffIn(doctor_id=1, lastname="О&#039;Нілл", firstname="Анна").lastname == "О'Нілл"
+    base = {k: VISIT[k] for k in ("visit_id", "patient_id", "status", "visit_start", "visit_end")}
+    v = CcVisitIn(**base, doctor="Лікар &quot;Тест&quot;", price_items=[{"price_item_name": "Чистка &amp; полірування"}])
+    assert v.doctor == 'Лікар "Тест"' and v.title() == "Чистка & полірування"
+
+
 def test_phone_field_with_several_numbers_takes_first():
     from app.services.cliniccards.schemas import normalize_phone
 
