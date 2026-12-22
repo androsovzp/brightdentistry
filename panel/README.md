@@ -2,7 +2,7 @@
 
 Окремий вебзастосунок для адміністраторів бота. Магазин і бот від нього не залежать.
 
-**Стан:** вхід через Telegram, «Діалоги», «Дзвінки» і «Статистика» працюють зі справжніми даними бота. Решти розділів ще немає. Що вміє панель, описано для користувачів у [docs/panel.md](../docs/panel.md). Розміщення описане в `render.yaml`; як його ввімкнути — у [backend/README.md](../backend/README.md#панель-команди).
+**Стан:** вхід через Telegram, «Діалоги», «Дзвінки», «Статистика» і «Джерела» працюють зі справжніми даними бота. Решти розділів ще немає. Що вміє панель, описано для користувачів у [docs/panel.md](../docs/panel.md). Розміщення описане в `render.yaml`; як його ввімкнути — у [backend/README.md](../backend/README.md#панель-команди).
 
 ## Запуск
 
@@ -52,6 +52,7 @@ npm run build    # результат у panel/dist
 | `src/dialogs/` | Екран «Діалоги»: черга, розмова, вкладення, поле відповіді, картка |
 | `src/calls/`, `src/lib/calls.js` | Екран «Дзвінки»: кому дзвонити на день, результат дзвінка, завдання черги дзвінків |
 | `src/stats/`, `src/lib/stats.js` | Екран «Статистика»: період, головні числа з порівнянням, графік, розділи, CSV |
+| `src/sources/`, `src/lib/sources.js` | Екран «Джерела»: мічені посилання з числами за період, копіювання, QR-коди, зміни для головного |
 | `src/panel.css` | Класи панелі; кольори й розміри — зі спільного `styles/tokens.js` |
 
 Технології: React 18, Vite, Tailwind CSS 3, Lucide.
@@ -123,8 +124,11 @@ npm run build    # результат у panel/dist
 | `refreshDay(day)` | Свіжий розклад дня з ClinicCards |
 | `callTasks(state)`, `taskAction(id, action)` | Завдання черги дзвінків: `active` або `done`; дії `take`, `grab`, `done`, `dismiss` |
 | `stats(from, to)` | Статистика за дні from–to включно: показники, динаміка, розділи (`report()` у `backend/app/services/stats.py`). Лише головному адміністраторові |
+| `sources(days)` | Мічені посилання з числами за 7, 30, 90 днів або за весь час (`0`): `listing()` у `backend/app/services/sources.py` |
+| `createSource({ category, label })`, `changeSource(id, { label, active })` | Нове посилання, нова назва, архів. Лише головному адміністраторові |
+| `qrUrl(id, kind, download)` | Адреса QR-коду: `svg` чи `png`. У демо — намальований візерунок із написом «Демо» |
 
-Бекенд: `backend/app/api/panel_dialogs.py`, `panel_calls.py` і `panel_stats.py` (адреси), `services/stats.py` (обчислення статистики), `services/panel_state.py` (знімок), `services/support.py` і `services/calls.py` (правила, спільні з ботом).
+Бекенд: `backend/app/api/panel_dialogs.py`, `panel_calls.py`, `panel_stats.py` і `panel_sources.py` (адреси), `services/stats.py` (обчислення статистики), `services/sources.py` (джерела й QR-коди), `services/panel_state.py` (знімок), `services/support.py` і `services/calls.py` (правила, спільні з ботом).
 
 ## Правила, які легко зламати
 
