@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+import html
 import re
 from datetime import datetime
 from typing import Any
@@ -32,9 +33,19 @@ def _s(v: Any) -> str | None:
     return s or None
 
 
+def _text(v: Any) -> Any:
+    """ClinicCards віддає текст з HTML-сутностями: «Дар&#39;я» → «Дар'я»."""
+    return html.unescape(v) if isinstance(v, str) else v
+
+
 class PriceItem(BaseModel):
     model_config = ConfigDict(extra="ignore")
     price_item_name: str | None = None
+
+    @field_validator("price_item_name", mode="before")
+    @classmethod
+    def _unescape(cls, v: Any) -> Any:
+        return _text(v)
 
 
 class CcVisitIn(BaseModel):
@@ -58,6 +69,11 @@ class CcVisitIn(BaseModel):
     @classmethod
     def _to_str(cls, v: Any) -> Any:
         return None if v is None else str(v)
+
+    @field_validator("doctor", "note", "cabinet", mode="before")
+    @classmethod
+    def _unescape(cls, v: Any) -> Any:
+        return _text(v)
 
     @property
     def start_utc(self) -> datetime:
@@ -111,7 +127,7 @@ class CcPatientIn(BaseModel):
     @field_validator("lastname", "firstname", "birthday", "code", mode="before")
     @classmethod
     def _str(cls, v: Any) -> str | None:
-        return _s(v)
+        return _s(_text(v))
 
 
 class CcStaffIn(BaseModel):
@@ -126,6 +142,11 @@ class CcStaffIn(BaseModel):
     @classmethod
     def _id(cls, v: Any) -> str:
         return str(v)
+
+    @field_validator("lastname", "firstname", mode="before")
+    @classmethod
+    def _unescape(cls, v: Any) -> Any:
+        return _text(v)
 
 
 def normalize_phone(raw: Any) -> str | None:
