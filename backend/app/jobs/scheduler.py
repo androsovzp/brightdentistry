@@ -15,7 +15,7 @@ from app.config import get_settings
 from app.db.helpers import try_advisory_lock
 from app.db.models import CcVisit, DeepLinkToken, PanelSession, SyncRun
 from app.db.session import session_scope
-from app.services import calls, orders, reminders, runtime, surveys, sync
+from app.services import calls, events, orders, reminders, runtime, surveys, sync
 from app.services.cliniccards import get_cc
 from app.services.visits import on_day
 from app.tg.dispatcher import get_bot
@@ -160,7 +160,8 @@ async def job_cleanup() -> None:
     async with session_scope() as session:
         await session.execute(delete(DeepLinkToken).where(DeepLinkToken.expires_at < now_utc() - timedelta(days=30)))
         await session.execute(delete(PanelSession).where(PanelSession.expires_at < now_utc()))
-    log.info("Cleanup: %d stale FSM states", removed)
+        pruned = await events.prune(session, get_settings().events_keep_days)
+    log.info("Cleanup: %d stale FSM states, %d old events", removed, pruned)
 
 
 def build_scheduler() -> AsyncIOScheduler:

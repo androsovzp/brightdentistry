@@ -4,7 +4,7 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from aiogram.exceptions import TelegramAPIError
 from fastapi import APIRouter, Cookie, Depends, Header, HTTPException, Response
@@ -13,7 +13,7 @@ from pydantic import BaseModel, StringConstraints
 from app.config import get_settings
 from app.db.models import Staff
 from app.db.session import session_scope
-from app.services import panel
+from app.services import events, panel
 from app.tg.dispatcher import get_bot
 
 log = logging.getLogger("panel")
@@ -98,6 +98,21 @@ async def login(payload: LoginIn, response: Response, token: Token = None) -> di
                         secure=s.panel_base.startswith("https://"))
     log.info("Panel login: staff %d", me["id"])
     return {"me": me}
+
+
+# Розділи панелі (panel/src/components/Shell.jsx): що саме відкривають — для статистики використання
+Section = Literal["dialogs", "calls", "patients", "surveys", "stats", "sources", "texts", "orders", "audit"]
+
+
+class ViewIn(BaseModel):
+    section: Section
+
+
+@router.post("/view", dependencies=[Depends(same_site)])
+async def view(payload: ViewIn, staff_id: Annotated[int, Depends(current_staff_id)]) -> dict:
+    async with session_scope() as session:
+        events.track(session, "panel.view", staff_id=staff_id, section=payload.section)
+    return {"ok": True}
 
 
 @router.post("/logout", dependencies=[Depends(same_site)])

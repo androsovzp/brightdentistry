@@ -186,6 +186,7 @@ export function createDemoServer({ now = () => Date.now(), latency = 600 } = {})
     },
 
     reconnect: () => set({ online: true }),
+    view() {},
     async refreshCards() {
       guard();
       await wait();

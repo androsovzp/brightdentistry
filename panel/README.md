@@ -115,6 +115,7 @@ npm run build    # результат у panel/dist
 | `setSource(id, sourceId)` | Уточнити джерело |
 | `markRead(id)` | Позначити прочитаним. Позначки зберігає браузер, для кожного працівника окремо |
 | `refreshCards()`, `reconnect()` | Оновити дані ClinicCards, відновити зв'язок |
+| `view(section)` | Для статистики: який розділ відкрили. Лише назва розділу; помилки не показуються |
 | `callsDay(day)` | Розклад дня для дзвінків: `{ day, today, rows }` |
 | `markCall(visit, { result, seen, comment })` | Результат дзвінка (`ok`, `miss`, `move`, `cancel` або `null`); повертає `{ version }` |
 | `callingNow(visit)` | «Я дзвоню»: колеги бачать це 3 хвилини |

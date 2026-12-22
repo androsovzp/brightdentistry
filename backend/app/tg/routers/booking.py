@@ -13,7 +13,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import CcPatient, PatientLink, Staff, TgUser
-from app.services import catalog, support
+from app.services import catalog, events, support
 from app.services.catalog import Doctor
 from app.services.cliniccards.schemas import normalize_phone
 from app.services.support import esc
@@ -193,6 +193,8 @@ async def _submit(session: AsyncSession, bot, tg_user: TgUser, i: int, k: str, m
     how = f"📞 Зателефонувати: +{phone}" if m == "call" and phone else "💬 Написати в цьому чаті"
     text = f"{head}\nЯк зручніше продовжити спілкування: {how}"
     intake = await support.patient_message(session, bot, tg_user, text, topic_hint=topic)
+    events.track(session, "booking.request", tg_user_id=tg_user.tg_user_id, kind="consult" if d is None or k == "c" else "doctor",
+                 doctor=d.name if d else None, via=m)
     reply = texts.BOOK_CONSULT_SENT if d is None or k == "c" else texts.BOOK_DOCTOR_SENT
     if intake.offhours_text:
         reply += f"\n\n{intake.offhours_text}"

@@ -100,6 +100,7 @@ class Settings(BaseSettings):
     site_url: str = "https://bright-dentistry.com"
     price_url: str = "https://bright-dentistry.com/price"
     fsm_state_ttl_minutes: int = 120  # незавершене введення (коментар, відгук, номер) скасовується через 2 год
+    events_keep_days: int = 400  # дрібні події статистики (натискання, перегляди) старші — видаляються; 0 — не видаляти
 
     @field_validator("bright_duty_admin_id", "error_chat_id", mode="before")
     @classmethod

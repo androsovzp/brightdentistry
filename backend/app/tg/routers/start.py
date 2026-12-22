@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.clock import now_utc
 from app.db.models import CcPatient, Staff, TgUser
-from app.services import linking, panel, traffic
+from app.services import events, linking, panel, traffic
 from app.services import staff as staff_svc
 from app.services.notify import notify_staff
 from app.services.staff import active_staff
@@ -105,8 +105,10 @@ async def menu_cb(cb: CallbackQuery, session: AsyncSession, state: FSMContext, s
 @router.my_chat_member(ChatMemberUpdatedFilter(member_status_changed=KICKED))
 async def blocked(event: ChatMemberUpdated, session: AsyncSession) -> None:
     await session.execute(update(TgUser).where(TgUser.tg_user_id == event.from_user.id).values(blocked_at=now_utc()))
+    events.track(session, "bot.blocked", tg_user_id=event.from_user.id)
 
 
 @router.my_chat_member(ChatMemberUpdatedFilter(member_status_changed=MEMBER))
 async def unblocked(event: ChatMemberUpdated, session: AsyncSession) -> None:
     await session.execute(update(TgUser).where(TgUser.tg_user_id == event.from_user.id).values(blocked_at=None))
+    events.track(session, "bot.unblocked", tg_user_id=event.from_user.id)
