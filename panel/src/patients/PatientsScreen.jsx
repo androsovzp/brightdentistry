@@ -6,9 +6,9 @@ import { Confirm, EmptyState, Modal, ReminderBadge } from '../components/ui.jsx'
 import { plural } from '../lib/plural.js';
 import {
   CHANNEL_LABEL, CHANNELS, dialogOf, formatBirthday, NOTE_MAX, pageCount, reach, RELATION, requestHint, sameTag, TAG_MAX, tagError,
-  TIME_MAX, viewOf,
+  TIME_MAX, viewOf, visitDate,
 } from '../lib/patients.js';
-import { formatMoment, formatVisit } from '../lib/time.js';
+import { formatMoment } from '../lib/time.js';
 
 const tel = (phone) => `tel:${phone.replace(/\s/g, '')}`;
 const copy = (text) => navigator.clipboard?.writeText(text) ?? Promise.reject(new Error('браузер не дає копіювати'));
@@ -229,7 +229,7 @@ function CardView({ api, id, snap, navigate, notify, now }) {
         </div>
         {p.kind === 'card' ? (
           <div className="grid gap-4">
-            <Visits visits={p.visits} />
+            <Visits visits={p.visits} now={now} />
             <Notes p={p} now={now} onAdd={(text) => act(() => api.addNote(p.id, text), 'Нотатку збережено')} onDelete={(noteId) => act(() => api.deleteNote(p.id, noteId), 'Нотатку видалено')} />
           </div>
         ) : (
@@ -390,24 +390,29 @@ function Tags({ p, head, onChange }) {
   );
 }
 
-function Visits({ visits }) {
+function Visits({ visits, now }) {
+  const groups = [['Попереду', visits.filter((v) => v.ahead)], ['Минулі', visits.filter((v) => !v.ahead)]].filter(([, list]) => list.length);
   return (
     <Card title="Візити">
-      {visits.length ? (
-        <ul className="grid gap-1.5">
-          {visits.map((v) => (
+      {groups.map(([title, list]) => (
+        <section key={title} className="grid gap-1.5">
+          <h4 className="text-micro font-bold text-ink-muted">{title}</h4>
+          <ul className="grid gap-1.5">
+          {list.map((v) => (
             <li key={v.id} className={`grid gap-0.5 rounded-thumb border border-ink-line px-3 py-2 ${v.missing ? 'opacity-60' : ''}`}>
               <span className="flex flex-wrap items-center gap-2">
-                <span className="font-bold tabular-nums">{formatVisit(v.at)}</span>
+                <span className="font-bold tabular-nums">{visitDate(v.at, now)}</span>
                 <span className="text-small text-ink-soft">{v.statusLabel}</span>
                 {v.reminder && <span className="ml-auto"><ReminderBadge status={v.reminder} /></span>}
               </span>
               <span className="text-small text-ink-soft">{v.doctor}{v.missing && ' · зник із ClinicCards'}</span>
             </li>
           ))}
-        </ul>
-      ) : <p className="text-small text-ink-muted">За останні 60 днів і наперед візитів немає.</p>}
-      <p className="text-micro text-ink-muted">Останні 60 днів і майбутні, до 15 візитів. Повна історія — у ClinicCards.</p>
+          </ul>
+        </section>
+      ))}
+      {!visits.length && <p className="text-small text-ink-muted">За останні 60 днів і наперед візитів немає.</p>}
+      <p className="text-micro text-ink-muted">Попереду — від найближчого, до 10; минулі — за 60 днів, від останнього, до 10. Повна історія — у ClinicCards.</p>
     </Card>
   );
 }

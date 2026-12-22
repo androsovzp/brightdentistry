@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createDemoServer } from '../src/api/demo.js';
 import {
-  dialogOf, formatBirthday, pageCount, PAGE_SIZE, reach, requestHint, sameTag, tagError, viewOf,
+  dialogOf, formatBirthday, pageCount, PAGE_SIZE, reach, requestHint, sameTag, tagError, viewOf, visitDate,
 } from '../src/lib/patients.js';
 
 test('адреса: пошук, запити, картка (і людина з Telegram без картки)', () => {
@@ -19,6 +19,13 @@ test('дата народження і сторінки', () => {
   assert.equal(pageCount(0), 1);
   assert.equal(pageCount(PAGE_SIZE), 1);
   assert.equal(pageCount(PAGE_SIZE + 1), 2);
+});
+
+test('дата візиту: рік — лише не поточний, за Києвом', () => {
+  const now = Date.parse('2026-12-22T14:00:00Z');
+  assert.equal(visitDate(Date.parse('2026-12-15T09:20:00Z'), now), '15 груд., 11:20');
+  assert.equal(visitDate(Date.parse('2027-05-10T08:00:00Z'), now), '10 трав. 2027, 11:00');
+  assert.equal(visitDate(Date.parse('2026-12-31T22:30:00Z'), now), '1 січ. 2027, 00:30'); // у Києві вже новий рік
 });
 
 test('три ознаки словами, розмова — перша наявна', () => {

@@ -372,9 +372,11 @@ export function buildPatients(now) {
       tags: n % 6 === 0 ? [DEMO_TAGS[0]] : n % 7 === 0 ? [DEMO_TAGS[1]] : [],
       preferred: n % 5 === 0 ? { channel: 'call', time: 'будні після 18:00' } : { channel: null, time: null },
       notes: n === 1 ? [{ id: 1, text: 'Просила дзвонити лише після обіду.', at: now - 3 * DAY, author: 'Ганна Тестова', authorId: 2 }] : [],
+      // Як із сервера: попереду — від найближчого, далі минулі — від останнього
       visits: [
-        { id: `v${n}a`, at: now + ((n % 9) + 1) * DAY, doctor: 'Прикладний Олексій Іванович', status: 'PLANNED', statusLabel: 'Заплановано', missing: false, reminder: n % 2 ? 'confirm' : null },
-        { id: `v${n}b`, at: now - ((n % 20) + 5) * DAY, doctor: 'Тестова Ірина Петрівна', status: 'VISITED', statusLabel: 'Завершено', missing: false, reminder: 'sent' },
+        { id: `v${n}a`, at: now + ((n % 9) + 1) * DAY, ahead: true, doctor: 'Прикладний Олексій Іванович', status: 'PLANNED', statusLabel: 'Заплановано', missing: false, reminder: n % 2 ? 'confirm' : null },
+        ...(n % 4 === 1 ? [{ id: `v${n}c`, at: now + (140 + n) * DAY, ahead: true, doctor: 'Тестова Ірина Петрівна', status: 'PLANNED', statusLabel: 'Заплановано', missing: false, reminder: null }] : []),
+        { id: `v${n}b`, at: now - ((n % 20) + 5) * DAY, ahead: false, doctor: 'Тестова Ірина Петрівна', status: 'VISITED', statusLabel: 'Завершено', missing: false, reminder: 'sent' },
       ],
     });
   }

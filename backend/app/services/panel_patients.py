@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 from collections import defaultdict
+from datetime import timedelta
 from typing import Any
 
 from aiogram import Bot
@@ -15,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.clock import now_utc
 from app.db.models import (
     CcPatient,
+    CcVisit,
     LinkRequest,
     PatientLink,
     PatientNote,
@@ -26,7 +28,7 @@ from app.db.models import (
     Tag,
     TgUser,
 )
-from app.services import consents, linking, patients, visits
+from app.services import consents, linking, patients
 from app.services.cliniccards.schemas import STATUS_LABELS
 from app.services.notify import send_to_patient
 from app.services.panel_state import _ms, _phone
@@ -37,6 +39,11 @@ PAGE = 25
 NOTE_MAX = 1000  # як у боті
 TAG_MAX = 48
 TIME_MAX = 64
+# Візити в картці: попереду — від найближчого, минулі — від останнього. Поточний (почався до 2 год тому) — ще попереду, як у боті
+VISITS_AHEAD = 10
+VISITS_PAST = 10
+PAST_DAYS = 60
+CURRENT = timedelta(hours=2)
 CHANNELS = ("telegram", "call", "sms")
 
 
@@ -164,14 +171,20 @@ async def _notes(session: AsyncSession, pid: str, me: Staff) -> list[dict]:
 
 
 async def _visits(session: AsyncSession, pid: str) -> list[dict]:
-    items = await visits.for_patient(session, pid)
+    edge = now_utc() - CURRENT
+    ahead = list(await session.scalars(select(CcVisit).where(CcVisit.patient_id == pid, CcVisit.start_at >= edge)
+                                       .order_by(CcVisit.start_at).limit(VISITS_AHEAD)))
+    past = list(await session.scalars(select(CcVisit).where(
+        CcVisit.patient_id == pid, CcVisit.start_at < edge, CcVisit.start_at >= now_utc() - timedelta(days=PAST_DAYS))
+        .order_by(CcVisit.start_at.desc()).limit(VISITS_PAST)))
+    items = ahead + past
     answers: dict[str, Reminder] = {}
     for r in await session.scalars(select(Reminder).where(Reminder.visit_id.in_([v.visit_id for v in items])).order_by(Reminder.id)):
         answers[r.visit_id] = r  # останнє нагадування візиту
     out = []
     for v in items:
         r = answers.get(v.visit_id)
-        out.append({"id": v.visit_id, "at": _ms(v.start_at), "doctor": v.doctor_name, "status": v.status,
+        out.append({"id": v.visit_id, "at": _ms(v.start_at), "ahead": v in ahead, "doctor": v.doctor_name, "status": v.status,
                     "statusLabel": STATUS_LABELS.get(v.status, v.status), "missing": v.missing_since is not None,
                     "reminder": (r.response or r.status) if r and r.status != "sending" else None})
     return out
