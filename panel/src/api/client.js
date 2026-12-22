@@ -25,6 +25,8 @@ const REASON = {
   task: 'завдання не знайдено',
   handled: 'це завдання вже опрацьовано',
   day: 'цю дату не можна відкрити',
+  head: 'розділ лише для головного адміністратора',
+  period: 'такий період не можна відкрити',
 };
 
 export class ApiError extends Error {
@@ -261,5 +263,8 @@ export function createServer(me, { onAuthLost = () => {} } = {}) {
     // state: active | done. Відповідь: { state, tasks }
     callTasks: (state) => cached(`/calls/tasks?state=${state}`),
     taskAction: (id, action) => send(`/calls/tasks/${id}/${action}`),
+
+    // Статистика за дні from–to включно (2026-12-01). Відповідь — report() у backend/app/services/stats.py
+    stats: (from, to) => cached(`/stats?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`),
   };
 }
