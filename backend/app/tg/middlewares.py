@@ -8,6 +8,7 @@ from aiogram import BaseMiddleware
 from aiogram.types import TelegramObject, Update
 
 from app.db.session import current_session, get_sessionmaker
+from app.services import events
 from app.services.staff import fill_name, get_staff_by_tg
 from app.services.users import upsert_tg_user
 
@@ -50,4 +51,21 @@ class AppContextMiddleware(BaseMiddleware):
             data["staff"] = await get_staff_by_tg(session, user.id)
             if data["staff"] is not None:
                 fill_name(data["staff"], data["tg_user"])
+            _track(session, event, data, user.id)
         return await handler(event, data)
+
+
+def _track(session: Any, event: TelegramObject, data: dict[str, Any], tg_id: int) -> None:
+    """Для статистики: яка кнопка чи який тип повідомлення, без змісту (services/events.py)."""
+    if not isinstance(event, Update):
+        return
+    if event.callback_query is not None:
+        name, props = "bot.tap", events.tap_props(event.callback_query.data or "")
+    elif event.message is not None:
+        name, props = "bot.msg", events.message_props(event.message)
+    else:
+        return
+    staff = data.get("staff")
+    state = data.get("raw_state")
+    events.track(session, name, tg_user_id=tg_id, staff_id=staff.id if staff else None,
+                 state=state[:64] if isinstance(state, str) else None, **props)

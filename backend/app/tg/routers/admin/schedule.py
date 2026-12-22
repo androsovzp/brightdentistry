@@ -206,7 +206,7 @@ async def call_open(cb: CallbackQuery, callback_data: CallCb, session: AsyncSess
 @router.callback_query(CallCb.filter(F.a.in_({"take", "grab", "done", "dismiss"})))
 async def call_action(cb: CallbackQuery, callback_data: CallCb, session: AsyncSession, staff: Staff) -> None:
     try:
-        t = await call_tasks.task_action(session, callback_data.t, staff, callback_data.a)
+        t = await call_tasks.task_action(session, callback_data.t, staff, callback_data.a, via="bot")
     except call_tasks.Refused as e:
         if e.detail == "task":
             await cb.answer()

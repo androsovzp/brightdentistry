@@ -24,6 +24,7 @@ from app.config import get_settings
 from app.db.helpers import insert_ignore
 from app.db.models import CallMark, CallTask, CcPatient, CcVisit, PatientLink, Reminder, Staff
 from app.db.session import session_scope
+from app.services import events
 from app.services.cc_status import CONFIRM_FROM, push_status
 from app.services.cliniccards import ClinicCardsPort, get_cc
 from app.services.cliniccards.schemas import ACTIVE_STATUSES, STATUS_LABELS
@@ -181,6 +182,8 @@ async def mark(session: AsyncSession, visit_id: str, staff: Staff, result: str |
     if _busy(row, staff.id):
         raise Refused("calling")
     if result != row.result:
+        events.track(session, "call.mark", staff_id=staff.id, patient_id=visit.patient_id, visit_id=visit_id,
+                     result=result or "none", prev=row.result or "none")
         row.result, row.staff_id, row.marked_at, row.fingerprint = result, staff.id, now_utc(), visit.fingerprint
         row.pending, row.cc_result = result is not None, None
     if comment is not UNSET:
@@ -192,11 +195,14 @@ async def mark(session: AsyncSession, visit_id: str, staff: Staff, result: str |
 
 async def calling(session: AsyncSession, visit_id: str, staff: Staff) -> None:
     """Адміністратор узяв номер (скопіював чи набрав): колеги кілька хвилин бачать, що пацієнтові вже дзвонять."""
-    if await session.get(CcVisit, visit_id) is None:
+    visit = await session.get(CcVisit, visit_id)
+    if visit is None:
         raise Refused("visit")
     row = await _locked(session, visit_id)
     if _busy(row, staff.id):
         raise Refused("calling")
+    if row.calling_staff_id != staff.id:  # повторне копіювання того самого номера — та сама спроба
+        events.track(session, "call.calling", staff_id=staff.id, patient_id=visit.patient_id, visit_id=visit_id)
     row.calling_staff_id, row.calling_at = staff.id, now_utc()
 
 
@@ -210,6 +216,8 @@ async def _settle(session: AsyncSession, bot: Bot | None, cc: ClinicCardsPort, r
         visit = await session.get(CcVisit, row.visit_id)
         if visit is not None and bot is not None:
             row.cc_result = await push_status(session, bot, cc, visit, _confirmed(), CONFIRM_FROM)
+            events.track(session, "call.cc", staff_id=row.staff_id, patient_id=visit.patient_id, visit_id=row.visit_id,
+                         result=row.cc_result)
     row.pending = False
 
 
@@ -263,7 +271,7 @@ def with_colleague(task: CallTask, staff: Staff) -> bool:
     return task.status == "in_progress" and task.assignee_tg_id not in (None, staff.tg_user_id)
 
 
-async def task_action(session: AsyncSession, task_id: int, staff: Staff, action: str) -> CallTask:
+async def task_action(session: AsyncSession, task_id: int, staff: Staff, action: str, *, via: str = "panel") -> CallTask:
     """take | grab | done | dismiss. Екран міг застаріти: пацієнтові двічі не дзвонимо, виконане випадково не відкриваємо."""
     task = await session.get(CallTask, task_id, with_for_update=True, populate_existing=True)
     if task is None:
@@ -277,6 +285,8 @@ async def task_action(session: AsyncSession, task_id: int, staff: Staff, action:
     task.updated_at = now_utc()
     if task.status != "in_progress":
         task.outcome = f"{'Виконано' if action == 'done' else 'Відхилено'}: {staff.signature}"
+    events.track(session, "task.action", staff_id=staff.id, patient_id=task.patient_id, visit_id=task.visit_id,
+                 action=action, reason=task.reason, via=via)
     return task
 
 

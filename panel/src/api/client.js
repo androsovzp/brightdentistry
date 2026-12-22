@@ -197,6 +197,11 @@ export function createServer(me, { onAuthLost = () => {} } = {}) {
     },
     getState: () => state,
 
+    // Для статистики: який розділ відкрили. Без відповіді й без помилок на екрані
+    view(section) {
+      post('/view', { section }).catch(() => {});
+    },
+
     markRead(id) {
       const d = find(id);
       if (!d?.unread) return;

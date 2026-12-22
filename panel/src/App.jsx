@@ -54,6 +54,7 @@ export default function App({ api, onLogout }) {
   const allowed = canOpen(section, snap.role, me.canEditTexts);
   // У назві вкладки — лише розділ: екран видно стороннім
   useEffect(() => { document.title = `${section.label} · Команда`; }, [section]);
+  useEffect(() => { if (allowed) api.view(section.id); }, [api, section.id, allowed]);
 
   const isDialogs = section.id === 'dialogs';
   const dialogId = isDialogs && snap.dialogs.some((d) => d.id === Number(route[1])) ? Number(route[1]) : null;
