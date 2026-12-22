@@ -50,7 +50,7 @@ flowchart LR
 | Вебпанель | https://bright-panel.onrender.com (тимчасова; постійна буде `team.bright-dentistry.com`) |
 | Бекенд | https://bright-backend-umt1.onrender.com |
 | Бот | https://t.me/brightdentistry_bot |
-| Код | https://github.com/androsovzp/brightdentistry (публічний) |
+| Код | https://github.com/androsovzp/brightdentistry (приватний) |
 
 ## Структура репозиторію
 
