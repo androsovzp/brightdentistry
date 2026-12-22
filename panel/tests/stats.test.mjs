@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createDemoServer } from '../src/api/demo.js';
 import {
-  delta, formatDuration, formatValue, KPIS, labelEvery, niceScale, presetOf, presetRange, rangeError, rangeLabel, toCsv,
+  delta, formatDuration, formatValue, KPIS, labelEvery, niceScale, presetOf, presetRange, rangeError, rangeLabel, toCsv, valueParts,
 } from '../src/lib/stats.js';
 
 const kpi = (key) => KPIS.find((k) => k.key === key);
@@ -26,6 +26,12 @@ test('числа: час, відсотки, гроші, порожнє', () => {
   assert.equal(formatDuration(75), '1 хв 15 с');
   assert.equal(formatDuration(1200), '20 хв');
   assert.equal(formatDuration(5400), '1 год 30 хв');
+  assert.equal(formatDuration(121 * 3600 + 56 * 60), '5 дн 2 год'); // не вміщувалося в картку
+  assert.equal(formatDuration(47 * 3600 + 50 * 60), '2 дн');
+  assert.deepEqual(valueParts('seconds', 121 * 3600 + 56 * 60), [['5', 'дн'], ['2', 'год']]);
+  assert.deepEqual(valueParts('uah', 1250).map(([n, u]) => [nb(n), u]), [['1 250', 'грн']]);
+  assert.deepEqual(valueParts('pct', 1.8), [['1,8%', '']]);
+  assert.deepEqual(valueParts('seconds', null), [['—', '']]);
   assert.equal(formatValue('pct', 50), '50%');
   assert.equal(formatValue('pct', 12.5), '12,5%');
   assert.equal(formatValue('score', 40), '+40');

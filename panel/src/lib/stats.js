@@ -43,8 +43,14 @@ export function formatDuration(seconds) {
   const min = Math.round(s / 60);
   if (s < 600) return `${Math.floor(s / 60)} хв${s % 60 ? ` ${s % 60} с` : ''}`;
   if (min < 60) return `${min} хв`;
-  const h = Math.floor(min / 60);
-  return `${h} год${min % 60 ? ` ${min % 60} хв` : ''}`;
+  if (min < 24 * 60) {
+    const h = Math.floor(min / 60);
+    return `${h} год${min % 60 ? ` ${min % 60} хв` : ''}`;
+  }
+  // Від доби — дні й години: хвилини тут нічого не додають, а «121 год 56 хв» не вміщується в картку
+  const hours = Math.round(min / 60);
+  const d = Math.floor(hours / 24);
+  return `${d} дн${hours % 24 ? ` ${hours % 24} год` : ''}`;
 }
 
 export const formatHours = (h) => (h === null || h === undefined ? '—' : h < 1 ? `${Math.round(h * 60)} хв` : `${one.format(h)} год`);
@@ -56,6 +62,17 @@ export function formatValue(kind, v) {
   if (kind === 'seconds') return formatDuration(v);
   if (kind === 'uah') return `${int.format(v)} грн`;
   return int.format(v);
+}
+
+// Велике число в картці показника: пари «число + одиниця», щоб одиниці писати дрібніше й переносити рядок лише між парами.
+// «5 дн 2 год» → [['5', 'дн'], ['2', 'год']]; «1 250 грн» (у числі нерозривний пробіл) → [['1 250', 'грн']]
+export function valueParts(kind, v) {
+  const text = formatValue(kind, v);
+  if (v === null || v === undefined || !['seconds', 'uah'].includes(kind)) return [[text, '']];
+  const words = text.split(' ');
+  const pairs = [];
+  for (let i = 0; i < words.length; i += 2) pairs.push([words[i], words[i + 1] || '']);
+  return pairs;
 }
 
 // Частка «з N» для підпису під числом: 7 з 20 → «35%»
