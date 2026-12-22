@@ -38,14 +38,18 @@ const REASON = {
   telegram: 'Telegram зараз не відповідає',
   label: 'джерело з такою назвою вже є',
   system: 'це службове джерело не можна прибрати в архів',
+  texts: 'тексти змінює головний адміністратор або працівник із дозволом',
+  edited: 'цей текст щойно змінив колега',
+  text: 'такого тексту в боті немає',
 };
 
 export class ApiError extends Error {
   constructor(status, detail) {
-    super(REASON[detail] || `помилка сервера (${status})`);
+    // Перевірка тексту приходить із поясненням сервера: { code, message }
+    super(REASON[detail] || detail?.message || `помилка сервера (${status})`);
     this.name = 'ApiError';
     this.status = status;
-    this.detail = typeof detail === 'string' ? detail : null; // екран може пояснити по-своєму: «рядок щойно змінив колега»
+    this.detail = typeof detail === 'string' ? detail : detail?.code || null; // екран може пояснити по-своєму: «рядок щойно змінив колега»
   }
 }
 
@@ -284,6 +288,9 @@ export function createServer(me, { onAuthLost = () => {} } = {}) {
     feedback: (page = 0) => cached(`/surveys/feedback?page=${page}`),
     audit: ({ days = 7, staff = null, kind = '', page = 0 } = {}) => cached(`/audit?${new URLSearchParams({ days, kind, page, ...(staff ? { staff } : {}) })}`),
     endSession: (id) => send(`/audit/sessions/${id}/end`),
+    texts: () => cached('/texts'),
+    saveText: (key, value, base) => send(`/texts/${encodeURIComponent(key)}`, { value, base }),
+    resetText: (key, base) => send(`/texts/${encodeURIComponent(key)}/reset`, { base }),
     // Лише головному. Відповідь: { id }
     createSource: ({ category, label }) => send('/sources', { category, label }),
     // label, active — те, що змінюється; решту не передаємо

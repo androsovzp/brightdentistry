@@ -32,3 +32,20 @@ async def setup_bot_profile(bot: Bot, staff: list[Staff]) -> None:
         await bot.set_chat_menu_button(menu_button=MenuButtonCommands())
     except TelegramAPIError:
         log.exception("Failed to set up bot profile")
+
+
+PROFILE_TEXTS = ("BOT_DESCRIPTION", "BOT_SHORT_DESCRIPTION")
+
+
+async def push_description(bot: Bot, key: str) -> bool:
+    """Опис бота живе в Telegram: після зміни в «Текстах бота» оновлюємо його одразу.
+    False — Telegram не прийняв; тоді опис оновиться під час наступного запуску (setup_bot_profile)."""
+    try:
+        if key == "BOT_DESCRIPTION":
+            await bot.set_my_description(texts.BOT_DESCRIPTION)
+        elif key == "BOT_SHORT_DESCRIPTION":
+            await bot.set_my_short_description(texts.BOT_SHORT_DESCRIPTION)
+    except TelegramAPIError:
+        log.warning("Telegram did not accept the new %s", key)
+        return False
+    return True

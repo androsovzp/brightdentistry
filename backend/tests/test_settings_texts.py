@@ -5,7 +5,7 @@ import re
 
 from sqlalchemy import select
 
-from app.db.models import AppSetting, CcVisit, Reminder, Staff, SupportDialog, TextOverride, TgUser
+from app.db.models import AppSetting, CcVisit, Event, Reminder, Staff, SupportDialog, TextOverride, TgUser
 from app.db.session import session_scope
 from app.services import reminders, runtime, texts_store
 from app.services.cliniccards import get_cc
@@ -168,6 +168,8 @@ async def test_edit_greeting_preview_save_and_restore(env):
     assert texts.GREETING == texts_store.DEFAULTS["GREETING"]
     async with session_scope() as s:
         assert await s.get(TextOverride, "GREETING") is None
+        changes = [e.props for e in await s.scalars(select(Event).where(Event.name == "text.change").order_by(Event.id))]
+    assert changes == [{"key": "GREETING", "action": a, "via": "bot"} for a in ("save", "reset")]
 
 
 async def test_placeholders_are_validated(env):

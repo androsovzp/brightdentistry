@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
-import { Hammer } from 'lucide-react';
+import { Hammer, Lock } from 'lucide-react';
 import { DemoBar } from './components/DemoBar.jsx';
 import { canOpen, SECTIONS, Shell, StatusStrips, Topbar } from './components/Shell.jsx';
 import { EmptyState, Modal, Toast } from './components/ui.jsx';
@@ -10,6 +10,7 @@ import { PatientsScreen } from './patients/PatientsScreen.jsx';
 import { SourcesScreen } from './sources/SourcesScreen.jsx';
 import { StatsScreen } from './stats/StatsScreen.jsx';
 import { SurveysScreen } from './surveys/SurveysScreen.jsx';
+import { TextsScreen } from './texts/TextsScreen.jsx';
 import { isForeign, needsReplyCount, splitReply } from './lib/dialogs.js';
 import { useDrafts, useFiles, useMedia, useNow, useOutbox, useRoute, useStored } from './lib/hooks.js';
 
@@ -109,11 +110,15 @@ export default function App({ api, onLogout }) {
               <SurveysScreen api={api} route={route} navigate={navigate} now={now} />
             ) : section.id === 'audit' && allowed ? (
               <AuditScreen api={api} route={route} navigate={navigate} notify={setToast} now={now} />
+            ) : section.id === 'texts' && allowed ? (
+              <TextsScreen api={api} route={route} navigate={navigate} notify={setToast} narrow={narrow} wide={wide} />
             ) : section.id === 'sources' ? (
               <SourcesScreen api={api} snap={snap} route={route} navigate={navigate} notify={setToast} />
             ) : (
-              <EmptyState icon={Hammer} title={allowed ? 'Цей розділ ще будуємо' : 'Немає доступу'}>
-                {allowed ? 'Поки що користуйтеся меню бота.' : 'Розділ відкритий лише для головного адміністратора.'}
+              <EmptyState icon={allowed ? Hammer : Lock} title={allowed ? 'Цей розділ ще будуємо' : section.id === 'texts' ? 'Тексти бота змінює головний адміністратор' : 'Немає доступу'}>
+                {allowed ? 'Поки що користуйтеся меню бота.' : section.id === 'texts'
+                  ? 'Якщо потрібно виправити текст, напишіть головному адміністратору. Дозвіл на зміну текстів він вмикає в боті: Налаштування → Працівники.'
+                  : 'Розділ відкритий лише для головного адміністратора.'}
               </EmptyState>
             )}
           </main>

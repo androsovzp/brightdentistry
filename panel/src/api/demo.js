@@ -2,13 +2,14 @@
 // Екрани знають лише про методи нижче (перелік — у panel/README.md), тож замінити його на справжній можна без змін в екранах.
 import { ApiError, OfflineError } from './client.js';
 import {
-  buildAudit, buildCalls, buildDialogs, buildFeedback, buildLinkRequests, buildPatients, buildSources, buildStats, buildSurveys, buildTasks, buildTgOnly, DEMO_BOT, DEMO_TAGS,
+  buildAudit, buildCalls, buildDialogs, buildFeedback, buildLinkRequests, buildPatients, buildSources, buildStats, buildSurveys, buildTasks, buildTexts, buildTgOnly, DEMO_BOT, DEMO_TAGS,
   ME, nextId, SOURCES, sourceNumbers, STAFF,
 } from './demoData.js';
 import { PAGE_SIZE } from '../lib/patients.js';
 import { rangeError } from '../lib/stats.js';
 import { isLow, PAGE_SIZE as SURVEY_PAGE, summarize } from '../lib/surveys.js';
 import { PAGE_SIZE as AUDIT_PAGE, PERIODS as AUDIT_PERIODS } from '../lib/audit.js';
+import { check as checkText } from '../lib/texts.js';
 import { dayKey } from '../lib/time.js';
 
 // Замість файлів із Telegram: намальована картинка й секунда тону
@@ -57,10 +58,25 @@ export function createDemoServer({ now = () => Date.now(), latency = 600 } = {})
   let requests = buildLinkRequests(now());
   let tags = [...DEMO_TAGS];
   let audit = buildAudit(now());
+  let botTexts = buildTexts(now());
   const tomorrow = () => dayKey(now() + DAY_MS);
   const rowsOf = (key) => {
     if (!days.has(key)) days.set(key, buildCalls(key));
     return days.get(key);
+  };
+  const textsAllowed = () => {
+    if (state.role !== 'head' && !state.staff.find((x) => x.id === state.meId)?.canEditTexts) throw new ApiError(403, 'texts');
+  };
+  const textOf = (key, base) => {
+    const item = botTexts.texts.find((t) => t.key === key);
+    if (!item) throw new ApiError(404, 'text');
+    if (item.value !== base) throw new ApiError(409, 'edited');
+    return item;
+  };
+  const putText = (item, patch) => {
+    const next = { ...item, ...patch };
+    botTexts = { ...botTexts, texts: botTexts.texts.map((t) => (t.key === item.key ? next : t)) };
+    return next;
   };
   const callsLeft = () => rowsOf(tomorrow()).filter((r) => r.kind === 'todo').length;
   let delivery = Promise.resolve();
@@ -410,6 +426,28 @@ export function createDemoServer({ now = () => Date.now(), latency = 600 } = {})
         }),
       };
     },
+    async texts() {
+      guard();
+      await wait();
+      textsAllowed();
+      return botTexts;
+    },
+    async saveText(key, value, base) {
+      guard();
+      await wait();
+      textsAllowed();
+      const item = textOf(key, base);
+      const { error } = checkText(item, value);
+      if (error) throw new ApiError(422, { code: 'invalid', message: error });
+      return { text: putText(item, { value: value.trim(), changed: value.trim() !== item.standard, changedAt: now(), changedBy: STAFF.find((x) => x.id === state.meId).name }), telegram: key.startsWith('BOT_') ? true : null };
+    },
+    async resetText(key, base) {
+      guard();
+      await wait();
+      textsAllowed();
+      const item = textOf(key, base);
+      return { text: putText(item, { value: item.standard, changed: false, changedAt: null, changedBy: null }), telegram: key.startsWith('BOT_') ? true : null };
+    },
     async endSession(id) {
       guard();
       await wait();
@@ -482,6 +520,7 @@ export function createDemoServer({ now = () => Date.now(), latency = 600 } = {})
         requests = buildLinkRequests(now());
         tags = [...DEMO_TAGS];
         audit = buildAudit(now());
+        botTexts = buildTexts(now());
         set(initial());
       },
       toggle: (key) => set({ [key]: !state[key] }),
