@@ -314,3 +314,35 @@ export function buildStats(from, to, today) {
     })).sort((a, b) => (b.replies + b.calls + b.tasks) - (a.replies + a.calls + a.tasks) || a.name.localeCompare(b.name, 'uk')),
   };
 }
+
+// ── Джерела ────────────────────────────────────────────────
+// Довідник як у боті (services/traffic.py DEFAULT_SOURCES) плюс кілька доданих головним. Числа вигадані.
+export const DEMO_BOT = 'bright_demo_bot';
+export function buildSources(today) {
+  const day = (back) => statShift(today, -back);
+  return [
+    ['ig_bio', 'organic', 'Instagram — профіль', 0.24], ['ig_post', 'organic', 'Instagram — дописи', 0.06], ['fb', 'organic', 'Facebook', 0.02],
+    ['gmaps', 'organic', 'Google Maps', 0.16], ['google', 'organic', 'Google Пошук (через сайт)', 0.08], ['site', 'organic', 'Сайт Bright', 0.07],
+    ['ig_direct', 'entry', 'Instagram Direct', 0.09], ['qr', 'entry', 'QR у клініці', 0.2], ['base', 'entry', 'Запрошення активної бази', 0.12],
+    ['reception', 'entry', 'Посилання від відділу турботи', 0.05], ['invite', 'entry', "Персональне запрошення (прив'язка картки)", 0.3],
+    ['recommendation', 'recommendation', 'Рекомендація', 0.1], ['doctor', 'doctor', 'Направлення лікаря', 0.04],
+    ['ad31', 'paid', 'Реклама в Instagram — грудень', 0.14, 4, 12], ['dr32', 'doctor', 'Візитка д-ра Вигаданого', 0.02, 4, 20],
+    ['pt33', 'partner', 'Фітнес-клуб «Приклад»', 0, 1, 40, false],
+  ].map(([code, category, label, part, by = null, back = 200, active = true], i) => ({
+    id: i + 1, code, category, label, part, active, system: code === 'invite',
+    createdAt: day(back), createdBy: by ? STAFF.find((s) => s.id === by).name : null,
+  }));
+}
+
+// Числа за days днів (0 — увесь час): від частки джерела й довжини періоду
+export function sourceNumbers(source, days) {
+  const scale = days === 0 ? 7 : days / 30;
+  const rnd = dayRandom(`${source.code}${days}`, 'src');
+  const fresh = source.category === 'entry' || !source.active ? 0 : Math.round(source.part * 140 * scale);
+  return {
+    new: fresh,
+    linked: Math.round(fresh * (0.35 + rnd(30) / 100)),
+    booked: Math.round(fresh * (0.08 + rnd(15) / 100)),
+    entries: source.active ? Math.round(source.part * 170 * scale) + rnd(3) : 0,
+  };
+}

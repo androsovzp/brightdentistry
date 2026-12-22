@@ -5,6 +5,7 @@ import { canOpen, SECTIONS, Shell, StatusStrips, Topbar } from './components/She
 import { EmptyState, Modal, Toast } from './components/ui.jsx';
 import { CallsScreen } from './calls/CallsScreen.jsx';
 import { DialogsScreen } from './dialogs/DialogsScreen.jsx';
+import { SourcesScreen } from './sources/SourcesScreen.jsx';
 import { StatsScreen } from './stats/StatsScreen.jsx';
 import { isForeign, needsReplyCount, splitReply } from './lib/dialogs.js';
 import { useDrafts, useFiles, useMedia, useNow, useOutbox, useRoute, useStored } from './lib/hooks.js';
@@ -97,6 +98,8 @@ export default function App({ api, onLogout }) {
               <CallsScreen api={api} snap={snap} route={route} navigate={navigate} notify={setToast} narrow={narrow} now={now} />
             ) : section.id === 'stats' && allowed ? (
               <StatsScreen api={api} route={route} navigate={navigate} notify={setToast} now={now} />
+            ) : section.id === 'sources' ? (
+              <SourcesScreen api={api} snap={snap} route={route} navigate={navigate} notify={setToast} />
             ) : (
               <EmptyState icon={Hammer} title={allowed ? 'Цей розділ ще будуємо' : 'Немає доступу'}>
                 {allowed ? 'Поки що користуйтеся меню бота.' : 'Розділ відкритий лише для головного адміністратора.'}

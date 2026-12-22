@@ -27,6 +27,8 @@ const REASON = {
   day: 'цю дату не можна відкрити',
   head: 'розділ лише для головного адміністратора',
   period: 'такий період не можна відкрити',
+  label: 'джерело з такою назвою вже є',
+  system: 'це службове джерело не можна прибрати в архів',
 };
 
 export class ApiError extends Error {
@@ -266,5 +268,14 @@ export function createServer(me, { onAuthLost = () => {} } = {}) {
 
     // Статистика за дні from–to включно (2026-12-01). Відповідь — report() у backend/app/services/stats.py
     stats: (from, to) => cached(`/stats?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`),
+
+    // Джерела за days днів (7, 30, 90; 0 — увесь час). Відповідь — listing() у backend/app/services/sources.py
+    sources: (days) => cached(`/sources?days=${days}`),
+    // Лише головному. Відповідь: { id }
+    createSource: ({ category, label }) => send('/sources', { category, label }),
+    // label, active — те, що змінюється; решту не передаємо
+    changeSource: (id, change) => send(`/sources/${id}`, change),
+    // Адреса картинки QR: kind — svg | png; download — віддати файлом
+    qrUrl: (id, kind, download = false) => `/api/panel/sources/${id}/qr.${kind}${download ? '?download=1' : ''}`,
   };
 }
