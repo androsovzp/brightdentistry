@@ -50,3 +50,9 @@ def fmt_dt_short(value: datetime | None) -> str:
         return "—"
     d = to_local(value)
     return d.strftime("%d.%m %H:%M")
+
+
+def fmt_dt_dated(value: datetime) -> str:
+    """Як fmt_dt_short, але з роком, коли він не поточний: «10.05.2027 11:00»."""
+    d = to_local(value)
+    return d.strftime("%d.%m %H:%M" if d.year == to_local(now_utc()).year else "%d.%m.%Y %H:%M")
