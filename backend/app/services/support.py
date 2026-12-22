@@ -2,8 +2,10 @@
 from __future__ import annotations
 
 import html
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import timedelta
+from typing import Any
 
 from aiogram import Bot
 from aiogram.utils.keyboard import InlineKeyboardBuilder
@@ -13,7 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.clock import now_utc
 from app.db.helpers import insert_ignore
 from app.db.models import Staff, SupportDialog, SupportEvent, SupportMessage, TgUser
-from app.services import catalog
+from app.services import catalog, media
 from app.services.notify import SendResult, notify_staff, send_to_patient
 from app.services.staff import fallback_recipients
 from app.services.users import patient_label_for_user
@@ -100,7 +102,7 @@ async def _event(session: AsyncSession, dialog: SupportDialog, kind: str, **kw) 
 
 
 async def patient_message(session: AsyncSession, bot: Bot, user: TgUser, text: str, *,
-                          tg_message_id: int | None = None, media_type: str | None = None,
+                          tg_message_id: int | None = None, media_type: str | None = None, media_meta: dict | None = None,
                           topic_hint: str | None = None) -> Intake:
     dialog = await get_or_create_dialog(session, user.tg_user_id)
     now = now_utc()
@@ -116,7 +118,7 @@ async def patient_message(session: AsyncSession, bot: Bot, user: TgUser, text: s
 
     msg_id = await insert_ignore(session, SupportMessage, {
         "dialog_id": dialog.id, "direction": "in", "tg_message_id": tg_message_id,
-        "text": text or "", "media_type": media_type,
+        "text": text or "", "media_type": media_type, "media_meta": media_meta,
     }, ["dialog_id", "direction", "tg_message_id"])
     if msg_id is None:  # Telegram повторив апдейт
         return Intake(dialog, None, False, None)
@@ -181,7 +183,7 @@ async def take(session: AsyncSession, dialog: SupportDialog, staff: Staff) -> bo
 
 
 def format_reply(text: str) -> str:
-    return f"{esc(text)}\n\n<i>{texts.SUPPORT_SIGNATURE}</i>"
+    return f"{esc(text)}\n\n<i>{texts.SUPPORT_SIGNATURE}</i>".strip()
 
 
 async def reply(session: AsyncSession, bot: Bot, dialog: SupportDialog, staff: Staff, text: str, last_seen: int) -> SendResult:
@@ -217,7 +219,8 @@ async def _answered(session: AsyncSession, dialog: SupportDialog, staff_id: int)
             await _event(session, dialog, "first_response", actor_staff_id=staff_id, meta={"seconds": secs})
 
 
-async def queue_reply(session: AsyncSession, dialog: SupportDialog, staff: Staff, text: str, request_id: str) -> int | None:
+async def queue_reply(session: AsyncSession, dialog: SupportDialog, staff: Staff, text: str, request_id: str, *,
+                      media_type: str | None = None, media_meta: dict | None = None) -> int | None:
     """Відповідь із панелі, крок 1: записати й узяти розмову. Після commit — deliver_reply.
 
     None — цей запит уже був (зв'язок обірвався, і панель повторила): вдруге не надсилаємо.
@@ -225,7 +228,7 @@ async def queue_reply(session: AsyncSession, dialog: SupportDialog, staff: Staff
     now = now_utc()  # в історії «взято в роботу» стоїть перед відповіддю
     msg_id = await insert_ignore(session, SupportMessage, {
         "dialog_id": dialog.id, "direction": "out", "staff_id": staff.id, "text": text,
-        "delivery_status": "sending", "request_id": request_id}, ["request_id"])
+        "delivery_status": "sending", "request_id": request_id, "media_type": media_type, "media_meta": media_meta}, ["request_id"])
     if msg_id is None:
         return None
     if dialog.status == "closed":
@@ -238,18 +241,21 @@ async def queue_reply(session: AsyncSession, dialog: SupportDialog, staff: Staff
     return msg_id
 
 
-async def deliver_reply(session: AsyncSession, bot: Bot | None, message_id: int, last_seen: int | None) -> None:
+async def deliver_reply(session: AsyncSession, bot: Bot | None, message_id: int, last_seen: int | None,
+                        send: Callable[[], Awaitable[Any]] | None = None) -> None:
     """Відповідь із панелі, крок 2: надіслати й записати результат. bot=None — Telegram вимкнено (локальний запуск).
 
     last_seen — останнє повідомлення пацієнта, яке бачив автор відповіді: на новіші він ще не відповів.
     """
     msg = await session.get(SupportMessage, message_id)
     dialog = await session.get(SupportDialog, msg.dialog_id)
-    result = (await send_to_patient(bot, session, dialog.tg_user_id, format_reply(msg.text), purpose="reply")
+    result = (await send_to_patient(bot, session, dialog.tg_user_id, format_reply(msg.text), purpose="reply", send=send)
               if bot else SendResult(False, error="Telegram вимкнено (локальний запуск)"))
     # Поки надсилали, пацієнт міг написати, а колега — закрити розмову: беремо свіжий стан
     await session.refresh(dialog, with_for_update=True)
     msg.tg_message_id = result.message_id
+    if sent := media.describe(result.message):  # тепер файл у Telegram, і панель може його відкрити
+        msg.media_type, msg.media_meta = media.kind_of(result.message), {**(msg.media_meta or {}), **sent}
     msg.delivery_status, msg.delivery_error = ("ok", None) if result.ok else ("failed", result.error)
     if not result.ok:
         await _event(session, dialog, "delivery_failed", actor_staff_id=msg.staff_id, meta={"error": result.error})

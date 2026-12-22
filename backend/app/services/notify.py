@@ -2,8 +2,9 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
-from typing import Literal
+from typing import Any, Literal
 
 from aiogram import Bot
 from aiogram.exceptions import TelegramAPIError, TelegramForbiddenError
@@ -26,6 +27,7 @@ class SendResult:
     ok: bool
     message_id: int | None = None
     error: str | None = None
+    message: Any = None  # що повернув Telegram: звідси беремо опис надісланого файлу
 
 
 def describe_error(exc: Exception) -> str:
@@ -65,13 +67,15 @@ async def may_message(session: AsyncSession, tg_user_id: int, purpose: Purpose) 
 
 
 async def send_to_patient(bot: Bot, session: AsyncSession, tg_user_id: int, text: str,
-                          reply_markup: InlineKeyboardMarkup | None = None, purpose: Purpose = "reply") -> SendResult:
+                          reply_markup: InlineKeyboardMarkup | None = None, purpose: Purpose = "reply",
+                          send: Callable[[], Awaitable[Any]] | None = None) -> SendResult:
+    """send — надіслати не text, а щось інше (фото, документ); помилки обробляються так само."""
     reason = await may_message(session, tg_user_id, purpose)
     if reason:
         return SendResult(False, error=reason)
     try:
-        msg = await bot.send_message(tg_user_id, text, reply_markup=reply_markup)
-        return SendResult(True, message_id=msg.message_id)
+        msg = await (send() if send else bot.send_message(tg_user_id, text, reply_markup=reply_markup))
+        return SendResult(True, message_id=msg.message_id, message=msg)
     except TelegramAPIError as exc:
         if isinstance(exc, TelegramForbiddenError):
             await session.execute(update(TgUser).where(TgUser.tg_user_id == tg_user_id).values(blocked_at=now_utc()))

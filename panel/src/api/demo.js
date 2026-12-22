@@ -3,9 +3,27 @@
 import { OfflineError } from './client.js';
 import { buildDialogs, ME, nextId, SOURCES, STAFF } from './demoData.js';
 
+// Замість файлів із Telegram: намальована картинка й секунда тону
+const picture = () => new Blob([`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 1200"><rect width="900" height="1200" fill="#FBE4F1"/><rect x="150" y="150" width="600" height="900" rx="24" fill="#fff"/>${[300, 400, 500, 600, 700].map((y) => `<rect x="230" y="${y}" width="440" height="28" rx="14" fill="#E5DEE2"/>`).join('')}<text x="450" y="940" font-size="56" font-family="sans-serif" text-anchor="middle" fill="#A3166F">Вигадане фото</text></svg>`], { type: 'image/svg+xml' });
+function tone() {
+  const rate = 8000;
+  const wav = new DataView(new ArrayBuffer(44 + rate));
+  [...'RIFF'].forEach((c, i) => wav.setUint8(i, c.charCodeAt(0)));
+  wav.setUint32(4, 36 + rate, true);
+  [...'WAVEfmt '].forEach((c, i) => wav.setUint8(8 + i, c.charCodeAt(0)));
+  [[16, 16, 4], [20, 1, 2], [22, 1, 2], [24, rate, 4], [28, rate, 4], [32, 1, 2], [34, 8, 2]].forEach(([at, v, n]) => (n === 4 ? wav.setUint32(at, v, true) : wav.setUint16(at, v, true)));
+  [...'data'].forEach((c, i) => wav.setUint8(36 + i, c.charCodeAt(0)));
+  wav.setUint32(40, rate, true);
+  for (let i = 0; i < rate; i += 1) wav.setUint8(44 + i, 128 + Math.round(40 * Math.sin((i / rate) * 2 * Math.PI * 440)));
+  return new Blob([wav], { type: 'audio/wav' });
+}
+
+const kindOf = (file) => (/^image\/(jpeg|png|webp)$/.test(file.type) ? 'photo' : file.type === 'video/mp4' ? 'video' : 'document');
+
 export function createDemoServer({ now = () => Date.now(), latency = 600 } = {}) {
   const listeners = new Set();
   let delivery = Promise.resolve();
+  const sent = new Map(); // файли, «надіслані» в демо
   const initial = () => ({
     loading: false,
     online: true,
@@ -64,9 +82,14 @@ export function createDemoServer({ now = () => Date.now(), latency = 600 } = {})
     },
     // Відповідь у нічийній розмові бере її на вас — так само, як у боті.
     // Проміс завершується, коли сервер прийняв текст; результат доставки приходить пізніше зі станом.
-    async reply(id, text) {
+    async reply(id, text, lastIn, { file } = {}) {
       guard();
       const msg = { id: nextId(), dir: 'out', at: now(), text, staffId: state.meId, delivery: 'sending' };
+      if (file) {
+        const type = kindOf(file);
+        sent.set(msg.id, file);
+        msg.media = { type, name: file.name, size: file.size, mime: file.type, thumb: type === 'photo' };
+      }
       update(id, (d) => ({
         ...d, status: 'in_work', assigneeId: state.meId, unread: false,
         items: [...d.items, ...(d.assigneeId === state.meId ? [] : [event('taken', state.meId, { toId: state.meId })]), msg],
@@ -78,6 +101,13 @@ export function createDemoServer({ now = () => Date.now(), latency = 600 } = {})
           items: d.items.map((i) => (i.id === msg.id ? { ...i, delivery: blocked ? 'failed' : 'ok', error: blocked ? 'пацієнт заблокував бота' : undefined } : i)),
         }));
       });
+    },
+    async media(itemId) {
+      guard();
+      await wait();
+      if (sent.has(itemId)) return sent.get(itemId);
+      const { media } = state.dialogs.flatMap((d) => d.items).find((i) => i.id === itemId);
+      return media.type === 'photo' ? picture() : media.type === 'voice' ? tone() : new Blob(['Вигаданий документ'], { type: 'application/octet-stream' });
     },
     reconnect: () => set({ online: true }),
     async refreshCards() {

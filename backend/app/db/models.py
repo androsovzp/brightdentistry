@@ -345,6 +345,7 @@ class SupportMessage(Base):
     tg_message_id: Mapped[int | None] = mapped_column(BigInteger)
     text: Mapped[str] = mapped_column(Text, default="")
     media_type: Mapped[str | None] = mapped_column(String(16))
+    media_meta: Mapped[dict | None] = mapped_column(JSON(none_as_null=True))  # опис файлу в Telegram (services/media.py); None — у старих повідомленнях
     delivery_status: Mapped[str] = mapped_column(String(8), default="ok")  # ok | failed | sending (з панелі, ще надсилається)
     delivery_error: Mapped[str | None] = mapped_column(String(255))
     request_id: Mapped[str | None] = mapped_column(String(36), unique=True)  # ключ повтору з панелі: другої відповіді не буде

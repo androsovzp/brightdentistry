@@ -29,7 +29,7 @@ from app.db.models import (
     TgUser,
     TrafficSource,
 )
-from app.services import runtime, traffic
+from app.services import media, runtime, traffic
 from app.services.cliniccards import get_cc
 from app.services.cliniccards.schemas import ACTIVE_STATUSES, STATUS_LABELS
 
@@ -72,7 +72,7 @@ async def _last_per_dialog(session: AsyncSession, model: Any, ids: list[int], *w
 def _message(m: SupportMessage, now: datetime) -> dict:
     item: dict[str, Any] = {"id": f"m{m.id}", "dir": "in" if m.direction == "in" else "out", "at": _ms(m.created_at), "text": m.text}
     if m.media_type:
-        item["media"] = {"type": m.media_type}
+        item["media"] = media.for_panel(m.media_type, m.media_meta)
     if item["dir"] == "out":
         item |= {"staffId": m.staff_id, "delivery": m.delivery_status}
         if m.delivery_status == "failed":
