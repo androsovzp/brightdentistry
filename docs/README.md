@@ -9,7 +9,7 @@
 | Сайт і інтернет-магазин | Покупці | Каталог засобів догляду, пошук, кошик, замовлення з Новою Поштою чи самовивозом; адмінка товарів | [shop.md](shop.md) |
 | Telegram-бот @brightdentistry_bot | Пацієнти й команда | Пацієнтам: запис, візити, нагадування, анкети, чат із відділом турботи. Команді: адмінка в тому самому боті | [bot.md](bot.md) |
 | Вебпанель команди | Адміністратори й головний адміністратор клініки | Те саме робоче місце в браузері: діалоги, дзвінки, пацієнти, анкети, статистика, джерела, тексти бота, замовлення, журнал доступу | [panel.md](panel.md) |
-| Особистий кабінет «Мій Bright» (ще не ввімкнено) | Пацієнти | Лише перегляд: візити, листування, дані картки, згоди | [cabinet.md](cabinet.md); як повернути запис і інші дії — [cabinet-actions.md](cabinet-actions.md) |
+| Особистий кабінет «Мій Bright» (поки для працівників і тестувальників) | Пацієнти | Лише перегляд: візити, листування, дані картки, згоди | [cabinet.md](cabinet.md); як повернути запис і інші дії — [cabinet-actions.md](cabinet-actions.md) |
 | Бекенд | Розробники | Сервер, на якому працюють бот, вебпанель, кабінет і прийом замовлень; база; обмін із ClinicCards | [backend.md](backend.md) |
 
 **Інші документи:**
@@ -53,7 +53,7 @@ flowchart LR
 | Магазин | https://shop.bright-dentistry.com |
 | Сайт клініки | https://bright-dentistry.com |
 | Вебпанель | https://bright-panel.onrender.com (тимчасова; постійна буде `team.bright-dentistry.com`) |
-| Кабінет пацієнта | Ще немає; планова — `my.bright-dentistry.com` |
+| Кабінет пацієнта | https://bright-cabinet.onrender.com; планова — `my.bright-dentistry.com` |
 | Бекенд | https://bright-backend-umt1.onrender.com |
 | Бот | https://t.me/brightdentistry_bot |
 | Код | https://github.com/androsovzp/brightdentistry (публічний) |

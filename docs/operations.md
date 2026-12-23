@@ -9,7 +9,7 @@
 | Сайт і магазин | Vercel | https://shop.bright-dentistry.com | Оновлюється після кожного коміту в `main`, зокрема після збережень з адмінки магазину |
 | Бекенд і бот | Render, `bright-backend` | https://bright-backend-umt1.onrender.com | Тариф Starter без засинання, Франкфурт, один екземпляр. Оновлюється лише після комітів у `backend/` |
 | Вебпанель | Render, `bright-panel` (статичний сайт) | https://bright-panel.onrender.com | Оновлюється після комітів у `panel/` чи `styles/`. Запити `/api/panel/*` Render передає бекенду |
-| Кабінет пацієнта | Render, `bright-cabinet` (статичний сайт) | Ще не створено; планова — `my.bright-dentistry.com` | Оновлюється після комітів у `cabinet/`, `styles/` чи `panel/src/panel.css`. Запити `/api/cabinet/*` Render передає бекенду. Як увімкнути — [cabinet.md](cabinet.md#як-увімкнути) |
+| Кабінет пацієнта | Render, `bright-cabinet` (статичний сайт) | https://bright-cabinet.onrender.com; планова — `my.bright-dentistry.com` | Оновлюється після комітів у `cabinet/`, `styles/` чи `panel/src/panel.css`. Запити `/api/cabinet/*` Render передає бекенду. Як увімкнути — [cabinet.md](cabinet.md#як-увімкнути) |
 | База | Render, `bright-db` | — | Postgres 17. Доступна лише з внутрішньої мережі Render |
 | Медична система | ClinicCards | — | Бекенд читає розклад і пацієнтів, пише лише статус «Підтверджено» ([backend.md](backend.md#cliniccards)) |
 
