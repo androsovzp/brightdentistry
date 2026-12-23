@@ -19,6 +19,14 @@ module.exports = {
       { source: '/admin/:path*', headers: NO_FRAMES },
     ];
   },
+  // Файли, з яких малюються зображення товарів для соцмереж (pages/api/og)
+  outputFileTracingIncludes: {
+    '/api/og/[code]': [
+      './public/images/logo-white.png',
+      './public/images/products/**',
+      './node_modules/@fontsource/manrope/files/manrope-{cyrillic,latin}-{700,800}-normal.woff',
+    ],
+  },
   experimental: {
     // Кнопка «Назад» зі сторінки товару повертає в каталог на те саме місце
     scrollRestoration: true,

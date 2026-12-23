@@ -12,7 +12,7 @@ const STORE_SCHEMA = {
   '@type': 'Store',
   name: 'Bright Dentistry',
   url: SITE_URL,
-  image: `${SITE_URL}/images/og-image.png`,
+  image: `${SITE_URL}/images/og-shop.png`,
   description: 'Магазин засобів для догляду за зубами клініки Bright Dentistry у Вінниці.',
   address: {
     '@type': 'PostalAddress',
@@ -34,8 +34,10 @@ export default function App({ Component, pageProps }) {
         <meta property="og:type" content="website" />
         <meta property="og:site_name" content="Bright Dentistry" />
         <meta property="og:locale" content="uk_UA" />
-        <meta key="og:image" property="og:image" content={`${SITE_URL}/images/og-image.png`} />
-        <meta name="twitter:card" content="summary" />
+        <meta key="og:image" property="og:image" content={`${SITE_URL}/images/og-shop.png`} />
+        <meta name="twitter:card" content="summary_large_image" />
+        <meta property="og:image:width" content="1200" />
+        <meta property="og:image:height" content="630" />
         <link rel="icon" href="/images/logo.svg" />
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(STORE_SCHEMA) }} />
       </Head>
