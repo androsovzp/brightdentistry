@@ -1,4 +1,7 @@
-"""Візити в картці пацієнта — однаково в боті й панелі: попереду від найближчого, далі минулі від останнього."""
+"""Візити в картці пацієнта — однаково в боті й панелі: попереду від найближчого, далі минулі від останнього.
+
+Сам пацієнт бачить свої візити без тексту: адміністратори пишуть там службові примітки.
+"""
 from __future__ import annotations
 
 from datetime import timedelta
@@ -6,10 +9,11 @@ from datetime import timedelta
 from app.clock import fmt_dt_dated, now_utc, to_local
 from app.db.models import CcVisit
 from app.db.session import session_scope
-from app.services import patients
+from app.services import patients, reminders
 from app.services.cliniccards.schemas import CcPatientIn
-from app.tg.callbacks import PatCb
-from tests.conftest import ADMIN, cb_update, feed
+from app.tg.callbacks import MenuCb, PatCb
+from tests.cabinet_helpers import SECRET_TITLE, add_card
+from tests.conftest import ADMIN, PATIENT, cb_update, feed
 
 # год від зараз: далекий (через ~5 міс.), найближчий, поточний (почався годину тому), сьогоднішній минулий, давній, задавній
 HOURS = {"far": 24 * 140, "next": 24 * 3, "now": -1, "today": -5, "old": -24 * 10, "gone": -24 * 61}
@@ -35,6 +39,16 @@ async def test_bot_lists_nearest_first_then_latest_past(env):
     assert [x.split(" · ")[0][2:] for x in labels] == [
         fmt_dt_dated(starts[v].replace(microsecond=0)) for v in ("now", "next", "far", "today", "old")]
     assert "попереду — від найближчого" in edit.text
+
+
+async def test_patient_never_sees_visit_text(env):
+    vid = await add_card("own-1", PATIENT)
+    await feed(env, cb_update(PATIENT, MenuCb(a="visits").pack()))
+    async with session_scope() as s:
+        shown = reminders.reminder_text(await s.get(CcVisit, vid))
+    screen = [r.text for r in env["tg"].requests if getattr(r, "chat_id", None) == PATIENT and "Мої візити" in (getattr(r, "text", None) or "")]
+    assert screen and "Окружко" in screen[-1] and "Статус запису" in screen[-1]
+    assert all(SECRET_TITLE not in text for text in [*screen, shown])
 
 
 def test_year_only_when_not_this_year():

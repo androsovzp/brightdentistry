@@ -1,4 +1,7 @@
-"""📅 Мої візити: дата, час, лікар, назва прийому; статус запису й статус запиту — окремо."""
+"""📅 Мої візити: дата, час, лікар; статус запису й статус запиту — окремо.
+
+Текст візиту (`cc_visits.title`) пацієнтові не показуємо: адміністратори пишуть там службові примітки.
+"""
 from __future__ import annotations
 
 from aiogram import F, Router
@@ -46,7 +49,7 @@ async def my_visits(cb: CallbackQuery, session: AsyncSession, state: FSMContext)
     for v in items:
         who = f"👤 {esc(names.get(v.patient_id))}\n" if len(names) > 1 and names.get(v.patient_id) else ""
         block = (f"{who}📅 <b>{fmt_date(v.start_at)}</b>, {fmt_time(v.start_at)}\n"
-                 f"👩‍⚕️ {esc(v.doctor_name) or '—'}\n🦷 {esc(v.title)}\n"
+                 f"👩‍⚕️ {esc(v.doctor_name) or '—'}\n"
                  f"Статус запису: {STATUS_LABELS.get(v.status, v.status)}")
         req = await visits.patient_request_state(session, v.visit_id)
         if req:
