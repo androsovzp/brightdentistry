@@ -1,5 +1,5 @@
 // Демо: ?demo — вигадана родина, без сервера й без входу. Стани через кому: ?demo=today,stale
-//   today, two, far, none — найближчий візит; stale, off (розклад не відповідає), changed (час зміниться при підтвердженні),
+//   today, two, far, none — найближчий візит; asked, confirmed — відповідь із бота; changed (час зміниться з наступним оновленням, до 30 с), stale (розклад застарів),
 //   night, quiet (порожня розмова), adult (доньці 18), one (одна картка), new (картку не підключено), new,sent (запит передано), fail (дії не проходять)
 import { ApiError } from './client.js';
 import { parts } from '../lib/time.js';
@@ -29,23 +29,19 @@ const CARDS = [
   { id: 'c3', name: 'Максиміліан-Олександр Вигаданий-Довгопрізвищенко', first: 'Максиміліан-Олександр', initials: 'МВ', child: true, age: 5, closed: false, code: '00103', phone: '+380 00 000 00 01', birthday: '21.09.2021', history: false },
 ];
 
-let nextId = 100;
-const visit = (id, card, start, min, [doctor, specialty], status = 'planned') => {
-  const confirmFrom = start - 2 * DAY;
-  const ahead = start > Date.now();
-  return { id, card, start, end: start + min * MIN, doctor, specialty, status, seen: `s${nextId++}`, confirmFrom, canAsk: ahead && status === 'planned', canConfirm: ahead && status === 'planned' && confirmFrom <= Date.now() };
-};
+const visit = (id, card, start, min, [doctor, specialty], status = 'planned') => ({ id, card, start, end: start + min * MIN, doctor, specialty, status });
 
 export function createDemo() {
-  let cards = CARDS.slice(0, on('one') ? 1 : 3).map((c) => (on('adult') && c.id === 'b2' ? { id: c.id, name: c.name, first: c.first, initials: c.initials, child: true, age: 18, closed: true } : c));
-  if (on('new')) cards = [];
+  const cards = on('new') ? [] : CARDS.slice(0, on('one') ? 1 : 3).map((c) => (on('adult') && c.id === 'b2' ? { id: c.id, name: c.name, first: c.first, initials: c.initials, child: true, age: 18, closed: true } : c));
   const mine = on('none') ? [] : on('today') ? [visit('1', 'a1', Math.max(at(0, 17, 30), Date.now() + 40 * MIN), 60, ORTHO, 'confirmed')]
-    : [visit('1', 'a1', on('far') ? at(22, 11) : at(1, 14, 30), 60, ORTHO), ...(on('two') ? [visit('2', 'a1', at(1, 16), 30, SURGEON)] : [])];
+    : [visit('1', 'a1', on('far') ? at(22, 11) : at(1, 14, 30), 60, ORTHO, on('confirmed') ? 'confirmed' : 'planned'), ...(on('two') ? [visit('2', 'a1', at(1, 16), 30, SURGEON)] : [])];
+  if (on('asked') && mine[0]) mine[0].asked = 'move';
   let visits = [...mine, visit('3', 'b2', at(16, 10), 40, KIDS), visit('4', 'a1', at(30, 12), 30, SURGEON, 'cancelled')].filter((v) => cards.some((c) => c.id === v.card && !c.closed));
   let unread = on('quiet') ? 0 : 1;
   let overview = null;
+  let opened = 0;
   const touch = () => { overview = null; };
-  let messages = on('quiet') ? [] : [
+  const messages = on('quiet') ? [] : [
     { id: 1, mine: true, at: at(-1, 18, 40), text: "Доброго дня. Чи можна прийти в п'ятницю на 15 хвилин раніше?" },
     { id: 2, mine: false, at: Date.now() - 35 * MIN, text: 'Доброго дня, Маріє. Так, приходьте о 14:15.' },
   ];
@@ -56,14 +52,17 @@ export function createDemo() {
     sessions: [{ id: 1, device: 'Telegram · Android', seenAt: Date.now(), current: true }, { id: 2, device: 'Chrome · Windows', seenAt: at(-3, 12), current: false }],
   };
   const act = async () => { await wait(500); if (on('fail')) throw new ApiError(0, 'net'); };
-  const change = (id, patch) => { visits = visits.map((v) => (v.id === id ? { ...v, ...patch } : v)); touch(); };
-  const say = (text, media) => { messages = [...messages, { id: nextId++, mine: true, at: Date.now(), text, ...(media && { media }) }]; thread = null; };
 
   return {
     async overview() {
       await wait();
+      opened += 1;
+      if (on('changed') && opened === 2) { // друге оновлення: клініка перенесла візит на пів години
+        visits = visits.map((v) => (v.id === '1' ? { ...v, start: v.start + 30 * MIN, end: v.end + 30 * MIN } : v));
+        touch();
+      }
       overview ||= {
-        cards, visits, linkPending: on('sent'), callPhone: on('nophone') ? null : '+380 00 000 00 01', updatedAt: Date.now() - (on('stale') ? 110 : 5) * MIN, stale: on('stale'),
+        cards, visits, linkPending: on('sent'), updatedAt: Date.now() - (on('stale') ? 110 : 5) * MIN, stale: on('stale'),
         clinic: { name: 'Bright', phone: '+380 73 276 26 27', address: 'Вінниця, вул. Івана Богуна, 2', route: 'https://maps.google.com/', hours: ['пн–пт 09:00–19:00', 'сб–нд 09:00–16:00'],
           open: !on('night'), today: on('night') ? 'Зараз зачинено. Відкриємо завтра о 09:00' : 'Працюємо сьогодні до 19:00', nextOpen: 'завтра о 09:00' },
         unread, replyAt: unread ? messages.findLast((m) => !m.mine).at : null };
@@ -77,23 +76,7 @@ export function createDemo() {
       return before ? { visits: [row(5, -420, 10, 'done'), row(6, -470, 15, 'missed')], more: false, history: true }
         : { visits: [row(1, -9, 12, 'moved'), row(2, -37, 11, 'done'), row(3, -51, 9, 'done'), row(4, -390, 9, 'done')], more: true, history: true };
     },
-    async confirm(v) {
-      await wait(500);
-      if (on('off')) throw new ApiError(503, 'offline');
-      if (on('fail')) throw new ApiError(0, 'net');
-      if (on('changed') && v.start === at(1, 14, 30)) {
-        change(v.id, { start: v.start + 30 * MIN, end: v.end + 30 * MIN, seen: 'new' });
-        throw new ApiError(409, 'changed');
-      }
-      change(v.id, { status: 'confirmed', canConfirm: false });
-    },
-    async ask(v, { action, reason, days, part, comment }) {
-      await act();
-      change(v.id, { asked: { action, reason, days, part, comment }, canConfirm: false });
-    },
     calendarUrl: () => 'data:text/calendar,BEGIN:VCALENDAR%0AEND:VCALENDAR',
-    async doctors() { await wait(); return { doctors: [ORTHO, SURGEON, KIDS].map(([name, specialty], id) => ({ id, name, specialty })) }; },
-    async book() { await act(); say('Запит на запис із кабінету.'); return { ok: true, offhours: on('night') ? 'Зараз клініка не працює. Відповімо завтра о 09:00.' : null }; },
     async profile() { await wait(); return structuredClone(profile); },
     async endSession(id) { await act(); profile.sessions = profile.sessions.filter((s) => s.id !== id); },
     async messages() { await wait(); thread ||= { items: messages, more: messages.length > 0, open: !on('night'), nextOpen: 'завтра після 09:00' }; return thread; },

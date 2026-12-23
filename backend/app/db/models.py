@@ -375,7 +375,7 @@ class SupportMessage(Base):
     # ok | failed | sending (з панелі чи гілки, ще надсилається) | deleted (відкликано в пацієнта)
     delivery_status: Mapped[str] = mapped_column(String(8), default="ok")
     delivery_error: Mapped[str | None] = mapped_column(String(255))
-    request_id: Mapped[str | None] = mapped_column(String(36), unique=True)  # ключ повтору з панелі, гілки чи кабінету: дубля не буде
+    request_id: Mapped[str | None] = mapped_column(String(36), unique=True)  # ключ повтору з панелі чи гілки: другої відповіді не буде
     thread_msg_id: Mapped[int | None] = mapped_column(Integer, index=True)  # це саме повідомлення в гілці групи
     created_at: Mapped[datetime] = mapped_column(default=_now)
 
@@ -414,7 +414,7 @@ class Reminder(Base):
     visit_id: Mapped[str] = mapped_column(String(32), index=True)
     patient_id: Mapped[str] = mapped_column(String(32))
     tg_user_id: Mapped[int] = mapped_column(BigInteger)
-    kind: Mapped[str] = mapped_column(String(8))  # manual | auto | cabinet (підтвердив у кабінеті без нагадування)
+    kind: Mapped[str] = mapped_column(String(8))  # manual | auto
     fingerprint: Mapped[str] = mapped_column(String(16))
     visit_start_at: Mapped[datetime]
     status: Mapped[str] = mapped_column(String(16), default="sending")  # sending|sent|failed|stale|no_response
@@ -442,26 +442,6 @@ class CallTask(Base):
     outcome: Mapped[str | None] = mapped_column(String(255))
     created_at: Mapped[datetime] = mapped_column(default=_now)
     updated_at: Mapped[datetime] = mapped_column(default=_now)
-
-
-class VisitRequest(Base):
-    """Прохання перенести чи скасувати візит із кабінету: подробиці до завдання черги дзвінків (call_tasks)."""
-
-    __tablename__ = "visit_requests"
-
-    id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    request_id: Mapped[str] = mapped_column(String(36), unique=True)  # повтор того самого запиту не створює дубль
-    visit_id: Mapped[str] = mapped_column(String(32), index=True)
-    patient_id: Mapped[str] = mapped_column(String(32))
-    tg_user_id: Mapped[int] = mapped_column(BigInteger)
-    task_id: Mapped[int | None] = mapped_column(Integer, index=True)
-    action: Mapped[str] = mapped_column(String(8))  # move | cancel
-    reason: Mapped[str | None] = mapped_column(String(16))  # services/visit_wishes.py: REASONS
-    days: Mapped[list[Any]] = mapped_column(default=lambda: [])  # зручні дні: 0 — понеділок … 6 — неділя; порожньо — будь-коли
-    part: Mapped[str | None] = mapped_column(String(8))  # morning | day | evening; None — будь-коли
-    comment: Mapped[str] = mapped_column(String(500), default="")
-    fingerprint: Mapped[str] = mapped_column(String(16))  # візит у момент прохання
-    created_at: Mapped[datetime] = mapped_column(default=_now, index=True)
 
 
 class PastVisit(Base):

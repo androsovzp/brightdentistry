@@ -83,8 +83,6 @@ function Task({ task, meId, staffById, now, narrow, busy, onAction, onPhone }) {
         <span className="text-small text-ink-muted">
           {visit} · {formatMoment(task.createdAt, now)}{who && ` · ${finished ? '' : 'взяв: '}${who}`}
         </span>
-        {/* Подробиці прохання з кабінету: причина, зручний час, коментар */}
-        {task.wish?.map((line) => <span key={line} className="text-small text-ink [overflow-wrap:anywhere]">{line}</span>)}
         {task.outcome && <span className="text-small text-ink-soft">{task.outcome}</span>}
         <span className="flex flex-wrap items-center gap-2">
           <Badge def={STATUS[task.status]} />

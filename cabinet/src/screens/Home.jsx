@@ -1,19 +1,14 @@
-import { Contact, Empty, Fresh, Stale, Write } from '../components/Common.jsx';
+import { Contact, Fresh, NoVisits, Stale, Write } from '../components/Common.jsx';
 import { Icon, Note } from '../components/ui.jsx';
 import { VisitCard, VisitRow } from '../components/Visit.jsx';
 import { useCab } from '../lib/cab.js';
-import { greeting, visitOf, visitsOf } from '../lib/names.js';
-import { dayMonth, dayTitle, moment, sameDay, time } from '../lib/time.js';
+import { greeting, visitsOf } from '../lib/names.js';
+import { dayMonth, moment, sameDay } from '../lib/time.js';
 import { isQuiet, nearest } from '../lib/visits.js';
 
-function todoItems({ data, card, now }) {
+function todoItems({ data, now }) {
   const items = [];
   if (data.unread > 0) items.push({ key: 'msg', icon: 'message-circle', href: '#/messages', title: data.unread > 1 ? `Нові відповіді: ${data.unread}` : 'Нова відповідь', note: `Відділ турботи Bright, ${moment(data.replyAt, now)}` });
-  // Візит іншої картки, який чекає підтвердження: щоб не шукати його, перемикаючи картки
-  data.visits.filter((v) => v.canConfirm && v.card !== card.id).forEach((v) => {
-    const owner = data.cards.find((c) => c.id === v.card);
-    items.push({ key: v.id, icon: 'calendar-check', href: `#/visits/${encodeURIComponent(v.id)}`, title: owner.child ? `${visitOf(owner.first)} можна підтвердити` : 'Ваш візит можна підтвердити', note: `${dayTitle(v.start)}, ${time(v.start)}` });
-  });
   return items;
 }
 
@@ -49,7 +44,7 @@ export function Home() {
         <div className="cab-stack">
           {day.length
             ? <VisitCard key={day[0].id} visits={day} title={title} tag={card.child} today={today} details />
-            : <Empty title="Майбутніх візитів немає" action={<a className="btn-primary" href="#/book">Записатися</a>}>Залиште запит, і ми підберемо час.</Empty>}
+            : <NoVisits />}
           <Todo items={todo} className="cab-only-m" />
         </div>
         <div className="cab-stack">

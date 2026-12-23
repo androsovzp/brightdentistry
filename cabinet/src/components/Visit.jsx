@@ -1,12 +1,11 @@
 import { useState } from 'react';
 import { useCab } from '../lib/cab.js';
 import { tel } from '../lib/clinic.js';
-import { useAction } from '../lib/hooks.js';
 import { dayMonth, dayTitle, range, time } from '../lib/time.js';
 import { askedText, googleUrl, isQuiet } from '../lib/visits.js';
 import { inTelegram } from '../auth/telegram.js';
 import { PersonTag } from './People.jsx';
-import { Busy, Icon, Leaf, Note, Out, Sheet, Status } from './ui.jsx';
+import { Icon, Leaf, Note, Out, Sheet, Status } from './ui.jsx';
 
 export function VisitInfo({ visit: v, tag }) {
   const { data } = useCab();
@@ -33,28 +32,6 @@ export function VisitRow({ visit: v, tag, open = true }) {
   );
 }
 
-// Підтвердження одного чи кількох візитів того самого дня
-function useConfirm(visits) {
-  const { api, reload, times } = useCab();
-  const action = useAction(async () => {
-    try {
-      for (const v of visits) await api.confirm(v); // по черзі: якщо другий не вдасться, перший уже підтверджено
-      times.accept(visits);
-    } finally {
-      await reload();
-    }
-  });
-  return action;
-}
-
-const PROBLEM = {
-  offline: ['attention', 'wifi-off', 'Зараз не можемо підтвердити візит', "Немає зв'язку з розкладом клініки. Візит у силі. Спробуйте за кілька хвилин або зателефонуйте нам."],
-  changed: ['attention', 'refresh-cw', 'Запис щойно змінився', 'Перевірте його й підтвердьте ще раз.'],
-  asked: ['info', 'send', 'Запит щодо цього візиту вже передано', "Ми зв'яжемося з вами. Візит поки в силі."],
-  early: ['', 'clock', 'Підтверджувати ще рано', 'Кнопка з\'явиться ближче до візиту.'],
-  net: ['error', 'x-circle', 'Не вдалося підтвердити', "Перевірте інтернет і спробуйте ще раз або зателефонуйте нам."],
-};
-
 function moved(visits, seen) {
   const v = visits.find((x) => seen[x.id] && (seen[x.id].start !== x.start || seen[x.id].doctor !== x.doctor));
   if (!v) return null;
@@ -65,27 +42,18 @@ function moved(visits, seen) {
   return ['Час візиту змінився', `Було ${say(old.start)}, тепер ${say(v.start)}.`];
 }
 
-// Картка з візитом і діями. visits — один візит або всі візити одного дня
+// Картка візиту: лише показує. visits — один візит або всі візити одного дня
 export function VisitCard({ visits, title, level = 2, tag, today, details }) {
-  const { data, now, times } = useCab();
-  const open = visits.filter((v) => v.canConfirm);
-  const confirm = useConfirm(open);
+  const { data, times } = useCab();
   const changed = moved(visits, times.seen);
   const [v] = visits;
   const one = visits.length === 1;
   const H = `h${level}`;
-  const problem = confirm.error && !(confirm.error.code === 'changed' && changed) && (PROBLEM[confirm.error.code] || PROBLEM.net);
   const done = visits.every((x) => x.status === 'confirmed' && !x.asked);
-  const opensAt = one && !v.canConfirm && !v.asked && ['planned', 'waiting', 'pre'].includes(v.status) && v.confirmFrom > now ? v.confirmFrom : null;
-  const move = (x) => `#/visits/${encodeURIComponent(x.id)}/move`;
 
   return (
     <>
-      {changed && (
-        <Note tone="attention" icon="refresh-cw" title={changed[0]} action={!open.length && <button type="button" className="btn-secondary btn-sm" onClick={() => times.accept(visits)}>Зрозуміло</button>}>
-          {changed[1]}{open.length > 0 && ' Перевірте й підтвердьте ще раз.'}
-        </Note>
-      )}
+      {changed && <Note tone="attention" icon="refresh-cw" title={changed[0]} action={<button type="button" className="btn-secondary btn-sm" onClick={() => times.accept(visits)}>Зрозуміло</button>}>{changed[1]}</Note>}
       <section className="visit-hero">
         <H className={level === 1 ? 'cab-title' : 'text-h3'}>{title}</H>
         <div className="visit-top"><Leaf at={v.start} /><VisitInfo visit={v} tag={tag} /></div>
@@ -93,22 +61,16 @@ export function VisitCard({ visits, title, level = 2, tag, today, details }) {
         {visits.filter((x) => x.asked).map((x) => (
           <Note key={x.id} tone="info" icon="send" title="Запит передано">{one ? askedText(x) : `${time(x.start)}. ${askedText(x)}`}</Note>
         ))}
-        {opensAt && !details && <p className="text-sm">Підтвердити візит можна буде з {dayMonth(opensAt)}, {time(opensAt)}.</p>}
         {done && <p className="visit-done"><Icon name="calendar-check" />{one ? 'Візит підтверджено' : 'Візити підтверджено'}</p>}
-        {problem && <Note tone={problem[0]} icon={problem[1]} title={problem[2]}>{problem[3]}</Note>}
-        <div className="visit-actions">
-          {open.length > 0 && (
-            <Busy busy={confirm.busy} busyText="Підтверджуємо" icon="check" onClick={confirm.run}>
-              {open.length > 1 ? 'Підтвердити обидва' : changed ? 'Підтвердити новий час' : one ? 'Підтвердити' : `Підтвердити візит о ${time(open[0].start)}`}
-            </Busy>
-          )}
-          {today && <Out className={open.length ? 'btn-secondary' : 'btn-primary'} href={data.clinic.route}><Icon name="map-pin" />Прокласти маршрут</Out>}
-          {today && <a className="btn-secondary" href={tel(data.clinic.phone)}><Icon name="phone" />Подзвонити</a>}
-          {one && !today && v.canAsk && !(details && opensAt) && <a className="btn-secondary" href={move(v)}>{v.asked ? 'Змінити запит' : 'Перенести або скасувати'}</a>}
-          {details && (!one || opensAt || today || !v.canAsk) && visits.map((x) => (
-            <a key={x.id} className="btn-secondary" href={`#/visits/${encodeURIComponent(x.id)}`}>{one ? 'Деталі' : `Візит о ${time(x.start)}`}</a>
-          ))}
-        </div>
+        {(today || details) && (
+          <div className="visit-actions">
+            {today && <Out className="btn-primary" href={data.clinic.route}><Icon name="map-pin" />Прокласти маршрут</Out>}
+            {today && <a className="btn-secondary" href={tel(data.clinic.phone)}><Icon name="phone" />Подзвонити</a>}
+            {details && visits.map((x) => (
+              <a key={x.id} className="btn-secondary" href={`#/visits/${encodeURIComponent(x.id)}`}>{one ? 'Деталі' : `Візит о ${time(x.start)}`}</a>
+            ))}
+          </div>
+        )}
       </section>
     </>
   );

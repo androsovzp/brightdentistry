@@ -73,31 +73,6 @@ export function useAction(action) {
   return { ...state, run, clear };
 }
 
-// Екранну клавіатуру відкрито: видима частина помітно нижча за вікно
-export function useKeyboard() {
-  const [open, setOpen] = useState(false);
-  useEffect(() => {
-    const v = window.visualViewport;
-    if (!v) return undefined;
-    let full = window.innerHeight;
-    const check = () => {
-      full = Math.max(full, window.innerHeight);
-      const typing = /^(TEXTAREA|INPUT)$/.test(document.activeElement?.tagName);
-      setOpen(typing && v.scale < 1.1 && full - v.height > 150);
-    };
-    const turned = () => { full = window.innerHeight; };
-    v.addEventListener('resize', check);
-    window.addEventListener('orientationchange', turned);
-    document.addEventListener('focusout', check);
-    return () => {
-      v.removeEventListener('resize', check);
-      window.removeEventListener('orientationchange', turned);
-      document.removeEventListener('focusout', check);
-    };
-  }, []);
-  return open;
-}
-
 export function useMediaUrl(load) {
   const [state, setState] = useState({});
   useEffect(() => {

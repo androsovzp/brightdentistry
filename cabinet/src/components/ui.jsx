@@ -47,15 +47,6 @@ export function Note({ tone, icon, title, children, action, ...rest }) {
   );
 }
 
-export function Busy({ busy, children, icon, busyText = 'Надсилаємо', className = 'btn-primary', ...rest }) {
-  return (
-    <button type="button" className={className} aria-disabled={busy || undefined} {...rest}>
-      {busy ? <span className="spinner spinner-pink" aria-hidden="true" /> : icon && <Icon name={icon} />}
-      {busy ? busyText : children}
-    </button>
-  );
-}
-
 // Вікно знизу на телефоні й посередині на комп'ютері. Esc і натискання поза вікном закривають.
 export function Sheet({ title, onClose, children }) {
   const ref = useRef(null);
@@ -83,37 +74,6 @@ export function Sheet({ title, onClose, children }) {
       {children}
     </dialog>
   );
-}
-
-// Вибір одного. optional — повторне натискання знімає вибір. Стрілки переходять між варіантами, як у звичайних перемикачах.
-export function Radios({ label, options, value, onChange, optional, className = 'pick-grid-wide', pick = '' }) {
-  const root = useRef(null);
-  const at = Math.max(0, options.findIndex((o) => o.value === value));
-  const onKeyDown = (e) => {
-    const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
-    if (!step) return;
-    e.preventDefault();
-    const all = [...root.current.children];
-    const next = (all.indexOf(document.activeElement) + step + all.length) % all.length;
-    all[next].focus();
-    onChange(options[next].value);
-  };
-  return (
-    <div ref={root} role="radiogroup" aria-label={label} className={className} onKeyDown={onKeyDown}>
-      {options.map((o, i) => (
-        <button
-          key={String(o.value)} type="button" role="radio" aria-checked={o.value === value} tabIndex={i === at ? 0 : -1} className={`pick ${pick}`}
-          onClick={() => onChange(optional && o.value === value ? null : o.value)}
-        >
-          <Icon name="check" className="" /><span>{o.label}{o.hint && <small>{o.hint}</small>}</span>
-        </button>
-      ))}
-    </div>
-  );
-}
-
-export function Toggle({ on, onChange, children, label }) {
-  return <button type="button" className="pick" aria-pressed={on} aria-label={label} onClick={() => onChange(!on)}><Icon name="check" className="" /><span>{children}</span></button>;
 }
 
 export function Skeleton() {

@@ -13,16 +13,16 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.clock import now_local, now_utc, to_local
-from app.db.models import CcVisit, PastVisit, SupportDialog, SupportMessage, SyncRun, TgUser, VisitRequest
-from app.services import booking, cabinet, catalog, linking, media, visit_answers
+from app.db.models import CallTask, CcVisit, PastVisit, Reminder, SupportDialog, SupportMessage, SyncRun
+from app.services import cabinet, catalog, linking, media
 from app.services.cabinet import Card
 from app.services.cc_status import CONFIRM_FROM
-from app.services.cliniccards.schemas import ACTIVE_STATUSES
 
 STATUS = {"PLANNED": "planned", "IS_LATE": "planned", "CONFIRMED": "confirmed", "NOT_CONFIRMED": "waiting", "BOOKING": "pre",
           "IN_CLINIC": "now", "IN_CHAIR": "now", "VISITED": "done", "MOVED": "moved", "CANCELLED": "cancelled", "DID_NOT_COME": "missed"}
 OVER = {"done", "missed"}  # візит уже відбувся чи не відбувся, хоч його час може ще тривати
 STALE_AFTER = timedelta(minutes=45)  # уночі розклад оновлюється раз на пів години
+ASKED = {"reschedule": "move", "cancel": "cancel"}
 PAST_PAGE = 20
 MESSAGES_PAGE = 40
 NEW_FOR = timedelta(days=3)  # людина ще не відкривала повідомлень у кабінеті: давні відповіді не «нові», їх прочитали в Telegram
@@ -68,37 +68,36 @@ def _visit(v: CcVisit | PastVisit, card: Card) -> dict[str, Any]:
             "specialty": _specialty(v.doctor_name), "status": STATUS.get(v.status, "ask")}
 
 
-async def visits_json(session: AsyncSession, rows: list[CcVisit], cards: list[Card], tg_user_id: int) -> list[dict[str, Any]]:
-    now, by_patient = now_utc(), {c.patient_id: c for c in cards}
-    answers = await visit_answers.answers(session, rows, tg_user_id)
-    tasks = [a.task_id for a in answers.values() if a.task_id]
-    wishes = {r.task_id: r for r in await session.scalars(select(VisitRequest).where(
-        VisitRequest.task_id.in_(tasks), VisitRequest.tg_user_id == tg_user_id).order_by(VisitRequest.id))}
+async def _answers(session: AsyncSession, rows: list[CcVisit]) -> dict[str, str]:
+    """Що пацієнт відповів у боті: confirm — підтвердив, move чи cancel — просив змінити і запит ще не опрацювали."""
+    prints = {v.visit_id: v.fingerprint for v in rows}
+    out = {r.visit_id: "confirm" for r in await session.scalars(select(Reminder).where(
+        Reminder.visit_id.in_(prints), Reminder.response == "confirm")) if r.fingerprint == prints[r.visit_id]}
+    for t in await session.scalars(select(CallTask).where(
+            CallTask.visit_id.in_(prints), CallTask.reason.in_(ASKED), CallTask.status.in_(("open", "in_progress"))).order_by(CallTask.id)):
+        out[t.visit_id] = ASKED[t.reason]
+    return out
+
+
+async def visits_json(session: AsyncSession, rows: list[CcVisit], cards: list[Card]) -> list[dict[str, Any]]:
+    by_patient, answers = {c.patient_id: c for c in cards}, await _answers(session, rows)
     out = []
     for v in rows:
-        item = _visit(v, by_patient[v.patient_id])
-        answer = answers.get(v.visit_id)
-        future = v.missing_since is None and v.status in ACTIVE_STATUSES and v.start_at > now
-        if answer and answer.kind == "confirm" and v.status in CONFIRM_FROM:
+        item, answer = _visit(v, by_patient[v.patient_id]), answers.get(v.visit_id)
+        if answer == "confirm" and v.status in CONFIRM_FROM:
             item["status"] = "confirmed"  # у ClinicCards статус міг ще не змінитися
-        asked = answer is not None and answer.kind != "confirm"
-        opens = visit_answers.confirm_from(v)
-        item |= {"seen": v.fingerprint, "canAsk": future and (not asked or answer.editable), "confirmFrom": ms(opens),
-                 "canConfirm": future and answer is None and v.status in CONFIRM_FROM and opens <= now}
-        if asked:
-            wish = wishes.get(answer.task_id)
-            item["asked"] = {"action": answer.kind} | ({"reason": wish.reason, "days": wish.days, "part": wish.part,
-                                                         "comment": wish.comment} if wish else {})
+        elif answer in ASKED.values():
+            item["asked"] = answer
         out.append(item)
     return out
 
 
-async def upcoming(session: AsyncSession, cards: list[Card], tg_user_id: int) -> list[dict[str, Any]]:
+async def upcoming(session: AsyncSession, cards: list[Card]) -> list[dict[str, Any]]:
     now = now_utc()
     rows = await session.scalars(select(CcVisit).where(
         CcVisit.patient_id.in_([c.patient_id for c in cards]), CcVisit.end_at > now, CcVisit.missing_since.is_(None))
         .order_by(CcVisit.start_at, CcVisit.visit_id).limit(60))
-    return await visits_json(session, [v for v in rows if is_ahead(v.status, v.start_at, v.end_at, now)], cards, tg_user_id)
+    return await visits_json(session, [v for v in rows if is_ahead(v.status, v.start_at, v.end_at, now)], cards)
 
 
 async def past(session: AsyncSession, card: Card, before: datetime | None) -> dict[str, Any]:
@@ -199,13 +198,11 @@ async def updated_at(session: AsyncSession) -> datetime | None:
 async def overview(session: AsyncSession, tg_user_id: int) -> dict[str, Any]:
     """Усе, що потрібно головній, майбутнім візитам і меню: одна відповідь на весь кабінет."""
     cards = await cabinet.cards(session, tg_user_id)
-    user = await session.get(TgUser, tg_user_id)
     synced = await updated_at(session)
     return {
         "cards": [card_json(c) for c in cards],
-        "visits": await upcoming(session, [c for c in cards if not c.closed], tg_user_id),
+        "visits": await upcoming(session, [c for c in cards if not c.closed]),
         "linkPending": not cards and await linking.open_request(session, tg_user_id) is not None,
-        "callPhone": phone_text(await booking.known_phone(session, user)) if user else None,
         "updatedAt": ms(synced), "stale": synced is None or now_utc() - synced > STALE_AFTER,
         "clinic": clinic_json(), **await unread(session, tg_user_id)}
 

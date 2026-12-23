@@ -1,4 +1,4 @@
-"""Візити в кабінеті: чужого не видно, відповідь спільна з ботом, прохання йде в чергу дзвінків, службовий текст не показуємо."""
+"""Візити в кабінеті: лише перегляд, чужого не видно, відповідь із бота видно, службовий текст не показуємо."""
 from __future__ import annotations
 
 from datetime import timedelta
@@ -6,43 +6,29 @@ from datetime import timedelta
 import pytest
 from sqlalchemy import select
 
+from app.api import cabinet as cabinet_api
+from app.api import cabinet_messages
 from app.clock import now_utc, today_local
 from app.config import get_settings
-from app.db.models import CallTask, CcVisit, PastVisit, PatientLink, Reminder, VisitRequest
+from app.db.models import CallTask, CcVisit, PastVisit, PatientLink, Reminder
 from app.db.session import session_scope
-from app.services import cabinet_history, calls, linking, reminders, stats, visits
-from app.services.cliniccards import ClinicCardsError
+from app.services import cabinet_history, linking, reminders
 from app.services.cliniccards.demo import DEMO_TITLE
-from app.tg.callbacks import MenuCb, RemCb
-from tests.cabinet_helpers import SECRET_TITLE, URL, add_card, overview, rid, signed, stranger, visit
-from tests.conftest import ADMIN, PATIENT, PATIENT2, cb_update, feed, link_demo_patient
+from app.tg.callbacks import RemCb
+from tests.cabinet_helpers import SECRET_TITLE, URL, add_card, overview, signed, stranger, visit
+from tests.conftest import PATIENT, PATIENT2, cb_update, feed, link_demo_patient
 
 
 @pytest.fixture(autouse=True)
 async def configured(env, monkeypatch):
     monkeypatch.setenv("CABINET_URL", URL)
-    monkeypatch.setenv("CLINICCARDS_WRITE_ENABLED", "true")
     get_settings.cache_clear()
     await link_demo_patient()
-
-
-async def open_tasks() -> list[CallTask]:
-    async with session_scope() as s:
-        return list(await s.scalars(select(CallTask).where(CallTask.status.in_(("open", "in_progress")))))
 
 
 async def detach(patient_id: str) -> None:
     async with session_scope() as s:
         await linking.revoke_link(s, await s.scalar(select(PatientLink).where(PatientLink.patient_id == patient_id)), PATIENT)
-
-
-async def confirm(client, v: dict):
-    return await client.post(f"/api/cabinet/visits/{v['id']}/confirm", json={"seen": v["seen"]})
-
-
-async def ask(client, v: dict, action: str = "move", request_id: str | None = None, **kw):
-    return await client.post(f"/api/cabinet/visits/{v['id']}/request",
-                             json={"seen": v["seen"], "request_id": request_id or rid(), "action": action, **kw})
 
 
 async def remind(env, visit_id: str = "demo-v1") -> Reminder:
@@ -56,18 +42,12 @@ async def test_foreign_ids_are_404(env):
     foreign = await stranger()
     async with await signed() as client, await signed(PATIENT2) as other:
         alien = (await overview(other))["cards"][0]["id"]
-        theirs = await visit(other, foreign)
         mine = await overview(client)
         assert foreign not in {v["id"] for v in mine["visits"]} and alien not in {c["id"] for c in mine["cards"]}
         for vid in (foreign, "nope"):
-            body = {**theirs, "id": vid}
-            assert (await confirm(client, body)).status_code == 404
-            assert (await ask(client, body)).status_code == 404
             assert (await client.get(f"/api/cabinet/visits/{vid}/calendar.ics")).status_code == 404
         for card in (alien, "nope", "other-1", "demo-1"):  # номер ClinicCards доступу теж не дає
             assert (await client.get(f"/api/cabinet/cards/{card}/past")).status_code == 404
-            assert (await client.post("/api/cabinet/booking", json={"request_id": rid(), "card": card, "via": "chat"})).status_code == 404
-    assert await open_tasks() == []
 
 
 async def test_staff_text_is_never_shown(env):
@@ -88,148 +68,31 @@ async def test_staff_text_is_never_shown(env):
         assert "DTSTART:20261208T080000Z" in file.text  # 10:00 за Києвом
 
 
-async def test_confirm_is_shared_with_bot_and_panel(env):
-    reminder = await remind(env)
-    async with await signed() as client:
-        v = await visit(client)
-        assert v["status"] == "planned" and v["canConfirm"] and v["specialty"] == "лікар-ортодонт"
-        env["tg"].clear()
-        assert (await confirm(client, v)).status_code == 200
-        v = await visit(client)
-        assert v["status"] == "confirmed" and not v["canConfirm"] and v["canAsk"]
-        assert (await confirm(client, v)).status_code == 200  # друге натискання нічого не ламає
-    assert env["cc"].status_writes == [("demo-v1", "CONFIRMED")]
-    edited = [r for r in env["tg"].requests if type(r).__name__ == "EditMessageText"]  # кнопки нагадування замінено відповіддю
-    assert [(r.chat_id, r.message_id) for r in edited] == [(PATIENT, reminder.tg_message_id)]
-    await feed(env, cb_update(PATIENT, RemCb(r=reminder.id, a="c").pack()))
-    await feed(env, cb_update(PATIENT, MenuCb(a="visits").pack()))
-    assert "Ви підтвердили візит" in env["tg"].texts(PATIENT)[-1]
-    async with session_scope() as s:
-        row = next(r for r in await calls.day_rows(s, today_local() + timedelta(days=1)) if r["visit"] == "demo-v1")
-        assert row["kind"] == "confirmed"
+def test_patient_can_change_nothing():
+    """Рішення клініки: кабінет лише для перегляду. Нова дія пацієнта має з'явитися свідомо, а не випадково."""
+    actions = {r.path.removeprefix("/api/cabinet") for r in [*cabinet_api.router.routes, *cabinet_messages.router.routes]
+               if r.methods - {"GET", "HEAD"}}
+    assert actions == {"/login", "/logout", "/sessions/{session_id}/end", "/view", "/messages/seen"}
 
 
 async def test_answer_in_bot_is_seen_in_cabinet(env):
     reminder = await remind(env)
     async with await signed() as client:
+        v = await visit(client)
+        assert v["status"] == "planned" and v["specialty"] == "лікар-ортодонт" and "asked" not in v
         await feed(env, cb_update(PATIENT, RemCb(r=reminder.id, a="c").pack()))
+        assert (await visit(client))["status"] == "confirmed"
+
+
+async def test_request_in_bot_is_seen_until_handled(env):
+    reminder = await remind(env)
+    async with await signed() as client:
+        await feed(env, cb_update(PATIENT, RemCb(r=reminder.id, a="r").pack()))
         v = await visit(client)
-        assert v["status"] == "confirmed" and not v["canConfirm"]
-
-
-async def test_confirm_without_reminder_stops_auto_reminder(env):
-    async with await signed() as client:
-        assert (await confirm(client, await visit(client))).status_code == 200
-    async with session_scope() as s:
-        assert [r.kind for r in await s.scalars(select(Reminder))] == ["cabinet"]
-        assert await reminders.due_auto(s) == []
-        today = stats.Span(today_local(), today_local())
-        assert (await stats.report(s, today))["visits"]["reminded"] == 0  # це не надіслане нагадування
-
-
-async def test_confirm_checks_live_schedule(env):
-    async with await signed() as client:
-        v = await visit(client)
-        env["cc"].overrides["demo-v1"] = {"visit_start": (now_utc() + timedelta(hours=26)).replace(tzinfo=None),
-                                          "visit_end": (now_utc() + timedelta(hours=27)).replace(tzinfo=None)}
-        res = await confirm(client, v)
-        assert (res.status_code, res.json()["detail"]) == (409, "changed")
-        fresh = await visit(client)  # екран одразу бачить новий час
-        assert fresh["seen"] != v["seen"] and fresh["start"] != v["start"]
-        env["cc"].overrides["demo-v1"]["status"] = "CANCELLED"
-        assert (await confirm(client, fresh)).status_code == 409
-        v = await visit(client)
-        assert v["status"] == "cancelled" and not v["canConfirm"] and not v["canAsk"]
-        env["cc"].overrides["demo-v1"]["_deleted"] = True
-        assert (await confirm(client, v)).status_code == 409
-        assert (await overview(client))["visits"] == []
-    assert env["cc"].status_writes == []
-
-
-async def test_cliniccards_is_down(env, monkeypatch):
-    async def down(*_):
-        raise ClinicCardsError("timeout")
-
-    async with await signed() as client:
-        v = await visit(client)
-        monkeypatch.setattr(env["cc"], "get_visits", down)
-        res = await confirm(client, v)
-        assert (res.status_code, res.json()["detail"]) == (503, "offline")
-        assert (await ask(client, v)).status_code == 200  # прохання все одно опрацює людина
-    assert [t.reason for t in await open_tasks()] == ["reschedule"]
-
-
-async def test_too_early_to_confirm(env):
-    vid = await add_card("far-1", PATIENT, hours=24 * 10)
-    env["cc"].get_visits, plain = (lambda a, b: _with(plain, a, b, vid)), env["cc"].get_visits
-    async with await signed() as client:
-        v = await visit(client, vid)
-        assert not v["canConfirm"] and v["canAsk"] and v["confirmFrom"] == v["start"] - 48 * 3600 * 1000
-
-
-async def _with(plain, a, b, _vid):
-    return await plain(a, b)
-
-
-async def test_request_reaches_call_queue_with_reason(env):
-    async with await signed() as client:
-        v, key = await visit(client), rid()
-        env["tg"].clear()
-        wish = {"reason": "work", "days": [3, 2], "part": "evening", "comment": "Після <18:00>"}
-        for _ in range(2):  # зв'язок обірвався, і запит повторили
-            assert (await ask(client, v, request_id=key, **wish)).status_code == 200
-        [note] = env["tg"].texts(ADMIN)
-        assert "Причина: Робота або навчання" in note and "Зручно: ср, чт, увечері" in note and "&lt;18:00&gt;" in note
-        shown = await visit(client)
-        assert shown["asked"] == {"action": "move", **wish, "days": [2, 3]} and shown["status"] == "planned"
-        assert not shown["canConfirm"] and shown["canAsk"]
-        assert (await confirm(client, shown)).json()["detail"] == "asked"
-    assert env["cc"].status_writes == []  # сам візит не змінюється
-    async with session_scope() as s:
-        [row] = await calls.task_rows(s, "active")
-        assert row["reason"] == "reschedule"
-        assert row["wish"] == ["Причина: Робота або навчання", "Зручно: ср, чт, увечері", "Коментар: Після <18:00>"]
-        assert await reminders.due_auto(s) == []  # «підтвердьте візит» тепер недоречне
-        assert await visits.patient_request_state(s, "demo-v1") == "🩷 Ваш запит прийнято. Найближчим часом відділ турботи Bright зв'яжеться з вами."
-
-
-async def test_request_can_be_changed_until_taken(env):
-    async with await signed() as client:
-        v = await visit(client)
-        await ask(client, v, reason="illness")
-        assert (await ask(client, v, "cancel", reason="money")).status_code == 200
-        [task] = await open_tasks()
-        assert task.reason == "cancel" and (await visit(client))["asked"]["reason"] == "money"
+        assert v["asked"] == "move" and v["status"] == "planned"
         async with session_scope() as s:
-            (await s.get(CallTask, task.id)).status = "in_progress"  # адміністратор уже працює
-        shown = await visit(client)
-        assert not shown["canAsk"]
-        assert (await ask(client, v)).json()["detail"] == "asked"
-        async with session_scope() as s:
-            (await s.get(CallTask, task.id)).status = "done"  # домовилися лишити як є
-        shown = await visit(client)
-        assert "asked" not in shown and shown["canConfirm"]
-        assert (await confirm(client, shown)).status_code == 200
-    async with session_scope() as s:
-        data = (await stats.report(s, stats.Span(today_local(), today_local())))["visits"]["wishes"]
-        assert data["move"]["n"] == 0 and data["cancel"] == {"n": 1, "reasons": [{"label": "Фінанси", "n": 1}]}
-        assert len(list(await s.scalars(select(VisitRequest)))) == 2
-
-
-async def test_second_parent_cannot_override_request(env):
-    await link_demo_patient(PATIENT2)
-    async with await signed() as first, await signed(PATIENT2) as second:
-        await ask(first, await visit(first))
-        v = await visit(second)
-        assert v["asked"] == {"action": "move"} and not v["canAsk"] and not v["canConfirm"]
-        assert (await ask(second, v, "cancel")).json()["detail"] == "asked"
-
-
-async def test_bad_request_values(env):
-    async with await signed() as client:
-        v = await visit(client)
-        for bad in ({"reason": "x"}, {"days": [7]}, {"part": "night"}, {"comment": "а" * 501}, {"request_id": "1"}):
-            assert (await ask(client, v, **bad)).status_code == 422, bad
+            (await s.scalar(select(CallTask))).status = "done"
+        assert "asked" not in await visit(client)
 
 
 async def test_family_cards(env):

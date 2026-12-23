@@ -109,15 +109,14 @@ async def _event(session: AsyncSession, dialog: SupportDialog, kind: str, **kw) 
     return ev
 
 
-async def patient_message(session: AsyncSession, bot: Bot | None, user: TgUser, text: str, *,
+async def patient_message(session: AsyncSession, bot: Bot, user: TgUser, text: str, *,
                           tg_message_id: int | None = None, media_type: str | None = None, media_meta: dict | None = None,
-                          topic_hint: str | None = None, request_id: str | None = None) -> Intake:
-    """request_id — ключ повтору з кабінету: однакові тексти поспіль там дозволені, дубль лише той самий запит."""
+                          topic_hint: str | None = None) -> Intake:
     dialog = await get_or_create_dialog(session, user.tg_user_id)
     now = now_utc()
 
     # Дія кнопкою (без tg_message_id): повторне натискання за 10 хв не створює дубль
-    if tg_message_id is None and request_id is None:
+    if tg_message_id is None:
         recent = await session.scalar(
             select(SupportMessage.id).where(
                 SupportMessage.dialog_id == dialog.id, SupportMessage.direction == "in",
@@ -128,9 +127,8 @@ async def patient_message(session: AsyncSession, bot: Bot | None, user: TgUser, 
     msg_id = await insert_ignore(session, SupportMessage, {
         "dialog_id": dialog.id, "direction": "in", "tg_message_id": tg_message_id,
         "text": text or "", "media_type": media_type, "media_meta": media_meta,
-        "request_id": request_id,
-    }, ["request_id"] if request_id else ["dialog_id", "direction", "tg_message_id"])
-    if msg_id is None:  # Telegram повторив апдейт або кабінет — запит
+    }, ["dialog_id", "direction", "tg_message_id"])
+    if msg_id is None:  # Telegram повторив апдейт
         return Intake(dialog, None, False, None)
 
     new_episode = dialog.status == "closed" or dialog.last_in_at is None
@@ -169,7 +167,7 @@ def open_dialog_kb(dialog: SupportDialog):
     return kb.adjust(1).as_markup()
 
 
-async def _notify_new_message(session: AsyncSession, bot: Bot | None, dialog: SupportDialog, user: TgUser,
+async def _notify_new_message(session: AsyncSession, bot: Bot, dialog: SupportDialog, user: TgUser,
                               msg_id: int, text: str) -> None:
     recipients: list[Staff] = []
     if dialog.assignee_staff_id:

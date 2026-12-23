@@ -1,7 +1,8 @@
 """API особистого кабінету пацієнта. Працює, лише якщо задано CABINET_URL.
 
 Доступ: кожен запит бере людину із сеансу (cookie), а картки — з її прив'язок. Чужі й невідомі id — завжди 404.
-Дії (POST) вимагають заголовок X-Cabinet. Застарілий екран — 409 з причиною, ClinicCards не відповідає — 503.
+Кабінет лише показує дані: змінити візит, запис чи картку тут не можна. POST є тільки для входу, виходу й позначки «прочитано»,
+і вимагає заголовок X-Cabinet. Як повернути дії пацієнта — docs/cabinet-actions.md.
 """
 from __future__ import annotations
 
@@ -11,16 +12,14 @@ from typing import Annotated, Literal
 
 from aiogram.exceptions import TelegramAPIError
 from fastapi import APIRouter, Cookie, Depends, Header, HTTPException, Query, Response
-from pydantic import BaseModel, Field, StringConstraints
+from pydantic import BaseModel, StringConstraints
 
 from app.api.panel import etagged
 from app.config import get_settings
 from app.db.models import TgUser
 from app.db.session import session_scope
-from app.services import booking, cabinet, cabinet_data, consents, events, visit_answers
-from app.services.cliniccards import get_cc
+from app.services import cabinet, cabinet_data, consents, events
 from app.services.panel import device_label
-from app.services.visit_wishes import details
 from app.tg.dispatcher import bot_or_none
 
 log = logging.getLogger("cabinet")
@@ -62,10 +61,6 @@ async def current_user(token: Token = None) -> int:
 
 
 Me = Annotated[int, Depends(current_user)]
-Uuid = Annotated[str, StringConstraints(pattern=r"^[0-9a-f-]{36}$")]
-Text = Annotated[str, StringConstraints(strip_whitespace=True, max_length=500)]
-Days = Annotated[list[Annotated[int, Field(ge=0, le=6)]], Field(max_length=7)]
-Part = Literal["morning", "day", "evening"]
 
 
 # ---------------------------------------------------------------- вхід
@@ -153,50 +148,6 @@ async def past(card: str, me: Me, before: Annotated[int | None, Query(ge=0, le=4
         return await cabinet_data.past(session, found, datetime.fromtimestamp(before / 1000, UTC) if before else None)
 
 
-class SeenIn(BaseModel):
-    seen: Annotated[str, StringConstraints(max_length=16)]
-
-
-class WishIn(SeenIn):
-    request_id: Uuid
-    action: Literal["move", "cancel"]
-    reason: Literal["illness", "work", "family", "money", "clinic", "other"] | None = None
-    days: Days = []
-    part: Part | None = None
-    comment: Text = ""
-
-
-def _refused(exc: visit_answers.Refused) -> HTTPException:
-    return HTTPException(status_code=503 if exc.detail == "offline" else 409, detail=exc.detail)
-
-
-@router.post("/visits/{visit_id}/confirm", **post)
-async def confirm(visit_id: str, body: SeenIn, me: Me) -> dict:
-    async with session_scope() as session:
-        found = await cabinet_data.own_visit(session, me, visit_id)
-        if found is None:
-            raise HTTPException(status_code=404, detail="visit")
-        try:
-            await visit_answers.confirm(session, bot_or_none(), get_cc(), me, found[0], body.seen)
-        except visit_answers.Refused as exc:
-            raise _refused(exc) from None
-    return OK
-
-
-@router.post("/visits/{visit_id}/request", **post)
-async def ask(visit_id: str, body: WishIn, me: Me) -> dict:
-    async with session_scope() as session:
-        found = await cabinet_data.own_visit(session, me, visit_id)
-        if found is None:
-            raise HTTPException(status_code=404, detail="visit")
-        wish = visit_answers.Wish(body.action, body.request_id, body.reason, body.days, body.part, body.comment)
-        try:
-            await visit_answers.ask(session, bot_or_none(), get_cc(), me, found[0], body.seen, wish)
-        except visit_answers.Refused as exc:
-            raise _refused(exc) from None
-    return OK
-
-
 @router.get("/visits/{visit_id}/calendar.ics")
 async def calendar(visit_id: str, me: Me) -> Response:
     async with session_scope() as session:
@@ -206,46 +157,6 @@ async def calendar(visit_id: str, me: Me) -> Response:
         body = cabinet_data.ics(found[0], f"{found[1].id}-{found[0].fingerprint}")
     return Response(body, media_type="text/calendar; charset=utf-8", headers={
         "Cache-Control": "no-store", "Content-Disposition": 'attachment; filename="bright.ics"', "X-Content-Type-Options": "nosniff"})
-
-
-# ---------------------------------------------------------------- запис
-@router.get("/doctors")
-async def doctors(_: Me) -> dict:
-    return {"doctors": [{"id": d.idx, "name": d.name, "specialty": d.specialty} for d in booking.bookable_doctors()]}
-
-
-class BookingIn(BaseModel):
-    request_id: Uuid
-    card: Annotated[str, StringConstraints(max_length=16)] = ""
-    doctor: int | None = None  # None — допомогти обрати
-    kind: Literal["v", "c"] = "v"  # запис до лікаря | консультація
-    via: Literal["call", "chat"]
-    days: Days = []
-    part: Part | None = None
-    comment: Text = ""
-
-
-@router.post("/booking", **post)
-async def book(body: BookingIn, me: Me) -> dict:
-    async with session_scope() as session:
-        user = await session.get(TgUser, me)
-        doctor = booking.doctor(body.doctor)
-        if body.doctor is not None and doctor is None:
-            raise HTTPException(status_code=409, detail="doctor")
-        extra = []
-        if body.card:
-            card = await cabinet.open_card(session, me, body.card)
-            if card is None:
-                raise HTTPException(status_code=404, detail="card")
-            if card.patient:
-                extra.append(f"Для кого: {card.patient.firstname} {card.patient.lastname}".strip())
-        phone = await booking.known_phone(session, user) if body.via == "call" else None
-        if body.via == "call" and phone is None:
-            raise HTTPException(status_code=409, detail="phone")
-        extra += details(None, body.days, body.part, body.comment)
-        intake = await booking.submit(session, bot_or_none(), user, booking.Booking(
-            doctor, body.kind, body.via, phone, tuple(extra), "cabinet", body.request_id))
-    return OK | {"offhours": intake.offhours_text}
 
 
 # ---------------------------------------------------------------- профіль

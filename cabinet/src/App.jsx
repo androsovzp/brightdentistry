@@ -6,10 +6,8 @@ import { Icon, Out } from './components/ui.jsx';
 import { Cab, useCab, useTimes } from './lib/cab.js';
 import { HOURS, PHONE, tel } from './lib/clinic.js';
 import { useLive, useNow, useRoute } from './lib/hooks.js';
-import { Book } from './screens/Book.jsx';
 import { ClosedOnly, Home } from './screens/Home.jsx';
 import { Messages } from './screens/Messages.jsx';
-import { Move } from './screens/Move.jsx';
 import { Profile } from './screens/Profile.jsx';
 import { Gone, VisitPage } from './screens/VisitPage.jsx';
 import { Visits } from './screens/Visits.jsx';
@@ -51,25 +49,23 @@ export default function App({ api, bot, onLogout }) {
   );
 }
 
-const VIEWS = { home: 'home', visits: 'visits', book: 'visits', messages: 'messages', profile: 'profile' };
+const VIEWS = { home: 'home', visits: 'visits', messages: 'messages', profile: 'profile' };
 
 function Screen({ onLogout }) {
-  const [first = 'home', id, action] = useRoute();
-  return <Routes first={VIEWS[first] ? first : 'home'} id={id} action={action} onLogout={onLogout} />;
+  const [first = 'home', id] = useRoute();
+  return <Routes first={VIEWS[first] ? first : 'home'} id={id} onLogout={onLogout} />;
 }
 
-function Routes({ first, id, action, onLogout }) {
+function Routes({ first, id, onLogout }) {
   const { api, data, card } = useCab();
   useEffect(() => { api.view(VIEWS[first]); }, [api, first]);
   if (first === 'messages') return <Messages />;
   if (first === 'profile') return <Profile onLogout={onLogout} />;
   if (card.closed) return <ClosedOnly />;
-  if (first === 'book') return <Book />;
   if (first !== 'visits') return <Home />;
   if (!id || id === 'past') return <Visits tab={id} />;
   const visit = data.visits.find((v) => v.id === decodeURIComponent(id));
-  if (!visit) return <Gone />;
-  return action === 'move' ? <Move key={visit.id} visit={visit} /> : <VisitPage visit={visit} />;
+  return visit ? <VisitPage visit={visit} /> : <Gone />;
 }
 
 function NoCard({ bot, data, onLogout }) {

@@ -24,13 +24,12 @@ test('незмінна відповідь повертає той самий о�
 test('закінчився сеанс, немає зв\'язку, відмова з причиною', async () => {
   let lost = 0;
   const api = createClient({ onAuthLost: () => { lost += 1; } });
-  server(reply(401, { detail: 'session' }), new TypeError('failed'), new Response('<html>', { status: 502 }), reply(503, { detail: 'offline' }), reply(409, { detail: 'changed' }));
+  server(reply(401, { detail: 'session' }), new TypeError('failed'), new Response('<html>', { status: 502 }), reply(404, { detail: 'card' }));
   await assert.rejects(api.overview(), { status: 401 });
   assert.equal(lost, 1);
   await assert.rejects(api.overview(), { status: 0 });
   await assert.rejects(api.overview(), { status: 0 }); // сервер перезапускається
-  await assert.rejects(api.confirm({ id: '1', seen: 'x' }), { status: 503, code: 'offline' });
-  await assert.rejects(api.confirm({ id: '1', seen: 'x' }), { status: 409, code: 'changed' });
+  await assert.rejects(api.past('x'), { status: 404, code: 'card' });
   assert.equal(lost, 1);
 });
 

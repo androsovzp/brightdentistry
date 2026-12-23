@@ -43,13 +43,11 @@ EVENTS: dict[str, Spec] = {
     "bot.msg": _spec("Повідомлення боту (без тексту)", "kind", "cmd", "state"),
     "bot.blocked": _spec("Людина заблокувала бота"),
     "bot.unblocked": _spec("Людина розблокувала бота"),
-    "booking.request": _spec("Запит на запис із бота чи кабінету", "kind", "doctor", "via", "place"),
+    "booking.request": _spec("Запит на запис із бота", "kind", "doctor", "via"),
     # Особистий кабінет
     "cabinet.login": _spec("Вхід у кабінет", "device", "via"),
     "cabinet.logout": _spec("Вихід із кабінету"),
     "cabinet.view": _spec("Відкрито розділ кабінету", "section"),
-    "cabinet.confirm": _spec("Візит підтверджено в кабінеті"),
-    "cabinet.request": _spec("Прохання перенести чи скасувати візит із кабінету", "action", "reason"),
     # Дзвінки
     "call.mark": _spec("Результат дзвінка в панелі", "result", "prev"),
     "call.calling": _spec("Працівник почав дзвонити"),

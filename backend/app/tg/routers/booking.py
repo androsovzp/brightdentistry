@@ -9,10 +9,12 @@ from aiogram import F, Router
 from aiogram.fsm.context import FSMContext
 from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
 from aiogram.utils.keyboard import InlineKeyboardBuilder
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.models import Staff, TgUser
-from app.services import booking
+from app.db.models import CcPatient, PatientLink, Staff, TgUser
+from app.services import catalog, events, support
+from app.services.catalog import Doctor
 from app.services.cliniccards.schemas import normalize_phone
 from app.services.support import esc
 from app.tg import keyboards, texts
@@ -21,6 +23,15 @@ from app.tg.states import BookSt
 from app.tg.ui import restore_reply_kb, send_main_menu, show
 
 router = Router(name="booking")
+
+
+def bookable_doctors() -> list[Doctor]:
+    """До анестезіологів окремо не записуються — у списку запису їх немає."""
+    return [d for d in catalog.doctors() if d.group != "anesthesiologist"]
+
+
+def _doctor(i: int) -> Doctor | None:
+    return next((d for d in bookable_doctors() if d.idx == i), None)
 
 
 def _short(name: str) -> str:
@@ -48,7 +59,7 @@ async def book_doctors(cb: CallbackQuery) -> None:
 
 
 async def _show_doctors(cb: CallbackQuery) -> None:
-    docs = booking.bookable_doctors()
+    docs = bookable_doctors()
     lines = [f"<b>{esc(d.name)}</b>\n<i>{esc(d.specialty)}</i>" for d in docs]
     kb = InlineKeyboardBuilder()
     for d in docs:
@@ -62,7 +73,7 @@ async def _show_doctors(cb: CallbackQuery) -> None:
 @router.callback_query(DoctorCb.filter(F.a == "book"))  # кнопка зі старих повідомлень «Наші лікарі»
 async def book_doctor(cb: CallbackQuery, callback_data: BookCb | DoctorCb) -> None:
     await cb.answer()
-    d = booking.doctor(callback_data.i)
+    d = _doctor(callback_data.i)
     if d is None:
         await _show_doctors(cb)
         return
@@ -83,7 +94,7 @@ async def book_contact_way(cb: CallbackQuery, callback_data: BookCb, state: FSMC
     kb = InlineKeyboardBuilder()
     kb.row(InlineKeyboardButton(text=texts.BTN_CONTACT_CALL, callback_data=BookCb(a="how", i=i, k=k, m="call").pack()))
     kb.row(InlineKeyboardButton(text=texts.BTN_CONTACT_CHAT, callback_data=BookCb(a="how", i=i, k=k, m="chat").pack()))
-    back = BookCb(a="doc", i=i) if booking.doctor(i) else BookCb(a="home")
+    back = BookCb(a="doc", i=i) if _doctor(i) else BookCb(a="home")
     kb.row(InlineKeyboardButton(text=texts.BTN_BACK, callback_data=back.pack()))
     kb.row(InlineKeyboardButton(text=texts.BTN_BACK_MENU, callback_data=MenuCb(a="home").pack()))
     await show(cb, f"{_request_title(i, k)}\n\n{texts.BOOK_CONTACT_ASK}", kb.as_markup())
@@ -100,11 +111,20 @@ def _phone_kb(i: int, k: str) -> InlineKeyboardMarkup:
 
 
 def _request_title(i: int, k: str) -> str:
-    d = booking.doctor(i)
+    d = _doctor(i)
     if d is None:
         return "💬 <b>Консультація</b> — допоможемо обрати лікаря"
     what = "Консультація" if k == "c" else "Запис до лікаря"
     return f"🗓 <b>{what}</b>: {esc(d.name)}"
+
+
+async def _known_phone(session: AsyncSession, tg_user: TgUser) -> str | None:
+    if tg_user.phone_verified:
+        return tg_user.phone_verified
+    return await session.scalar(
+        select(CcPatient.phone).join(PatientLink, PatientLink.patient_id == CcPatient.patient_id)
+        .where(PatientLink.tg_user_id == tg_user.tg_user_id, PatientLink.status == "confirmed",
+               CcPatient.phone.is_not(None)).limit(1))
 
 
 @router.callback_query(BookCb.filter(F.a == "how"))
@@ -112,7 +132,7 @@ async def book_how(cb: CallbackQuery, callback_data: BookCb, session: AsyncSessi
                    tg_user: TgUser) -> None:
     i, k, m = callback_data.i, callback_data.k, callback_data.m
     if m == "call":
-        phone = await booking.known_phone(session, tg_user)
+        phone = await _known_phone(session, tg_user)
         if phone is None:
             await cb.answer()
             await state.set_state(BookSt.phone)
@@ -163,9 +183,19 @@ async def _finish_with_phone(message: Message, session: AsyncSession, state: FSM
 async def _submit(session: AsyncSession, bot, tg_user: TgUser, i: int, k: str, m: str,
                   phone: str | None) -> tuple[bool, str]:
     """Створює звернення у відділ турботи. Повертає (чи створено нове, текст для пацієнта)."""
-    b = booking.Booking(booking.doctor(i), k, m, phone)
-    intake = await booking.submit(session, bot, tg_user, b)
-    reply = texts.BOOK_CONSULT_SENT if b.consult else texts.BOOK_DOCTOR_SENT
+    d = _doctor(i)
+    if d is None:
+        head, topic = "🗓 Запит на консультацію (допомогти обрати лікаря)", "Консультація: обрати лікаря"
+    elif k == "c":
+        head, topic = f"🗓 Запит на консультацію у лікаря: {d.name} ({d.specialty})", f"Консультація: {d.name}"
+    else:
+        head, topic = f"🗓 Запис до лікаря: {d.name} ({d.specialty})", f"Запис до лікаря: {d.name}"
+    how = f"📞 Зателефонувати: +{phone}" if m == "call" and phone else "💬 Написати в цьому чаті"
+    text = f"{head}\nЯк зручніше продовжити спілкування: {how}"
+    intake = await support.patient_message(session, bot, tg_user, text, topic_hint=topic)
+    events.track(session, "booking.request", tg_user_id=tg_user.tg_user_id, kind="consult" if d is None or k == "c" else "doctor",
+                 doctor=d.name if d else None, via=m)
+    reply = texts.BOOK_CONSULT_SENT if d is None or k == "c" else texts.BOOK_DOCTOR_SENT
     if intake.offhours_text:
         reply += f"\n\n{intake.offhours_text}"
     return intake.message_id is not None, reply

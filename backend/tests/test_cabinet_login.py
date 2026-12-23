@@ -102,7 +102,7 @@ async def test_off_without_address(env, monkeypatch):
 
 async def test_actions_need_header(env):
     async with await signed() as client:
-        for path in ("logout", "messages/seen", "booking", "visits/demo-v1/confirm", "sessions/1/end"):
+        for path in ("logout", "view", "messages/seen", "sessions/1/end"):
             assert (await client.post(f"/api/cabinet/{path}", json={}, headers={"X-Cabinet": ""})).status_code == 403, path
 
 

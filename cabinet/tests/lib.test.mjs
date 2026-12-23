@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { size } from '../src/lib/files.js';
 import { dayLabel, dayTitle, leaf, moment, range, sameDay } from '../src/lib/time.js';
-import { askedText, googleUrl, nearest, sentLines, wishText } from '../src/lib/visits.js';
+import { askedText, googleUrl, nearest } from '../src/lib/visits.js';
 
 const at = (s) => Date.parse(s);
 const START = at('2026-12-25T14:30:00+02:00');
@@ -33,12 +33,9 @@ test('найближчий день: лише чинні візити відкр
   assert.deepEqual(nearest(list, 'z'), []);
 });
 
-test('що людина передала', () => {
-  assert.equal(wishText({ days: [3, 1], part: 'evening' }), 'Зручно: вівторок, четвер, увечері.');
-  assert.equal(wishText({ days: [], part: 'morning' }), 'Зручно зранку.');
-  assert.equal(wishText({ days: [], part: null }), 'Зручно будь-коли.');
-  assert.deepEqual(sentLines({ action: 'cancel', reason: 'illness', comment: 'грип' }), ['Скасувати візит.', 'Причина: Хвороба.', 'Коментар: грип']);
-  assert.match(askedText({ start: START, asked: { action: 'cancel' } }), /25 грудня поки в силі.*скасування/);
+test('прохання з бота', () => {
+  assert.match(askedText({ start: START, asked: 'cancel' }), /скасувати візит 25 грудня. Він поки в силі/);
+  assert.match(askedText({ start: START, asked: 'move' }), /перенести візит 25 грудня/);
 });
 
 test('у календарі немає лікаря', () => {

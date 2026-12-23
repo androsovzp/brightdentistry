@@ -6,7 +6,7 @@ from sqlalchemy import select
 
 from app.api import panel_dialogs
 from app.config import get_settings
-from app.db.models import Event, Staff, SupportMessage
+from app.db.models import Staff, SupportMessage
 from app.db.session import session_scope
 from app.services import support
 from app.tg.callbacks import ProfileCb
@@ -91,25 +91,3 @@ async def test_profile_shows_consents(env):
         assert data["consents"]["service"]["on"] and not data["consents"]["marketing"]["on"]
         await feed(env, cb_update(PATIENT, ProfileCb(a="mkt", v="1").pack()))
         assert (await client.get("/api/cabinet/profile")).json()["consents"]["marketing"]["on"]
-
-
-async def test_booking(env):
-    async with await signed() as client:
-        card = (await overview(client))["cards"][0]["id"]
-        docs = (await client.get("/api/cabinet/doctors")).json()["doctors"]
-        body = {"request_id": rid(), "card": card, "doctor": docs[0]["id"], "via": "call", "days": [0], "part": "morning", "comment": "Болить зуб"}
-        env["tg"].clear()
-        for _ in range(2):
-            assert (await client.post("/api/cabinet/booking", json=body)).status_code == 200
-        assert len(env["tg"].sent(ADMIN)) == 1
-        [m] = await items(client)
-        assert m["text"] == ("Запис до лікаря: Окружко Анна Сергіївна (Лікар-ортодонт)\nДля кого: Пацієнт Демо\nЗручно: пн, зранку\n"
-                             "Коментар: Болить зуб\nЯк зручніше продовжити спілкування: Зателефонувати: +380000000000")
-        assert (await client.post("/api/cabinet/booking", json={**body, "request_id": rid(), "doctor": 999})).status_code == 409
-        async with await signed(PATIENT2) as other:  # номера ще не знаємо
-            res = await other.post("/api/cabinet/booking", json={"request_id": rid(), "via": "call"})
-            assert res.json()["detail"] == "phone"
-            assert (await other.post("/api/cabinet/booking", json={"request_id": rid(), "via": "chat"})).status_code == 200
-    async with session_scope() as s:
-        rows = list(await s.scalars(select(Event).where(Event.name == "booking.request").order_by(Event.id)))
-        assert [(e.props["kind"], e.props["place"]) for e in rows] == [("doctor", "cabinet"), ("consult", "cabinet")]

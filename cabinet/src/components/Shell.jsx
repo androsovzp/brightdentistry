@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useCab } from '../lib/cab.js';
 import { tel } from '../lib/clinic.js';
-import { useKeyboard, useRoute } from '../lib/hooks.js';
+import { useRoute } from '../lib/hooks.js';
 import { PersonList, cardNote, personIndex } from './People.jsx';
 import { Icon, Sheet } from './ui.jsx';
 
@@ -19,10 +19,9 @@ function Links({ section, unread }) {
 export function Shell({ children, onLogout }) {
   const { data, card, setCard } = useCab();
   const [first = 'home', ...rest] = useRoute();
-  const section = first === 'book' ? 'visits' : first;
+  const section = first;
   const path = [first, ...rest].join('/');
   const [choosing, setChoosing] = useState(false);
-  const keyboard = useKeyboard();
   const page = useRef(null);
   const before = useRef(path);
 
@@ -40,7 +39,7 @@ export function Shell({ children, onLogout }) {
   const Person = many ? 'button' : 'div';
   return (
     <div className="cab">
-      <div className="cab-shell" data-keyboard={keyboard || undefined}>
+      <div className="cab-shell">
         <div className="cab-page" ref={page}>
           <header className="cab-head">
             <Person className="person-btn" {...(many && { type: 'button', onClick: () => setChoosing(true), 'aria-label': `${card.name}. Змінити картку` })}>

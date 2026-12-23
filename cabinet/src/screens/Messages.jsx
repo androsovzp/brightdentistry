@@ -89,7 +89,7 @@ export function Messages() {
         {more && <button type="button" className="btn-secondary btn-sm self-center" onClick={older.run}>{older.busy ? 'Завантажуємо' : older.error ? 'Не вийшло. Спробувати ще раз' : 'Показати давніші'}</button>}
         {items.map((item, i) => <Message key={item.id} item={item} now={now} first={i === 0 || parts(items[i - 1].at).n !== parts(item.at).n} />)}
       </div></main>
-      {bot && <div className="cab-composer"><Write className="btn-primary w-full">Відповісти в Telegram</Write></div>}
+      {bot && <div className="cab-composer"><Write className="btn-primary w-full">{page && !items.length ? 'Написати' : 'Відповісти'} в Telegram</Write></div>}
     </>
   );
 }

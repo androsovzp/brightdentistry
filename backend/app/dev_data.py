@@ -91,7 +91,7 @@ CABINET_USER = 900_100
 
 
 async def seed_cabinet(session: AsyncSession) -> int:
-    """Людина з двома картками для локального кабінету. Своя картка — з демо-ClinicCards: її візит можна підтвердити."""
+    """Людина з двома картками для локального кабінету. Своя картка — з демо-ClinicCards."""
     if await session.get(TgUser, CABINET_USER) is None:
         session.add(TgUser(tg_user_id=CABINET_USER, first_name="Марія", last_name="Вигадана", phone_verified="380000000101"))
         born = now_local().date().replace(day=1) - timedelta(days=9 * 366)

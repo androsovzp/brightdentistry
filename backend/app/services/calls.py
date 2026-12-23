@@ -22,13 +22,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.clock import now_utc
 from app.config import get_settings
 from app.db.helpers import insert_ignore
-from app.db.models import CallMark, CallTask, CcPatient, CcVisit, PatientLink, Reminder, Staff, VisitRequest
+from app.db.models import CallMark, CallTask, CcPatient, CcVisit, PatientLink, Reminder, Staff
 from app.db.session import session_scope
 from app.services import events
 from app.services.cc_status import CONFIRM_FROM, push_status
 from app.services.cliniccards import ClinicCardsPort, get_cc
 from app.services.cliniccards.schemas import ACTIVE_STATUSES, STATUS_LABELS
-from app.services.visit_wishes import details
 from app.services.visits import on_day
 
 log = logging.getLogger("calls")
@@ -299,15 +298,12 @@ async def task_rows(session: AsyncSession, state: str) -> list[dict[str, Any]]:
     visits = {v.visit_id: v for v in await session.scalars(select(CcVisit).where(
         CcVisit.visit_id.in_({t.visit_id for t in tasks if t.visit_id})))}
     staff = {s.tg_user_id: s.id for s in await session.scalars(select(Staff))}
-    wishes = {r.task_id: r for r in await session.scalars(select(VisitRequest).where(
-        VisitRequest.task_id.in_([t.id for t in tasks])).order_by(VisitRequest.id))}  # останнє прохання з кабінету
     rows = []
     for t in tasks:
         p, v = patients.get(t.patient_id or ""), visits.get(t.visit_id or "")
         rows.append({
             "id": t.id, "reason": t.reason, "status": t.status, "outcome": t.outcome,
             "assigneeId": staff.get(t.assignee_tg_id) if t.assignee_tg_id else None,
-            "wish": details(w.reason, w.days, w.part, w.comment) if (w := wishes.get(t.id)) else [],
             "createdAt": _ms(t.created_at), "updatedAt": _ms(t.updated_at),
             "patient": {"id": t.patient_id, "name": p.full_name if p else (f"Картка {t.patient_id}" if t.patient_id else "Без картки"),
                         "phones": [x for x in dict.fromkeys((p.phone, p.phone2)) if x] if p else []},

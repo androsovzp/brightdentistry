@@ -76,19 +76,6 @@ def is_still_valid(snapshot_fingerprint: str, live: CcVisitIn | None) -> bool:
     return live is not None and live.fingerprint == snapshot_fingerprint and live.status in ACTIVE_STATUSES
 
 
-async def refresh_one(session: AsyncSession, cc: ClinicCardsPort, visit: CcVisit) -> bool:
-    """Звіряє один візит із ClinicCards просто зараз. True — змінився (час, лікар, статус запису або його вже немає)."""
-    live = await live_visit(cc, visit)
-    await session.refresh(visit, with_for_update=True)  # одночасні відповіді про той самий візит проходять по черзі
-    before = (visit.fingerprint, visit.status in ACTIVE_STATUSES, visit.missing_since is None)
-    if live is None:
-        visit.missing_since = visit.missing_since or now_utc()
-    else:
-        for key, value in visit_row(live).items():
-            setattr(visit, key, value)
-    return before != (visit.fingerprint, visit.status in ACTIVE_STATUSES, visit.missing_since is None)
-
-
 async def upcoming_for_patients(session: AsyncSession, patient_ids: list[str], limit: int = 10) -> list[CcVisit]:
     if not patient_ids:
         return []
@@ -131,7 +118,7 @@ async def on_day(session: AsyncSession, day: date) -> list[CcVisit]:
 async def patient_request_state(session: AsyncSession, visit_id: str) -> str | None:
     """Що бачить пацієнт про свій запит щодо візиту (лише після відповідної дії)."""
     reminder = await session.scalar(select(Reminder).where(
-        Reminder.visit_id == visit_id, Reminder.response.is_not(None)).order_by(Reminder.responded_at.desc(), Reminder.id.desc()).limit(1))
+        Reminder.visit_id == visit_id, Reminder.response.is_not(None)).order_by(Reminder.id.desc()).limit(1))
     if reminder is None:
         return None
     if reminder.response == "confirm":

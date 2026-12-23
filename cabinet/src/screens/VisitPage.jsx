@@ -4,7 +4,7 @@ import { Icon, Note } from '../components/ui.jsx';
 import { Directions, VisitCard } from '../components/Visit.jsx';
 import { useCab } from '../lib/cab.js';
 import { dayTitle } from '../lib/time.js';
-import { isOff } from '../lib/visits.js';
+import { isOff, isQuiet } from '../lib/visits.js';
 
 export const Back = ({ href, children }) => <a className="cab-back" href={href}><Icon name="chevron-left" />{children}</a>;
 
@@ -34,7 +34,7 @@ export function VisitPage({ visit: v }) {
         </div>
         <div className="cab-stack">
           {!isOff(v) && <Directions visit={v} />}
-          <Questions />
+          {isQuiet(v) ? <Questions /> : <Questions title="Плани змінилися?">Щоб підтвердити, перенести чи скасувати візит, напишіть нам у Telegram або зателефонуйте.</Questions>}
         </div>
       </div>
     </main>

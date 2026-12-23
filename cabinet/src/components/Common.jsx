@@ -46,18 +46,18 @@ export function Contact() {
       <div className="contact-actions">
         <a className="btn-secondary btn-sm" href={tel(clinic.phone)}><Icon name="phone" />Подзвонити</a>
         <Out className="btn-secondary btn-sm" href={clinic.route}><Icon name="map-pin" />Маршрут</Out>
-        <Write />
+        <Write>Написати</Write>
       </div>
     </section>
   );
 }
 
-export function Questions() {
+export function Questions({ title = 'Є запитання?', children = 'Напишіть Відділу турботи Bright у Telegram або зателефонуйте.' }) {
   const { data } = useCab();
   return (
     <section className="cab-card">
-      <h2 className="text-h3">Є запитання?</h2>
-      <p>Напишіть Відділу турботи Bright у Telegram або зателефонуйте.</p>
+      <h2 className="text-h3">{title}</h2>
+      <p>{children}</p>
       <div className="flex flex-wrap gap-2 [&>*]:flex-auto">
         <Write />
         <a className="btn-secondary btn-sm" href={tel(data.clinic.phone)}><Icon name="phone" />Подзвонити</a>
@@ -74,5 +74,18 @@ export function Empty({ mascot = 'mascot-brushes', title, children, action }) {
       <p className="max-w-read">{children}</p>
       {action}
     </div>
+  );
+}
+
+// Записує лише клініка, тому тут тільки контакти
+export function NoVisits() {
+  const { data } = useCab();
+  return (
+    <Empty
+      title="Майбутніх візитів немає"
+      action={<div className="flex flex-wrap justify-center gap-2"><a className="btn-primary" href={tel(data.clinic.phone)}><Icon name="phone" />Подзвонити</a><Write className="btn-secondary" /></div>}
+    >
+      Щоб записатися, зателефонуйте або напишіть нам. Коли адміністратор запише вас, візит з'явиться тут.
+    </Empty>
   );
 }

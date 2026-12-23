@@ -6,7 +6,7 @@ import { EmptyState } from '../components/ui.jsx';
 import { dayKey } from '../lib/time.js';
 import {
   ANSWERS, bucketLabel, CATEGORY, DELIVERY, delta, formatDuration, formatHours, formatInt, formatValue, KPIS, longDay, PAYMENT,
-  PRESETS, presetOf, presetRange, rangeError, rangeLabel, share, spanDays, toCsv, valueParts, VIA, WISHES,
+  PRESETS, presetOf, presetRange, rangeError, rangeLabel, share, spanDays, toCsv, valueParts, VIA,
 } from '../lib/stats.js';
 import { ColumnChart, RankBars } from './charts.jsx';
 
@@ -315,7 +315,6 @@ function Bot({ data }) {
   );
 }
 
-// Прохання з кабінету пацієнта разом із причинами. У боті причину не питаємо
 function Visits({ data }) {
   const v = data.visits;
   const answers = Object.entries(v.answers).map(([k, n]) => ({ label: ANSWERS[k] || k, n }));
@@ -334,12 +333,6 @@ function Visits({ data }) {
       />
       <h3 className="text-small font-bold text-ink-soft">Відповіді на нагадування</h3>
       <RankBars rows={answers} note={(r) => share(r.n, v.reminded)} empty="Відповідей за період немає" />
-      {v.wishes && WISHES.map(([kind, title]) => v.wishes[kind].n > 0 && (
-        <div key={kind} className="grid gap-2">
-          <h3 className="text-small font-bold text-ink-soft">{title}: {formatInt(v.wishes[kind].n)}</h3>
-          <RankBars rows={v.wishes[kind].reasons} note={(r) => share(r.n, v.wishes[kind].n)} />
-        </div>
-      ))}
       <h3 className="text-small font-bold text-ink-soft">Неявки</h3>
       <RankBars
         rows={noShow} format={(n) => `${n.toLocaleString('uk-UA', { maximumFractionDigits: 1 })}%`}

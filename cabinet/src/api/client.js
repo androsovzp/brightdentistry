@@ -16,7 +16,7 @@ async function request(path, init) {
   }
   if (res.ok || res.status === 304) return res;
   const { detail } = await res.json().catch(() => ({}));
-  // 502, 504 — сервер перезапускається. 503 із поясненням — не відповідає розклад клініки
+  // 502, 504 — сервер перезапускається. Із поясненням — відповів сам бекенд
   if (res.status >= 502 && typeof detail !== 'string') throw new ApiError(0, 'net');
   throw new ApiError(res.status, typeof detail === 'string' ? detail : '');
 }
@@ -55,11 +55,7 @@ export function createClient({ onAuthLost = () => {} } = {}) {
     overview: () => cached('/overview'),
     view: (section) => { post('/view', { section }).catch(() => {}); },
     past: (card, before) => get(`/cards/${card}/past${before ? `?before=${before}` : ''}`),
-    confirm: (visit) => post(`/visits/${encodeURIComponent(visit.id)}/confirm`, { seen: visit.seen }),
-    ask: (visit, body) => post(`/visits/${encodeURIComponent(visit.id)}/request`, { seen: visit.seen, ...body }),
     calendarUrl: (visit) => `/api/cabinet/visits/${encodeURIComponent(visit.id)}/calendar.ics`,
-    doctors: () => get('/doctors'),
-    book: (body) => post('/booking', body),
     profile: () => get('/profile'),
     endSession: (id) => post(`/sessions/${id}/end`),
     messages: () => cached('/messages'),

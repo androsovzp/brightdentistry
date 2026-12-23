@@ -21,26 +21,10 @@ export function nearest(visits, card) {
   return mine.filter((v) => sameDay(v.start, mine[0].start));
 }
 
-export const REASONS = [['illness', 'Хвороба'], ['work', 'Робота або навчання'], ['family', 'Сімейні обставини'],
-  ['money', 'Фінанси'], ['clinic', 'Обрали іншу клініку'], ['other', 'Інше']];
-export const DAYS = [['Пн', 'понеділок'], ['Вт', 'вівторок'], ['Ср', 'середа'], ['Чт', 'четвер'], ['Пт', "п'ятниця"], ['Сб', 'субота'], ['Нд', 'неділя']];
-export const PARTS = [['morning', 'Ранок', '09:00–12:00', 'зранку'], ['day', 'День', '12:00–16:00', 'вдень'], ['evening', 'Вечір', '16:00–19:00', 'увечері']];
-
-// «Зручно: вівторок, четвер, увечері.»
-export function wishText({ days = [], part }) {
-  const list = [...[...days].sort().map((d) => DAYS[d][1]), PARTS.find((p) => p[0] === part)?.[3]].filter(Boolean);
-  return `Зручно ${list.length ? `${days.length ? ': ' : ''}${list.join(', ')}` : 'будь-коли'}.`.replace('Зручно :', 'Зручно:');
-}
-
-export const askedText = (v) => (v.asked.action === 'cancel'
-  ? `Візит ${dayMonth(v.start)} поки в силі. Ми зв'яжемося з вами й підтвердимо скасування.`
-  : `Візит ${dayMonth(v.start)} поки в силі. Ми зв'яжемося з вами, щоб узгодити час.`);
-
-// Що людина передала, повними реченнями
-export function sentLines({ action, reason, days, part, comment }) {
-  const why = REASONS.find((r) => r[0] === reason)?.[1];
-  return [action === 'cancel' ? 'Скасувати візит.' : `Перенести. ${wishText({ days, part })}`, why && `Причина: ${why}.`, comment && `Коментар: ${comment}`].filter(Boolean);
-}
+// Прохання з бота, яке ще не опрацювали
+export const askedText = (v) => (v.asked === 'cancel'
+  ? `Ви просили скасувати візит ${dayMonth(v.start)}. Він поки в силі. Ми зв'яжемося з вами й підтвердимо скасування.`
+  : `Ви просили перенести візит ${dayMonth(v.start)}. Він поки в силі. Ми зв'яжемося з вами, щоб узгодити час.`);
 
 const stamp = (ts) => new Date(ts).toISOString().replace(/[-:]|\.\d{3}/g, '');
 // Без лікаря й імені: календарем часто діляться
