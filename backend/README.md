@@ -119,7 +119,7 @@ docker compose down -v            # зупинити й стерти локал�
 
 Щоб увімкнути бота, створіть `backend/.env.local` з `.env.example`, впишіть токен **тестового** бота і свій ID, тоді ще раз `docker compose up -d`. Кореневий `.env.local` Docker навмисно не читає: у ньому може бути бойовий токен. Тому для `CLINICCARDS_MODE=live` ключ ClinicCards теж треба вписати в `backend/.env.local`.
 
-Увійти в панель без бота: `docker compose exec backend python -m app.dev_login`.
+Увійти в панель без бота: `docker compose exec backend python -m app.dev_login`. Те саме зі словом `cabinet` у кінці — вхід у кабінет (http://localhost:5182).
 
 Запит до бази: `docker compose exec db psql -U bright`.
 
@@ -225,6 +225,9 @@ rm gen.db
 | `CALL_QUEUE_AUTOFILL_ENABLED` | `false` | о 18:00 у чергу дзвінків потрапляють завтрашні пацієнти без бота |
 | `PANEL_URL` | порожньо | Адреса вебпанелі. Порожньо — панель вимкнено: немає ні кнопки в боті, ні `/api/panel` |
 | `PANEL_SESSION_HOURS` | `12` | Скільки годин діє вхід у панель |
+| `CABINET_URL` | порожньо | Адреса кабінету пацієнта. Порожньо — кабінет вимкнено: немає ні кнопки в боті, ні `/api/cabinet` |
+| `CABINET_SESSION_DAYS` | `30` | Скільки днів без відвідувань діє вхід у кабінет |
+| `CABINET_PUBLIC` | `false` | `false` — у кабінет входять лише працівники й тестувальники |
 | `PHONE_AUTOCONFIRM_SINGLE` | `false` | автопідтвердження прив'язки, якщо за номером знайдено одну картку |
 | `EVENTS_KEEP_DAYS` | `400` | Скільки днів тримати дрібні події статистики (натискання, повідомлення, перегляди розділів). `0` — не видаляти |
 
@@ -241,7 +244,11 @@ rm gen.db
 
 **Власна адреса.** `bright-panel` → **Settings → Custom Domains** → додати адресу, у DNS домену створити запис CNAME на `<панель>.onrender.com`. Коли Render підтвердить домен, змінити `PANEL_URL`.
 
-**Якщо адреса бекенда зміниться,** виправте `destination` у `render.yaml`.
+**Якщо адреса бекенда зміниться,** виправте `destination` у `render.yaml`, окремо для панелі й для кабінету.
+
+### Кабінет пацієнта
+
+Статичний сайт `bright-cabinet` (код у `cabinet/`) влаштований так само: запити `/api/cabinet/*` Render передає бекенду. Кроки ввімкнення — у [docs/cabinet.md](../docs/cabinet.md#як-увімкнути).
 
 **Що варто знати про Render:**
 - Коміти поза `backend/` (наприклад, оновлення каталогу з адмінки сайту) бекенд не перезапускають.
