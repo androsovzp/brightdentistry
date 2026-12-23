@@ -189,6 +189,14 @@ async def attachment(message_id: int, part: Literal["file", "thumb"], me: Me) ->
     async with session_scope() as session:
         msg = await session.get(SupportMessage, message_id)
         meta = (msg.media_meta if msg else None) or {}
+    response = await stream_attachment(meta, part)
+    if part == "file":
+        log.info("Panel file: staff %d, message %d", me, message_id)
+    return response
+
+
+async def stream_attachment(meta: dict, part: str) -> Response:
+    """Вміст вкладення за його описом. Спільне для панелі й кабінету: перевірка доступу — до виклику."""
     file_id = meta.get("file_id" if part == "file" else "thumb_id")
     bot = bot_or_none()
     if file_id is None or bot is None:
@@ -197,8 +205,6 @@ async def attachment(message_id: int, part: Literal["file", "thumb"], me: Me) ->
         size, body = await media.fetch(bot, file_id)
     except media.Unavailable:
         raise HTTPException(status_code=404, detail="file") from None
-    if part == "file":
-        log.info("Panel file: staff %d, message %d", me, message_id)
     mime = meta.get("mime") if part == "file" else "image/jpeg"
     headers = {"Cache-Control": "no-store", "Content-Disposition": "attachment", "X-Content-Type-Options": "nosniff",
                "Content-Security-Policy": "default-src 'none'; sandbox", "Cross-Origin-Resource-Policy": "same-origin"}

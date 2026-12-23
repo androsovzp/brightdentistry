@@ -48,6 +48,11 @@ class Settings(BaseSettings):
     panel_url: str = ""
     panel_session_hours: int = 12  # приблизно одна зміна: комп'ютер на рецепції спільний
 
+    # Особистий кабінет пацієнта: адреса. Порожньо — кабінет вимкнено (ні кнопки в боті, ні API)
+    cabinet_url: str = ""
+    cabinet_session_days: int = 30  # без активності
+    cabinet_public: bool = False  # False — входять лише працівники й тестувальники; перемикач є в «⚙️ Налаштування»
+
     # База
     database_url: str = "sqlite+aiosqlite:///./bright_local.db"
 
@@ -151,6 +156,10 @@ class Settings(BaseSettings):
     @property
     def panel_base(self) -> str:
         return self.panel_url.strip().rstrip("/")
+
+    @property
+    def cabinet_base(self) -> str:
+        return self.cabinet_url.strip().rstrip("/")
 
     @property
     def reminder_window(self) -> tuple[time, time]:

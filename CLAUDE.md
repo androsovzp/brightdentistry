@@ -1,6 +1,6 @@
 # Bright Dentistry
 
-Магазин (Next.js, Vercel), Telegram-бот і API (Python, Render), вебпанель команди (Vite/React, Render), Postgres. Огляд і схема — [docs/README.md](docs/README.md); стан справ — [docs/status.md](docs/status.md).
+Магазин (Next.js, Vercel), Telegram-бот і API (Python, Render), вебпанель команди й кабінет пацієнта (Vite/React, Render), Postgres. Огляд і схема — [docs/README.md](docs/README.md); стан справ — [docs/status.md](docs/status.md).
 
 Власник пише українською: відповідати українською, простими словами. Тексти для пацієнтів і команди — без жаргону.
 
@@ -12,8 +12,9 @@
 | Бот | `backend/app/tg/` | [docs/bot.md](docs/bot.md) |
 | Бізнес-логіка, спільна для бота й API | `backend/app/services/` | [docs/backend.md](docs/backend.md) |
 | Вебпанель | `panel/` | [docs/panel.md](docs/panel.md), [panel/README.md](panel/README.md) |
+| Кабінет пацієнта | `cabinet/` | [docs/cabinet.md](docs/cabinet.md), [cabinet/README.md](cabinet/README.md) |
 | Розгортання | `render.yaml`, `compose.yaml`, `vercel.json` | [docs/operations.md](docs/operations.md) |
-| Дизайн | `styles/tokens.js` (спільні для магазину й панелі) | [docs/design-system/](docs/design-system) |
+| Дизайн | `styles/tokens.js` (спільні для магазину, панелі й кабінету) | [docs/design-system/](docs/design-system) |
 
 ## Перевірки перед комітом
 
@@ -22,10 +23,11 @@ npm test                                   # магазин
 cd backend && python -m pytest -q          # бекенд на SQLite
 cd backend && python -m ruff check app tests
 cd panel && npm test && npx vite build     # панель
+cd cabinet && npm test && npx vite build   # кабінет; також після змін у panel/src/panel.css і styles/
 ```
 
 - Тести на одночасні дії йдуть лише на Postgres: `TEST_DATABASE_URL=postgresql://…`. Тести **перестворюють схему** цієї бази. Тож база має бути окрема й порожня, ніколи не робоча чи dev.
-- Docker: `docker compose up --build -d` піднімає бекенд, Postgres і панель. Вхід у панель без бота: `docker compose exec backend python -m app.dev_login`.
+- Docker: `docker compose up --build -d` піднімає бекенд, Postgres, панель і кабінет. Вхід без бота: `docker compose exec backend python -m app.dev_login` (панель), те саме зі словом `cabinet` (кабінет).
 
 ## Правила
 
@@ -48,6 +50,11 @@ cd panel && npm test && npx vite build     # панель
 - Бот і панель працюють через ті самі `services/`. Правило, змінене для одного, має діяти й для іншого. Особливо це стосується захисту від подвійних відповідей: хто веде розмову, останнє побачене повідомлення, відповідь 409.
 - Усе, що надсилається пацієнтові, — лише через `services/notify.py`. Там перевіряються тестовий режим, згода й блокування.
 
+**Кабінет пацієнта**
+- Кабінет лише для перегляду, так вирішила клініка: пацієнт не створює, не підтверджує, не переносить і не скасовує візити, не пише й не змінює дані. Нових дій без її рішення не додавати. Як повернути прибрані — [docs/cabinet-actions.md](docs/cabinet-actions.md).
+- Дані віддає лише `services/cabinet_data.py`. Назву й текст візиту (`cc_visits.title`), номери ClinicCards, імена працівників і Telegram ID туди не додавати: у тексті візиту адміністратори пишуть службові примітки.
+- Доступ до картки чи візиту сервер щоразу визначає із сеансу (`cabinet.cards`). Чуже й неіснуюче — однаково 404.
+
 **Тексти й журнал подій**
 - Тексти бота — у `backend/app/tg/texts.py`. Кожна константа великими літерами сама з'являється в редакторі «📝 Тексти бота». Тому для нового тексту треба:
   - додати зрозумілу назву в `LABELS` у `services/texts_store.py`, інакше адміністратор побачить службову назву;
@@ -64,6 +71,7 @@ cd panel && npm test && npx vite build     # панель
   - Vercel — завжди;
   - `bright-backend` — лише при змінах у `backend/`;
   - `bright-panel` — при змінах у `panel/` чи `styles/`.
+  - `bright-cabinet` — при змінах у `cabinet/`, `styles/` чи `panel/src/panel.css`.
 
   Панель оновлюється на 1–2 хв раніше за бекенд.
 - **Після розгортання** перевірити `https://bright-backend-umt1.onrender.com/health` і події сервісу на Render.

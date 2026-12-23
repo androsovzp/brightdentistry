@@ -24,6 +24,7 @@ FLAGS: dict[str, str] = {
     "cliniccards_write_enabled": "🗂 «Підтверджую» → статус у ClinicCards",
     "patient_send_restricted": "🧪 Тестовий режим (лише тестувальники)",
     "phone_autoconfirm_single": "🔗 Автопідключення картки (1 збіг за номером)",
+    "cabinet_public": "🏠 Кабінет пацієнта для всіх",
 }
 TESTERS = "testers"  # list[int] — тестувальники, додані в боті (до них додаються PATIENT_SEND_ALLOWLIST з env)
 DUTY = "duty_tg_id"  # черговий, обраний у боті (має пріоритет над BRIGHT_DUTY_ADMIN_ID)

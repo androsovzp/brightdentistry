@@ -1,4 +1,4 @@
-"""Вигадані розмови для локальної панелі без бота (викликає app.dev_login, коли розмов у базі немає)."""
+"""Вигадані розмови для локальної панелі й родина для кабінету, без бота (викликає app.dev_login)."""
 from __future__ import annotations
 
 from datetime import datetime, timedelta
@@ -16,8 +16,12 @@ from app.db.models import (
     SupportDialog,
     SupportEvent,
     SupportMessage,
+    SyncRun,
     TgUser,
 )
+from app.services import patients, visits
+from app.services.cliniccards import get_cc
+from app.services.cliniccards.demo import DEMO_PATIENT_ID
 
 
 def _ago(minutes: int) -> datetime:
@@ -81,3 +85,28 @@ async def seed(session: AsyncSession, me: Staff) -> None:
         (60, "in", "Чи потрібна довідка для басейну?"), (55, "out", "Так, зробимо на візиті."), (15, "in", "Дякую!")], owner=colleague)
     await _dialog(session, await _person(session, 6, "Юрій", "Зразок"), [
         (1500, "in", "Дякую за допомогу"), (1490, "out", "Гарного дня.")], owner=me, closed=True)
+
+
+CABINET_USER = 900_100
+
+
+async def seed_cabinet(session: AsyncSession) -> int:
+    """Людина з двома картками для локального кабінету. Своя картка — з демо-ClinicCards."""
+    if await session.get(TgUser, CABINET_USER) is None:
+        session.add(TgUser(tg_user_id=CABINET_USER, first_name="Марія", last_name="Вигадана", phone_verified="380000000101"))
+        born = now_local().date().replace(day=1) - timedelta(days=9 * 366)
+        session.add(CcPatient(patient_id="dev-child", firstname="Софія", lastname="Вигадана", phone="380000000101", code="10299",
+                              birthday=born.isoformat()))
+        await session.flush()
+        for card, relation in ((DEMO_PATIENT_ID, "self"), ("dev-child", "guardian")):
+            session.add(PatientLink(patient_id=card, tg_user_id=CABINET_USER, status="confirmed", source="manual", relation=relation))
+        start = (now_local() + timedelta(days=16)).replace(hour=10, minute=0, second=0, microsecond=0)
+        session.add(CcVisit(visit_id="dev-child-v", patient_id="dev-child", doctor_name="Макетна Ірина Павлівна", status="PLANNED",
+                            start_at=start, end_at=start + timedelta(minutes=40), title="Огляд", fingerprint="dev"))
+        await _dialog(session, CABINET_USER, [
+            (1500, "in", "Доброго дня. Чи можна прийти на 15 хвилин раніше?"), (35, "out", "Доброго дня. Так, чекаємо на вас.")])
+    cc, today = get_cc(), now_local().date()
+    session.add(SyncRun(kind="visits", mode="demo", ok=True, finished_at=now_utc()))
+    await patients.upsert_patients(session, await cc.get_patients_by_ids([DEMO_PATIENT_ID]))
+    await visits.sync_range(session, cc, today, today + timedelta(days=2))
+    return CABINET_USER

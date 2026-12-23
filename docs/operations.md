@@ -9,6 +9,7 @@
 | Сайт і магазин | Vercel | https://shop.bright-dentistry.com | Оновлюється після кожного коміту в `main`, зокрема після збережень з адмінки магазину |
 | Бекенд і бот | Render, `bright-backend` | https://bright-backend-umt1.onrender.com | Тариф Starter без засинання, Франкфурт, один екземпляр. Оновлюється лише після комітів у `backend/` |
 | Вебпанель | Render, `bright-panel` (статичний сайт) | https://bright-panel.onrender.com | Оновлюється після комітів у `panel/` чи `styles/`. Запити `/api/panel/*` Render передає бекенду |
+| Кабінет пацієнта | Render, `bright-cabinet` (статичний сайт) | Ще не створено; планова — `my.bright-dentistry.com` | Оновлюється після комітів у `cabinet/`, `styles/` чи `panel/src/panel.css`. Запити `/api/cabinet/*` Render передає бекенду. Як увімкнути — [cabinet.md](cabinet.md#як-увімкнути) |
 | База | Render, `bright-db` | — | Postgres 17. Доступна лише з внутрішньої мережі Render |
 | Медична система | ClinicCards | — | Бекенд читає розклад і пацієнтів, пише лише статус «Підтверджено» ([backend.md](backend.md#cliniccards)) |
 
@@ -20,7 +21,7 @@
 | @brightuatestbot | Тестовий, для розробки й перевірки нового |
 | @brightshopua_bot | Старий бот замовлень. Вимкнеться після переходу ([one-bot-switch.md](one-bot-switch.md)) |
 
-Розміщення на Render описане в [render.yaml](../render.yaml). Vercel цей файл не читає, і навпаки: `.vercelignore` не пускає `backend/`, `panel/` і `render.yaml` у збірку сайту.
+Розміщення на Render описане в [render.yaml](../render.yaml). Vercel цей файл не читає, і навпаки: `.vercelignore` не пускає `backend/`, `panel/`, `cabinet/` і `render.yaml` у збірку сайту.
 
 ## Як зміна потрапляє на сервер
 
@@ -30,7 +31,8 @@
    - **Vercel** збирає й публікує сайт.
    - **Render, `bright-backend`**, якщо змінилося щось у `backend/`: встановлює залежності, виконує міграції бази (`alembic upgrade head`), запускає нову версію і перевіряє `/health`. Лише тоді перемикає на неї трафік. Якщо міграція чи перевірка не пройшли, працює попередня версія.
    - **Render, `bright-panel`**, якщо змінилося щось у `panel/` чи `styles/`: проганяє тести панелі і збирає її.
-4. Панель зазвичай оновлюється на 1–2 хвилини раніше за бекенд. Якщо нова панель звертається до нового методу API, у ці хвилини вона може показати помилку сервера. Вона минає сама, щойно оновиться бекенд.
+   - **Render, `bright-cabinet`**, якщо змінилося щось у `cabinet/`, `styles/` чи `panel/src/panel.css`: так само.
+4. Панель і кабінет зазвичай оновлюються на 1–2 хвилини раніше за бекенд. Якщо нова панель звертається до нового методу API, у ці хвилини вона може показати помилку сервера. Вона минає сама, щойно оновиться бекенд.
 
 Бекенд можна перезапускати й оновлювати будь-коли:
 - **Незавершене введення.** Повідомлення, які людина почала вводити в боті, зберігаються в базі.
@@ -65,7 +67,7 @@
 | Бот → «📝 Тексти бота» | Тексти бота | Діє одразу ([bot.md](bot.md#тексти-бота)) |
 | Адмінка магазину | Товари, категорії, банери | Коміт у GitHub, сайт оновлюється за 1–2 хвилини ([shop.md](shop.md#адмінка-магазину)) |
 
-`PANEL_URL` і `PANEL_SESSION_HOURS` задаються на Render вручну. Адреса бекенда, куди панель передає запити, записана в `render.yaml`: якщо вона зміниться, її треба виправити там.
+`PANEL_URL`, `PANEL_SESSION_HOURS` і `CABINET_URL` задаються на Render вручну. Адреса бекенда, куди панель і кабінет передають запити, записана в `render.yaml`: якщо вона зміниться, її треба виправити там.
 
 Секрети живуть лише в змінних оточення Vercel і Render. Репозиторій публічний, тож у коді, документації й тестах — лише вигадані пацієнти й жодних справжніх ключів. Робити його приватним не можна: Vercel на безкоштовному тарифі тоді перестає збирати коміти, зокрема збереження з адмінки магазину.
 
@@ -81,13 +83,14 @@ npm test
 
 Змінні — у `.env.local` за зразком `.env.example`. Для локальної перевірки замовлень залиште змінні Telegram і бекенда порожніми, щоб тестові замовлення не потрапили в справжню групу.
 
-### Бекенд, база й панель у Docker
+### Бекенд, база, панель і кабінет у Docker
 
 З кореня репозиторію:
 
 ```bash
-docker compose up --build -d     # панель http://localhost:5180, бекенд http://localhost:8000/health
+docker compose up --build -d     # панель http://localhost:5180, кабінет http://localhost:5182, бекенд http://localhost:8000/health
 docker compose exec backend python -m app.dev_login   # посилання для входу в панель без бота
+docker compose exec backend python -m app.dev_login cabinet   # те саме для кабінету
 docker compose logs -f backend
 docker compose down              # дані бази лишаються; down -v — стерти
 ```
@@ -98,7 +101,7 @@ docker compose down              # дані бази лишаються; down -v
 - **Щоб увімкнути бота,** створіть `backend/.env.local` з токеном **тестового** бота.
 - **Кореневий `.env.local`** Docker навмисно не читає: у ньому може бути токен справжнього бота.
 
-Подробиці — у [backend/README.md](../backend/README.md#локальний-запуск) і [panel/README.md](../panel/README.md#запуск).
+Подробиці — у [backend/README.md](../backend/README.md#локальний-запуск), [panel/README.md](../panel/README.md#запуск) і [cabinet/README.md](../cabinet/README.md#запуск).
 
 ### Тести
 
@@ -108,6 +111,7 @@ docker compose down              # дані бази лишаються; down -v
 | Бекенд | `pytest -q` у `backend/` (SQLite), або на Postgres з `TEST_DATABASE_URL` | [backend/README.md](../backend/README.md#тести) |
 | Стиль коду бекенда | `ruff check app tests` | там само |
 | Панель | `npm test` і `npm run build` у `panel/` | [panel/README.md](../panel/README.md) |
+| Кабінет | `npm test` і `npm run build` у `cabinet/` | [cabinet/README.md](../cabinet/README.md) |
 
 `TEST_DATABASE_URL` має вказувати на окрему порожню базу: тести перестворюють її схему.
 

@@ -1,5 +1,6 @@
 # Локальний запуск у Docker: docker compose up --build -d
 #   панель  http://localhost:5180
+#   кабінет http://localhost:5182
 #   бекенд  http://localhost:8000/health
 # Лише для свого комп'ютера; магазин працює на Vercel, бекенд — на Render.
 name: bright-dentistry
@@ -19,6 +20,22 @@ services:
         - action: rebuild
           path: ./styles
 
+  cabinet:
+    build:
+      context: .
+      dockerfile: cabinet/Dockerfile
+    ports:
+      - "127.0.0.1:5182:80"
+    develop:
+      watch:
+        - action: rebuild
+          path: ./cabinet
+          ignore: [node_modules/, dist/]
+        - action: rebuild
+          path: ./styles
+        - action: rebuild
+          path: ./panel/src/panel.css
+
   backend:
     build: ./backend
     # Кореневий .env.local сюди навмисно не підключено: у ньому може бути бойовий токен бота.
@@ -28,6 +45,8 @@ services:
     environment:
       DATABASE_URL: postgresql://bright:bright@db:5432/bright
       PANEL_URL: http://localhost:5180
+      CABINET_URL: http://localhost:5182
+      CABINET_PUBLIC: "true"     # локально входить кожен, хто має посилання; на сервері типово — лише працівники й тестувальники
     depends_on:
       db:
         condition: service_healthy

@@ -44,6 +44,10 @@ EVENTS: dict[str, Spec] = {
     "bot.blocked": _spec("Людина заблокувала бота"),
     "bot.unblocked": _spec("Людина розблокувала бота"),
     "booking.request": _spec("Запит на запис із бота", "kind", "doctor", "via"),
+    # Особистий кабінет
+    "cabinet.login": _spec("Вхід у кабінет", "device", "via"),
+    "cabinet.logout": _spec("Вихід із кабінету"),
+    "cabinet.view": _spec("Відкрито розділ кабінету", "section"),
     # Дзвінки
     "call.mark": _spec("Результат дзвінка в панелі", "result", "prev"),
     "call.calling": _spec("Працівник почав дзвонити"),
@@ -61,7 +65,7 @@ EVENTS: dict[str, Spec] = {
 }
 
 # Дрібні події, які чистимо через EVENTS_KEEP_DAYS; решту тримаємо, поки клініка не вирішить інакше
-NOISY = ("bot.tap", "bot.msg", "panel.view", "call.calling")
+NOISY = ("bot.tap", "bot.msg", "panel.view", "call.calling", "cabinet.view")
 
 
 def _clean(name: str, props: dict[str, Any]) -> dict[str, Any] | None:

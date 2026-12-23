@@ -13,17 +13,17 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.clock import now_local, now_utc, today_local
 from app.config import get_settings
 from app.db.helpers import try_advisory_lock
-from app.db.models import CcVisit, DeepLinkToken, PanelSession, SyncRun
+from app.db.models import CabinetSession, CcVisit, DeepLinkToken, PanelSession, SyncRun
 from app.db.session import session_scope
-from app.services import calls, events, orders, reminders, runtime, surveys, sync, threads
-from app.services.cliniccards import get_cc
+from app.services import cabinet_history, calls, events, orders, reminders, runtime, surveys, sync, threads
+from app.services.cliniccards import ClinicCardsError, get_cc
 from app.services.visits import on_day
 from app.tg.dispatcher import get_bot
 from app.tg.fsm_storage import cleanup_fsm
 
 log = logging.getLogger("jobs")
 
-LOCK_REMINDERS, LOCK_SURVEYS, LOCK_DEADLINES = 7201, 7202, 7203
+LOCK_REMINDERS, LOCK_SURVEYS, LOCK_DEADLINES, LOCK_HISTORY = 7201, 7202, 7203, 7204
 
 
 async def job_sync_short() -> None:
@@ -142,6 +142,16 @@ async def job_orders() -> None:
     await orders.retry_undelivered()
 
 
+async def job_cabinet_history() -> None:
+    """Давні візити карток, прив'язаних після останнього запуску: для «Минулих» у кабінеті."""
+    try:
+        async with session_scope() as session:
+            if await try_advisory_lock(session, LOCK_HISTORY):
+                await cabinet_history.fill(session, get_cc())
+    except ClinicCardsError as exc:  # наступної ночі спробуємо знову
+        log.warning("Past visits for the cabinet failed: %s", exc)
+
+
 async def job_threads() -> None:
     """Гілки в групі, які не вдалося оновити одразу."""
     await threads.sync_pending()
@@ -165,6 +175,7 @@ async def job_cleanup() -> None:
     async with session_scope() as session:
         await session.execute(delete(DeepLinkToken).where(DeepLinkToken.expires_at < now_utc() - timedelta(days=30)))
         await session.execute(delete(PanelSession).where(PanelSession.expires_at < now_utc()))
+        await session.execute(delete(CabinetSession).where(CabinetSession.expires_at < now_utc()))
         pruned = await events.prune(session, get_settings().events_keep_days)
     log.info("Cleanup: %d stale FSM states, %d old events", removed, pruned)
 
@@ -177,6 +188,7 @@ def build_scheduler() -> AsyncIOScheduler:
     sch.add_job(job_sync_ahead, CronTrigger(minute="4-59/10", hour="7-21", timezone=tz), id="sync_ahead")
     sch.add_job(job_sync_horizon, CronTrigger(hour=5, minute=30, timezone=tz), id="sync_horizon")
     sch.add_job(job_sync_patients, CronTrigger(hour=3, minute=15, timezone=tz), id="sync_patients")
+    sch.add_job(job_cabinet_history, CronTrigger(hour=4, minute=15, timezone=tz), id="cabinet_history")
     sch.add_job(job_auto_reminders, CronTrigger(minute="1-59/5", timezone=tz), id="auto_reminders")
     sch.add_job(job_deadlines, CronTrigger(minute="*/10", timezone=tz), id="deadlines")
     sch.add_job(job_not_connected, CronTrigger(hour=18, minute=0, timezone=tz), id="not_connected")

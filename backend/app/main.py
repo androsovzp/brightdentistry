@@ -1,4 +1,4 @@
-"""FastAPI: GET /health, POST /tg/webhook, POST /api/orders, /api/panel/*. Запуск на Render: uvicorn app.main:app."""
+"""FastAPI: GET /health, POST /tg/webhook, POST /api/orders, /api/panel/*, /api/cabinet/*. Запуск на Render: uvicorn app.main:app."""
 from __future__ import annotations
 
 import asyncio
@@ -10,9 +10,9 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Header, HTTPException, Request
 
-from app.api import orders as orders_api
-from app.api import panel as panel_api
+from app.api import cabinet as cabinet_api
 from app.api import (
+    cabinet_messages,
     panel_audit,
     panel_calls,
     panel_dialogs,
@@ -23,6 +23,8 @@ from app.api import (
     panel_surveys,
     panel_texts,
 )
+from app.api import orders as orders_api
+from app.api import panel as panel_api
 from app.config import get_settings
 from app.db.session import create_all, dispose_engine, session_scope
 from app.services import runtime, texts_store, threads
@@ -107,6 +109,8 @@ app.include_router(panel_audit.router)
 app.include_router(panel_texts.router)
 app.include_router(panel_orders.router)
 app.include_router(panel_patients.router)
+app.include_router(cabinet_api.router)
+app.include_router(cabinet_messages.router)
 
 
 @app.get("/health")

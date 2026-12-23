@@ -5,6 +5,7 @@ from aiogram.types import (
     InlineKeyboardMarkup,
     KeyboardButton,
     ReplyKeyboardMarkup,
+    WebAppInfo,
 )
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 
@@ -25,12 +26,14 @@ def reply_share_phone() -> ReplyKeyboardMarkup:
     )
 
 
-def main_menu(*, is_staff: bool, linked: bool) -> InlineKeyboardMarkup:
+def main_menu(*, is_staff: bool, linked: bool, cabinet: bool = False) -> InlineKeyboardMarkup:
     s = get_settings()
     kb = InlineKeyboardBuilder()
     # ТЗ: перша велика кнопка на всю ширину — запис, одразу під нею — «Мої візити»
     kb.row(InlineKeyboardButton(text=texts.BTN_BOOK, callback_data=MenuCb(a="book").pack()))
     kb.row(InlineKeyboardButton(text=texts.BTN_VISITS, callback_data=MenuCb(a="visits").pack()))
+    if cabinet and s.cabinet_base.startswith("https://"):  # відкривається просто в Telegram, вхід — за підписаними даними кнопки
+        kb.row(InlineKeyboardButton(text=texts.BTN_CABINET, web_app=WebAppInfo(url=s.cabinet_base)))
     kb.row(InlineKeyboardButton(text=texts.BTN_CARE, callback_data=MenuCb(a="care").pack()))
     # «Мій профіль» прибрали з меню (рішення 11.12): підключення картки й налаштування — з «Мої візити»
     kb.row(

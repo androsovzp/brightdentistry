@@ -1,0 +1,23 @@
+/* Доповнення до cabinet.css, яких немає в дизайн-системі. */
+@layer components {
+  .logo-img { @apply block bg-contain bg-center bg-no-repeat; background-image: url('./assets/logo.svg'); }
+  .mascot { @apply block h-32 w-32 bg-contain bg-center bg-no-repeat; }
+  .mascot-adults { background-image: url('./assets/adults.webp'); }
+  .mascot-kids { background-image: url('./assets/kids.webp'); }
+  .mascot-brushes { background-image: url('./assets/brushes.webp'); }
+  .cab :is(.btn-primary, .btn-secondary):is(:disabled, [aria-disabled='true']):hover { @apply border-transparent bg-stock-soft text-ink-muted; } /* неактивна кнопка не реагує на наведення */
+  .cab [tabindex='-1']:focus { box-shadow: none !important; } /* заголовок отримує фокус після переходу, без рамки */
+
+  @container cab (min-width: 48rem) {
+    .cab-side { @apply sticky top-0 h-dvh self-start overflow-y-auto; } /* меню лишається на місці, поки гортають розмову */
+    .cab-composer { @apply bottom-0 px-8; } /* знизу немає навігації */
+    .chat-head { @apply px-8 pt-8; }
+    .cab-feed { @apply px-8; }
+  }
+}
+@layer components {
+  @container cab (max-width: 19.99rem) {
+    .consent-switch { @apply flex-wrap gap-2; }
+    .consent-switch > span { min-width: min-content; } /* слово не рветься посередині */
+  }
+}

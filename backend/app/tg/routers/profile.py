@@ -55,6 +55,12 @@ async def _profile_screen(cb: CallbackQuery, session: AsyncSession, state: FSMCo
     await _ask_phone(cb, state, back="visits")
 
 
+async def ask_phone_message(message: Message, state: FSMContext) -> None:
+    """Прийшли з кабінету за посиланням ?start=connect: просимо номер новим повідомленням."""
+    await state.update_data(phone_kb=True)
+    await message.answer(texts.CONNECT_INTRO, reply_markup=keyboards.reply_share_phone())
+
+
 async def _ask_phone(cb: CallbackQuery, state: FSMContext, *, back: str) -> None:
     await show(cb, texts.CONNECT_INTRO, keyboards.back_to(MenuCb(a=back).pack()))
     await state.update_data(phone_kb=True)

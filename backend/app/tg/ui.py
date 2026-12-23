@@ -9,6 +9,7 @@ from aiogram.types import CallbackQuery, InlineKeyboardMarkup, Message
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import Staff
+from app.services import cabinet
 from app.services.users import confirmed_patient_ids
 from app.tg import keyboards, texts
 
@@ -47,7 +48,7 @@ async def send_main_menu(event: Message | CallbackQuery, session: AsyncSession, 
     await state.set_data({})
     user_id = event.from_user.id
     linked = bool(await confirmed_patient_ids(session, user_id))
-    markup = keyboards.main_menu(is_staff=staff is not None, linked=linked)
+    markup = keyboards.main_menu(is_staff=staff is not None, linked=linked, cabinet=await cabinet.allowed(session, user_id))
     if phone_kb:
         await event.bot.send_message(user_id, texts.MENU_BUTTON, reply_markup=keyboards.reply_main())
         edit = False

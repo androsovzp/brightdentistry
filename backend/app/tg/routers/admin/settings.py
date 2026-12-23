@@ -13,6 +13,7 @@ from aiogram.types import BotCommandScopeChat, CallbackQuery, Message
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.config import get_settings
 from app.db.models import Staff, TgUser
 from app.services import runtime, threads
 from app.services import staff as staff_svc
@@ -38,6 +39,9 @@ CONFIRM: dict[tuple[str, bool], str] = {
         "а не лише тестувальники."),
     ("phone_autoconfirm_single", True): (
         "Якщо за номером знайдено рівно одну картку, бот підключить її одразу, без перевірки адміністратором."),
+    ("cabinet_public", True): (
+        "Кнопку «Мій кабінет» побачать <b>усі</b>, хто користується ботом, і зможуть увійти. "
+        "Доки вимкнено, кабінет бачать лише працівники й тестувальники."),
 }
 
 
@@ -59,6 +63,11 @@ def _flag_cb(name: str) -> SetCb:
     return SetCb(a="flag", x=name, i=2 if runtime.flag(name) else 1)
 
 
+def _switches() -> list[str]:
+    names = ["auto_reminders_enabled", "surveys_enabled", "cliniccards_write_enabled", "phone_autoconfirm_single"]
+    return names + (["cabinet_public"] if get_settings().cabinet_base else [])
+
+
 async def render_home(event: CallbackQuery | Message, session: AsyncSession, note: str = "") -> None:
     test_mode = runtime.flag("patient_send_restricted")
     n_staff = len(await active_staff(session))
@@ -66,13 +75,12 @@ async def render_home(event: CallbackQuery | Message, session: AsyncSession, not
             if test_mode else "🌍 <b>Відкрито для всіх</b>: нагадування й анкети — усім, хто підключив картку")
     text = ((f"{note}\n\n" if note else "") +
             "⚙️ <b>Налаштування</b>\n\n" + mode + "\n\n" +
-            "\n".join(_flag_line(n) for n in ("auto_reminders_enabled", "surveys_enabled",
-                                               "cliniccards_write_enabled", "phone_autoconfirm_single")) +
+            "\n".join(_flag_line(n) for n in _switches()) +
             "\n\n<i>Зміни діють одразу. Інші головні адміністратори отримують сповіщення.</i>")
     rows = [
         [btn(f"🧪 Тестувальники ({len(runtime.testers())})", SetCb(a="testers"))],
         *[[btn(f"{runtime.FLAGS[n]}: {ON if runtime.flag(n) else OFF}", _flag_cb(n))]
-          for n in ("auto_reminders_enabled", "surveys_enabled", "cliniccards_write_enabled", "phone_autoconfirm_single")],
+          for n in _switches()],
         [btn("🌍 Відкрити бот для всіх" if test_mode else "🧪 Повернути тестовий режим", _flag_cb("patient_send_restricted"))],
         [btn(f"💬 Група з гілками: {'підключено' if threads.group_id() else 'не підключено'}", SetCb(a="grp"))],
         [btn(f"👥 Працівники ({n_staff})", SetCb(a="staff")), btn("📝 Тексти бота", TxCb(a="home"))],
