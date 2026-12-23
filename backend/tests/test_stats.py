@@ -8,6 +8,7 @@ from sqlalchemy import select
 
 from app.config import get_settings
 from app.db.models import (
+    CancelReason,
     CcVisit,
     Event,
     Order,
@@ -73,6 +74,7 @@ async def seed() -> None:
             visit("v2", "p2", kyiv(12, 4), "DID_NOT_COME"),
             visit("v3", "p1", kyiv(12, 6), "CANCELLED"),
             visit("v4", "p3", kyiv(11, 1), "VISITED"),
+            CancelReason(visit_id="v3", reason="price", version=1),
         ])
 
         def reminder(vid: str, tg: int, created: datetime, status: str, response: str | None = None,
@@ -148,6 +150,10 @@ async def test_every_number_on_made_up_data(env, head):
     assert v["answers"] == {"confirm": 1, "reschedule": 0, "cancel": 0, "call_me": 0}
     assert v["calls"] == {"marks": 2, "visits": 2, "missed": 1}
     assert v["noShow"] == {"withBot": {"visits": 1, "missed": 0}, "withoutBot": {"visits": 1, "missed": 1}}
+
+    assert data["cancels"] == {"visits": 3, "cancelled": 1, "moved": 0, "withReason": 1, "movedWithReason": 0,
+                               "reasons": [{"label": "Вартість", "n": 1}], "movedReasons": [],
+                               "doctors": [{"name": DOCTOR, "visits": 3, "cancelled": 1, "moved": 0}]}
 
     assert data["quality"] == {"invited": 2, "completed": 1, "answers": 1,
                                "doctors": [{"name": DOCTOR, "n": 1, "csat": 100.0, "nps": 100.0}]}

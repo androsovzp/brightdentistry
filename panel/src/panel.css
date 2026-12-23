@@ -196,6 +196,8 @@
   .result-btn[data-result='move'][aria-pressed='true'] { @apply border-status-progress bg-status-progress-soft text-status-progress; }
   .result-btn[data-result='cancel'][aria-pressed='true'] { @apply border-status-done bg-status-done-soft text-status-done; }
 
+  .result-btn[data-result='reason'][aria-pressed='true'] { @apply border-pink-600 bg-surface-selected text-pink-800; }
+
   /* ── Екран «Дзвінки» ─────────────────────────────────────── */
   .calls-bar { @apply flex flex-wrap items-center gap-x-5 gap-y-2.5 border-b border-ink-line bg-surface-panel px-4 py-2.5; }
   .calls-tiles { @apply flex flex-wrap gap-1.5 max-md:grid max-md:w-full max-md:grid-cols-4; }

@@ -22,6 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.clock import to_local
 from app.config import get_settings
 from app.db.models import (
+    CancelReason,
     CcVisit,
     Event,
     Order,
@@ -34,7 +35,9 @@ from app.db.models import (
     TgUser,
     TrafficSource,
 )
+from app.services.cancels import MOVED_REASONS, REASONS
 from app.services.catalog import is_open
+from app.services.cliniccards.schemas import GONE_STATUSES
 from app.services.surveys import csat_pct, nps
 
 MAX_DAYS = 366
@@ -106,7 +109,28 @@ async def _linked_patients(session: AsyncSession) -> set[str]:
 
 async def _visits(session: AsyncSession, span: Span) -> list[CcVisit]:
     return list(await session.scalars(select(CcVisit).where(
-        _between(CcVisit.start_at, span), CcVisit.missing_since.is_(None), CcVisit.status.not_in(("CANCELLED", "MOVED")))))
+        _between(CcVisit.start_at, span), CcVisit.missing_since.is_(None), CcVisit.status.not_in(GONE_STATUSES))))
+
+
+async def _cancels(session: AsyncSession, span: Span) -> dict[str, Any]:
+    """Скасування серед візитів, запланованих на дні періоду: скільки, чому, у яких лікарів."""
+    rows = (await session.execute(
+        select(CcVisit.status, CcVisit.doctor_name, CancelReason.reason)
+        .outerjoin(CancelReason, CancelReason.visit_id == CcVisit.visit_id)
+        .where(_between(CcVisit.start_at, span), CcVisit.missing_since.is_(None)))).all()
+    reasons = {status: Counter(reason for s, _, reason in rows if s == status and reason) for status in GONE_STATUSES}
+    doctors: dict[str, Counter] = {}
+    for status, doctor, _ in rows:
+        doctors.setdefault(doctor or "—", Counter()).update(("visits", status))
+    return {
+        "visits": len(rows),
+        "cancelled": sum(1 for r in rows if r.status == "CANCELLED"), "moved": sum(1 for r in rows if r.status == "MOVED"),
+        "withReason": reasons["CANCELLED"].total(), "movedWithReason": reasons["MOVED"].total(),
+        "reasons": _ranked(reasons["CANCELLED"], REASONS), "movedReasons": _ranked(reasons["MOVED"], MOVED_REASONS),
+        "doctors": sorted(({"name": name, "visits": c["visits"], "cancelled": c["CANCELLED"], "moved": c["MOVED"]}
+                           for name, c in doctors.items() if c["CANCELLED"] or c["MOVED"]),
+                          key=lambda r: (-r["cancelled"], -r["moved"], r["name"])),
+    }
 
 
 # ---------------------------------------------------------------- головні показники (і для попереднього періоду)
@@ -324,6 +348,7 @@ async def report(session: AsyncSession, span: Span) -> dict[str, Any]:
             "noShow": {"withBot": no_show([v for v in past if v.patient_id in linked]),
                        "withoutBot": no_show([v for v in past if v.patient_id not in linked])},
         },
+        "cancels": await _cancels(session, span),
         "quality": {
             "invited": invited, "completed": invited_done, "answers": len(surveys),
             "doctors": sorted(({"name": name, "n": len(group),

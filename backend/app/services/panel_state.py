@@ -30,7 +30,7 @@ from app.db.models import (
     TgUser,
     TrafficSource,
 )
-from app.services import calls, media, runtime, traffic
+from app.services import calls, cancels, media, runtime, traffic
 from app.services.cliniccards import get_cc
 from app.services.cliniccards.schemas import ACTIVE_STATUSES, STATUS_LABELS
 
@@ -192,6 +192,7 @@ async def snapshot(session: AsyncSession, me_id: int) -> dict:
                    "canEditTexts": s.is_head or s.can_edit_texts} for s in staff],
         "sources": [{"id": s.id, "label": s.label} for s in await traffic.manual_choices(session)],
         "callsLeft": await calls.left_count(session, today_local() + timedelta(days=1)),
+        "cancelsLeft": await cancels.left_count(session),
         # Лічильник «Пацієнти» в меню: запити на прив'язку чекають працівника
         "linkRequests": await session.scalar(select(func.count()).select_from(LinkRequest).where(LinkRequest.status == "open")) or 0,
         "closedMore": len(closed) > CLOSED_LIMIT,

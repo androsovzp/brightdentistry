@@ -88,7 +88,7 @@ export function RowMeta({ row, meId, staffById, now }) {
 }
 
 // Коментар до дзвінка: «Просить на п'ятницю після 15:00». Enter — зберегти, Esc — скасувати
-export function Comment({ row, disabled, onSave }) {
+export function Comment({ row, disabled, onSave, label = 'Коментар до дзвінка', placeholder = "Наприклад: просить на п'ятницю" }) {
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState('');
   const input = useRef(null);
@@ -102,7 +102,7 @@ export function Comment({ row, disabled, onSave }) {
     return (
       <span className="flex min-w-0 items-center gap-1">
         <input
-          ref={input} value={text} maxLength={500} aria-label="Коментар до дзвінка" placeholder="Наприклад: просить на п'ятницю"
+          ref={input} value={text} maxLength={500} aria-label={label} placeholder={placeholder}
           className="h-control min-w-0 flex-1 rounded-field border-[1.5px] border-ink-field px-2 text-small"
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {

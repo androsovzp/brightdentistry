@@ -67,8 +67,8 @@ export function StatsScreen({ api, route, navigate, notify, now }) {
           <Trend data={data} />
           {/* Дві незалежні колонки: короткі картки не лишають дір під собою */}
           <div className="grid items-start gap-4 xl:grid-cols-2">
-            <div className="grid gap-4"><Acquisition data={data} /><Visits data={data} /><Support data={data} /></div>
-            <div className="grid gap-4"><Bot data={data} /><Quality data={data} /><Shop data={data} /></div>
+            <div className="grid gap-4"><Acquisition data={data} /><Visits data={data} /><Cancels data={data} /></div>
+            <div className="grid gap-4"><Bot data={data} /><Quality data={data} /><Support data={data} /><Shop data={data} /></div>
           </div>
           <Team data={data} />
         </div>
@@ -341,6 +341,35 @@ function Visits({ data }) {
       <p className="text-small text-ink-soft">
         Дзвінки з панелі: <b className="text-ink">{formatInt(v.calls.marks)}</b> відміток по {formatInt(v.calls.visits)} візитах, недозвонів <b className="text-ink">{formatInt(v.calls.missed)}</b>
       </p>
+    </Card>
+  );
+}
+
+function Cancels({ data }) {
+  const c = data.cancels;
+  if (!c) return null; // панель уже оновилася, а сервер ще ні
+  return (
+    <Card title="Скасування й перенесення">
+      <Facts items={[
+        ['Скасовано', formatInt(c.cancelled), `${share(c.cancelled, c.visits)} візитів у розкладі`],
+        ['Перенесено', formatInt(c.moved), `${share(c.moved, c.visits)} візитів у розкладі`],
+        ['Причину вказано', share(c.withReason, c.cancelled), `для ${formatInt(c.withReason)} з ${formatInt(c.cancelled)} скасованих`],
+      ]}
+      />
+      <h3 className="text-small font-bold text-ink-soft">Причини скасувань</h3>
+      <RankBars rows={c.reasons} note={(r) => share(r.n, c.withReason)} empty="Причин за період ще не вказано" />
+      {c.movedReasons.length > 0 && (
+        <>
+          <h3 className="text-small font-bold text-ink-soft">Причини перенесень</h3>
+          <RankBars rows={c.movedReasons} note={(r) => share(r.n, c.movedWithReason)} />
+        </>
+      )}
+      <Table
+        head={['Лікар', 'У розкладі', 'Скасовано', 'Перенесено']}
+        empty="Скасованих і перенесених візитів за період немає"
+        rows={c.doctors.map((d) => [d.name, d.name, formatInt(d.visits), <>{formatInt(d.cancelled)}{sub(share(d.cancelled, d.visits))}</>, <>{formatInt(d.moved)}{sub(share(d.moved, d.visits))}</>])}
+      />
+      <p className="text-micro font-medium text-ink-muted">За датою візиту. Причини вказують адміністратори: «Дзвінки» → «Скасування».</p>
     </Card>
   );
 }

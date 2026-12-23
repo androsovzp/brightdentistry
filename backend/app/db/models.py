@@ -482,6 +482,24 @@ class CallMark(Base):
     calling_at: Mapped[datetime | None]
 
 
+class CancelReason(Base):
+    """Чому візит скасували чи перенесли (екран «Дзвінки» → «Скасування»): один рядок на візит.
+
+    noticed_at — коли синхронізація побачила зміну статусу: ClinicCards не каже, коли візит скасували.
+    version росте з кожною зміною причини, як у call_marks.
+    """
+
+    __tablename__ = "cancel_reasons"
+
+    visit_id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    noticed_at: Mapped[datetime | None]
+    reason: Mapped[str | None] = mapped_column(String(16))  # код із services/cancels.py; None — ще не вказано або знято
+    comment: Mapped[str | None] = mapped_column(String(500))
+    staff_id: Mapped[int | None] = mapped_column(Integer)
+    set_at: Mapped[datetime | None]
+    version: Mapped[int] = mapped_column(Integer, default=0)
+
+
 class Survey(Base):
     __tablename__ = "surveys"
     __table_args__ = (

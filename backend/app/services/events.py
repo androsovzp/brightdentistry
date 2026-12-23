@@ -52,6 +52,7 @@ EVENTS: dict[str, Spec] = {
     "call.mark": _spec("Результат дзвінка в панелі", "result", "prev"),
     "call.calling": _spec("Працівник почав дзвонити"),
     "call.cc": _spec("Запис «Підтверджено» в ClinicCards", "result"),
+    "cancel.reason": _spec("Причина скасування чи перенесення візиту", "reason", "prev", "kind"),
     "task.action": _spec("Дія із завданням черги дзвінків", "action", "reason", "via"),
     # Панель
     "panel.login": _spec("Вхід у вебпанель", "device"),
