@@ -1,0 +1,473 @@
+/*
+ * Bright Dentistry — особистий кабінет пацієнта. Дизайн-система v0.3, 23.12.2026.
+ *
+ * Підключати ПІСЛЯ styles/globals.css і globals.panel.css: кнопки .btn-*, .chip, .field, .dialog, .link беремо з магазину,
+ * .status-*, .tabs, .msg-*, .attachment, .composer, .status-strip, .confirm, .skeleton, .spinner — з панелі.
+ * Токени — docs/design-system/tokens.js. Правила й стани — components-cabinet.md.
+ *
+ * Ширину рахує контейнер .cab, а не вікно (@container cab). Тому той самий код працює на телефоні, на комп'ютері
+ * й у панелі команди, у вузькій колонці «Очима пацієнта». Межі в rem: зі збільшеним текстом кабінет сам переходить
+ * на простіший вигляд.
+ *   < 20rem (320)  — збільшений текст: усе одне під одним, навігація без підписів
+ *   ≥ 48rem (768)  — планшет: вузьке бокове меню
+ *   ≥ 64rem (1024) — комп'ютер: повне бокове меню, дві колонки
+ */
+
+@layer components {
+  /* ── 1. Каркас ───────────────────────────────────────────── */
+  .cab { @apply bg-paper-warm text-ink text-body; container: cab / inline-size; }
+  .cab :where(h1, h2, h3, h4, p, ul, ol, dl, dd, figure) { @apply m-0; }
+  .cab :where(*) { min-width: 0; } /* довге слово переноситься, а не розпирає картку */
+  .cab :where(ul, ol) { @apply list-none p-0; }
+  .cab .btn { @apply whitespace-normal text-center leading-tight py-2; } /* довга дія переноситься, а не обрізається */
+  .cab .btn-sm { @apply min-h-tap; } /* у кабінеті найменша кнопка — 44 px */
+  .cab-shell { @apply grid min-h-dvh grid-rows-[minmax(0,1fr)_auto]; }
+  .cab-page { @apply min-w-0; }
+  .cab .cab-only-w { @apply hidden; } /* блок, що на комп'ютері переходить у праву колонку */
+  .cab-main { @apply mx-auto grid w-full grid-cols-1 max-w-cabinet content-start gap-6 px-4 pb-8 pt-4; }
+  .cab-cols { @apply grid min-w-0 grid-cols-1 gap-6; }
+  .cab-stack { @apply grid min-w-0 grid-cols-1 content-start gap-6; }
+  .cab-block { @apply grid min-w-0 grid-cols-1 content-start gap-3; }
+  .cab-title { @apply text-h1-m [overflow-wrap:anywhere]; }
+  .cab-h2 { @apply text-h2-m; }
+  .cab-card { @apply grid min-w-0 grid-cols-1 content-start gap-3 rounded-card border border-ink-line bg-paper p-4; }
+
+  /* Шапка: чия картка — завжди видно, телефон клініки — під рукою */
+  .cab-head { @apply sticky top-0 z-20 flex items-center gap-2 border-b border-ink-line bg-paper px-4 py-1.5; }
+  .cab-head > .person-btn { @apply mr-auto; }
+  .cab-head > .btn-icon { @apply shrink-0; }
+
+  .cab-nav { @apply sticky bottom-0 z-20 grid grid-flow-col border-t border-ink-line bg-paper pb-safe-b; }
+  .cab-nav a { @apply relative grid min-h-cab-nav content-center justify-items-center gap-0.5 px-0.5 text-micro text-ink-soft; }
+  .cab-nav a[aria-current='page'] { @apply text-pink-800; }
+  .cab-nav a[aria-current='page']::before { content: ''; @apply absolute inset-x-3 top-0 h-[3px] rounded-b bg-pink-600; }
+  .cab-nav .counter { @apply absolute left-1/2 top-1 ml-1.5; }
+
+  .cab-side { @apply hidden; }
+  .cab-side a { @apply relative flex min-h-12 items-center gap-3 rounded-thumb px-3 text-base font-bold text-ink-soft hover:bg-pink-50 hover:text-ink; }
+  .cab-side a[aria-current='page'] { @apply bg-pink-50 text-pink-800; }
+  .cab-side a[aria-current='page']::before { content: ''; @apply absolute -left-3 bottom-2 top-2 w-[3px] rounded-r bg-pink-600; }
+  .cab-side .counter { @apply ml-auto; }
+  .cab-side-lock { @apply ml-auto h-4 w-4 text-ink-muted; }
+
+  @container cab (max-width: 19.99rem) {
+    .cab-nav a > span:not(.counter) { @apply sr-only; }
+    .cab-title { @apply text-h2-m; }
+    .cab-head .btn-icon { @apply hidden; } /* «Подзвонити» лишається в картці контакту */
+  }
+  @container cab (min-width: 48rem) {
+    .cab-shell { @apply grid-cols-[theme(spacing.cab-rail)_minmax(0,1fr)] grid-rows-1; }
+    .cab-nav { @apply hidden; }
+    .cab-side { @apply order-first flex flex-col gap-1 border-r border-ink-line bg-paper px-2 py-4; }
+    .cab-side a { @apply flex-col justify-center gap-1 px-1 py-2 text-center text-micro; }
+    .cab-side a[aria-current='page']::before { @apply -left-2; }
+    .cab-side .counter, .cab-side-lock { @apply absolute right-3 top-1 ml-0; }
+    .cab-main { @apply gap-8 px-8 pb-12 pt-8; }
+    .cab-head { @apply px-8; }
+    .cab-title { @apply text-h1; }
+    .cab-h2 { @apply text-h2; }
+    .cab-card { @apply p-6; }
+  }
+  @container cab (min-width: 64rem) {
+    .cab-shell { @apply grid-cols-[theme(spacing.cab-side)_minmax(0,1fr)]; }
+    .cab-side { @apply px-3; }
+    .cab-side a { @apply flex-row justify-start gap-3 px-3 py-0 text-left text-base; }
+    .cab-side a[aria-current='page']::before { @apply -left-3; }
+    .cab-side .counter, .cab-side-lock { @apply static ml-auto; }
+    .cab-cols { @apply grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)] gap-8; }
+    .cab-only-m { @apply hidden; }
+    .cab .cab-only-w { @apply grid; }
+  }
+
+  /* ── 2. Чия картка ───────────────────────────────────────── */
+  .person-dot { @apply grid h-9 w-9 shrink-0 place-items-center rounded-full text-small font-extrabold leading-none; }
+  [data-person='1'] { --person: theme('colors.person.1.DEFAULT'); --person-soft: theme('colors.person.1.soft'); }
+  [data-person='2'] { --person: theme('colors.person.2.DEFAULT'); --person-soft: theme('colors.person.2.soft'); }
+  [data-person='3'] { --person: theme('colors.person.3.DEFAULT'); --person-soft: theme('colors.person.3.soft'); }
+  [data-person='4'] { --person: theme('colors.person.4.DEFAULT'); --person-soft: theme('colors.person.4.soft'); }
+  .person-dot, .person-tag { background: var(--person-soft); color: var(--person); }
+  .person-btn { @apply flex min-h-12 min-w-0 items-center gap-2.5 rounded-thumb py-1 pr-2 text-left; }
+  button.person-btn:hover { @apply bg-pink-50; }
+  .person-name { @apply block text-base font-extrabold leading-tight [overflow-wrap:anywhere]; }
+  .person-note { @apply block text-small text-ink-soft; }
+  .person-list { @apply grid divide-y divide-ink-line overflow-hidden rounded-card border border-ink-line bg-paper; }
+  .person-row { @apply flex min-h-16 w-full flex-wrap items-center gap-x-3 gap-y-1.5 px-4 py-2.5 text-left hover:bg-pink-50; }
+  .person-row > span:nth-child(2) { @apply min-w-[8rem] flex-1; }
+  .person-row[aria-current='true'] { @apply bg-pink-50; }
+  .person-row[aria-disabled='true'] .person-dot { @apply bg-stock-soft text-stock-out; }
+  /* Позначка поруч із візитом чи сумою іншої картки: колір + ім'я */
+  .person-tag { @apply inline-flex min-h-6 items-center rounded-md px-2 text-micro font-extrabold; }
+
+  /* ── 3. Візит ────────────────────────────────────────────── */
+  /* Листок календаря — спільна форма дати в усьому кабінеті */
+  .leaf { @apply grid w-[5.75rem] shrink-0 content-start self-start overflow-hidden rounded-thumb border-2 border-pink-600 bg-paper text-center; }
+  .leaf > b { @apply bg-pink-600 py-1 text-small font-extrabold text-white; }
+  .leaf > strong { @apply pt-2 text-leaf tabular-nums text-ink; }
+  .leaf > span { @apply pb-2 text-small font-bold text-ink-soft; }
+  .leaf-sm { @apply w-16 border-[1.5px] border-ink-field; }
+  .leaf-sm > b { @apply border-b border-ink-line bg-paper py-0.5 text-micro text-ink-soft; }
+  .leaf-sm > strong { @apply pt-1 text-price-lg; }
+  .leaf-sm > span { @apply pb-1 text-micro; }
+  .leaf-quiet { @apply border-ink-line; }
+  .leaf-quiet > strong { @apply text-ink-soft; }
+
+  .visit-hero { @apply grid grid-cols-1 gap-4 rounded-tile border border-ink-line bg-paper p-4 shadow-card; }
+  .visit-top { @apply flex flex-wrap items-start gap-4; }
+  .visit-info { @apply grid min-w-[9rem] flex-1 justify-items-start gap-1; }
+  .visit-time { @apply text-h2-m tabular-nums; }
+  .visit-doctor { @apply text-body-strong; }
+  .visit-meta { @apply text-small text-ink-soft; }
+  .visit-list { @apply grid divide-y divide-ink-line overflow-hidden rounded-card border border-ink-line bg-paper; }
+  .visit-row { @apply flex w-full items-start gap-3 p-3 text-left hover:bg-pink-50; }
+  .visit-row > .visit-info { @apply gap-0.5; }
+  .visit-row .visit-time { @apply text-h3 font-extrabold; }
+  .visit-row[data-quiet='true'] :is(.visit-time, .visit-doctor) { @apply text-ink-soft; }
+  .visit-day { @apply grid gap-3 border-t border-ink-line pt-4; } /* другий візит того самого дня */
+
+  /* ── 4. Дії з візитом ────────────────────────────────────── */
+  .visit-actions { @apply grid gap-2; }
+  .visit-done { @apply flex min-h-12 items-center gap-2 rounded-thumb bg-success-soft px-4 py-2 text-body-strong text-success; }
+  .cab-note { @apply flex items-start gap-3 rounded-thumb border border-ink-line bg-paper px-4 py-3 text-sm; }
+  .cab-note > svg { @apply mt-0.5 h-5 w-5 shrink-0 text-ink-soft; }
+  .cab-note b { @apply block text-base font-extrabold leading-snug; }
+  .cab-note-info { @apply border-status-progress/30 bg-status-progress-soft; }
+  .cab-note-info > svg { @apply text-status-progress; }
+  .cab-note-success { @apply border-success/30 bg-success-soft; }
+  .cab-note-success > svg { @apply text-success; }
+  .cab-note-attention { @apply border-status-attention-line bg-status-attention-soft; }
+  .cab-note-attention > svg { @apply text-status-attention; }
+  .cab-note-error { @apply border-status-error-line bg-status-error-soft; } /* лише помилка системи */
+  .cab-note-error > svg { @apply text-status-error; }
+  @container cab (min-width: 30rem) {
+    .visit-actions { @apply flex flex-wrap gap-3; }
+    .leaf:not(.leaf-sm) { @apply w-[7rem]; }
+  }
+  @container cab (min-width: 48rem) { .visit-hero { @apply p-6; } }
+
+  /* ── 5. Вибір зручного часу ──────────────────────────────── */
+  .pick-grid { @apply grid grid-cols-[repeat(auto-fit,minmax(4.5rem,1fr))] gap-2; }
+  .pick-grid-wide { @apply grid grid-cols-[repeat(auto-fit,minmax(8.5rem,1fr))] gap-2; }
+  @container cab (max-width: 29.99rem) { .pick-grid-wide > :last-child:nth-child(odd) { @apply col-span-full; } }
+  .pick { @apply inline-flex min-h-12 items-center justify-center gap-1.5 rounded-thumb border-[1.5px] border-ink-field bg-paper px-3 py-1.5 text-center text-base font-bold leading-tight text-ink hover:bg-pink-50; }
+  .pick small { @apply block text-micro font-bold text-ink-soft; }
+  .pick > svg { @apply hidden h-4 w-4 shrink-0; }
+  .pick[aria-pressed='true'], .pick[aria-checked='true'] { @apply border-pink-600 bg-pink-100 text-pink-800 ring-1 ring-inset ring-pink-600; }
+  .pick[aria-pressed='true'] > svg, .pick[aria-checked='true'] > svg { @apply block; }
+
+  /* ── 6. Потребує уваги ───────────────────────────────────── */
+  .todo { @apply grid divide-y divide-ink-line overflow-hidden rounded-card border border-ink-line bg-paper; }
+  .todo > a, .todo > button { @apply flex min-h-16 w-full items-center gap-3 px-4 py-3 text-left hover:bg-pink-50; }
+  .todo-icon { @apply grid h-10 w-10 shrink-0 place-items-center rounded-full bg-pink-100 text-pink-800; }
+  .todo b { @apply block text-body-strong; }
+  .todo small { @apply block text-small text-ink-soft; }
+  .todo > * > svg:last-child { @apply ml-auto h-5 w-5 shrink-0 text-ink-muted; }
+
+  /* ── 7. Смуга етапів ─────────────────────────────────────── */
+  .stage-mark { @apply grid h-8 w-8 shrink-0 place-items-center rounded-full text-sm font-extrabold leading-none tabular-nums; }
+  .stage-mark > svg { @apply h-[1.125rem] w-[1.125rem]; stroke-width: 3; }
+  [data-stage='done'] > .stage-mark { @apply bg-stage-done text-white; }
+  [data-stage='now'] > .stage-mark { @apply bg-stage-now text-white outline outline-[3px] outline-offset-[3px] outline-stage-now; }
+  [data-stage='next'] > .stage-mark { @apply border-2 border-dashed border-stage-next bg-stage-next-soft text-ink-soft; }
+
+  /* Коротка: одна смуга на ширину картки, від 2 до 10 етапів */
+  .stage-mini { @apply grid grid-flow-col auto-cols-fr items-center py-1.5; }
+  .stage-mini > li { @apply relative grid justify-items-center; }
+  .stage-mini > li + li::before { content: ''; @apply absolute right-1/2 top-1/2 h-0 w-full border-t-2 border-dashed border-stage-next; }
+  .stage-mini > li[data-stage='done'] + li::before { @apply border-solid border-stage-done; }
+  .stage-mini .stage-mark { @apply relative z-[1]; }
+  .stage-mini[data-many='true'] .stage-mark { @apply h-6 w-6 text-micro; } /* 7 і більше етапів */
+  .stage-mini[data-many='true'] [data-stage='now'] > .stage-mark { @apply h-7 w-7 outline-2 outline-offset-2; }
+  .stage-mini[data-many='true'] .stage-mark > svg { @apply h-3.5 w-3.5; }
+
+  /* Повна: етапи згори вниз, лінія веде через позначки */
+  .stage-path { @apply grid; }
+  .stage-path > li { @apply relative grid grid-cols-[2.375rem_minmax(0,1fr)] gap-x-3 pb-4; }
+  .stage-path > li > .stage-mark { @apply relative z-[1] mt-3.5 ml-[3px]; }
+  .stage-path > li:not(:last-child)::before { content: ''; @apply absolute bottom-[-0.875rem] left-[18px] top-8 w-0 border-l-2 border-dashed border-stage-next; }
+  .stage-path > li[data-stage='done']:not(:last-child)::before { @apply border-solid border-stage-done; }
+
+  /* ── 8. Картка етапу ─────────────────────────────────────── */
+  .stage-card { @apply min-w-0 rounded-card border border-ink-line bg-paper; }
+  .stage-card > summary { @apply flex min-h-16 cursor-pointer list-none flex-wrap items-center gap-x-3 gap-y-1 rounded-card px-4 py-3 hover:bg-pink-50; }
+  .stage-card > summary::-webkit-details-marker { display: none; }
+  .stage-card > summary > svg { @apply h-5 w-5 shrink-0 text-ink-muted transition-transform duration-base; }
+  .stage-card[open] > summary > svg { @apply rotate-180; }
+  .stage-name { @apply min-w-[8rem] flex-1 text-base font-extrabold leading-snug [overflow-wrap:anywhere]; }
+  .stage-state { @apply mb-1 flex items-center gap-1 text-micro font-extrabold; }
+  [data-stage='done'] .stage-state { @apply text-stage-done; }
+  [data-stage='now'] .stage-state { @apply text-pink-800; }
+  [data-stage='next'] .stage-state { @apply text-ink-soft; }
+  [data-stage='now'] > .stage-card { @apply border-2 border-stage-now; }
+  .stage-body { @apply grid grid-cols-1 gap-4 border-t border-ink-line px-4 pb-4 pt-3; }
+  .stage-body p { @apply max-w-read; }
+  .stage-fact { @apply flex items-start gap-2 text-sm font-bold text-ink-soft; }
+  .stage-fact > svg { @apply mt-px h-5 w-5 shrink-0; }
+
+  /* На телефоні сума стоїть під назвою, а стрілка — праворуч */
+  @container cab (max-width: 29.99rem) {
+    .stage-card > summary { @apply grid grid-cols-[minmax(0,1fr)_auto]; }
+    .stage-card > summary > :nth-child(2) { @apply col-start-1 row-start-2 ml-0 text-left; }
+    .stage-card > summary > svg { @apply col-start-2 row-span-2 row-start-1; }
+  }
+
+  /* ── 9. Перелік робіт ────────────────────────────────────── */
+  .work-list { @apply grid divide-y divide-ink-line; }
+  .work-list > li { @apply flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5 py-2.5; }
+  .work-list > li > span:first-child { @apply min-w-[9rem] flex-1 [overflow-wrap:anywhere]; }
+  .work-list small { @apply block text-small text-ink-soft; }
+  .tooth-tag { @apply ml-1 inline-flex items-center whitespace-nowrap rounded-md border border-ink-field px-1.5 text-micro text-ink-soft; }
+  .sum { @apply ml-auto whitespace-nowrap text-right font-extrabold tabular-nums; }
+  .sum del { @apply block text-small font-medium text-ink-muted; }
+
+  /* ── 10. Підсумок вартості ───────────────────────────────── */
+  /* Орієнтовне — пунктирна рамка й слово «орієнтовна». Виставлене й сплачене — суцільна. */
+  .cost { @apply grid gap-3 rounded-card border-2 border-ink-line bg-paper p-4; }
+  .cost-estimate { @apply border-dashed border-ink-field; }
+  .cost-label { @apply text-sm font-bold text-ink-soft; }
+  .cost-sum { @apply whitespace-nowrap text-price-lg tabular-nums; }
+  .cost-not { @apply flex items-start gap-2 text-base font-bold; } /* що сюди не входить: такий самий розмір, як основний текст */
+  .cost-not > svg { @apply mt-0.5 h-5 w-5 shrink-0 text-ink-soft; }
+  .cost-rows { @apply grid gap-2; }
+  .cost-rows > div { @apply flex flex-wrap items-baseline justify-between gap-x-4; }
+  .cost-rows dt { @apply text-base; }
+  .cost-rows dd { @apply ml-auto whitespace-nowrap text-base font-extrabold tabular-nums; }
+  .cost-rows > div:last-child { @apply border-t border-ink-line pt-2; }
+  .cost-rows > div:last-child dd { @apply text-price-md; }
+  .cost-bar { @apply h-3 overflow-hidden rounded-full border border-ink-field bg-paper; }
+  .cost-bar > i { @apply block h-full bg-success; }
+
+  /* ── 11. Вибір варіанта ──────────────────────────────────── */
+  .options { @apply grid gap-3; }
+  .option { @apply grid cursor-pointer content-start gap-2 rounded-card border-[1.5px] border-ink-field bg-paper p-4 text-left hover:bg-pink-50; }
+  .option[aria-checked='true'] { @apply border-pink-600 ring-1 ring-inset ring-pink-600; }
+  .option-head { @apply flex items-start gap-3 text-h3; }
+  .option-radio { @apply mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full border-2 border-ink-field; }
+  .option[aria-checked='true'] .option-radio { @apply border-pink-600; }
+  .option[aria-checked='true'] .option-radio::after { content: ''; @apply h-2.5 w-2.5 rounded-full bg-pink-600; }
+  .option-hint { @apply inline-flex items-center gap-1 justify-self-start rounded-md bg-pink-100 px-2 py-0.5 text-micro text-pink-800; }
+  @container cab (min-width: 36rem) { .options { @apply grid-cols-2; } }
+
+  /* ── 12. Схема зубів ─────────────────────────────────────── */
+  .teeth { @apply grid gap-3 rounded-card border border-ink-line bg-paper py-4; container: teeth / inline-size; } /* ширину для зубів рахує сама схема */
+  .teeth-jaw { @apply grid grid-cols-1 gap-1; }
+  .teeth-half { @apply grid grid-cols-8; }
+  .teeth[data-kind='kids'] .teeth-half { @apply grid-cols-5; }
+  .teeth-cap { @apply px-4 text-small font-bold text-ink-soft; }
+  .tooth { @apply grid min-h-[4.25rem] min-w-0 content-center justify-items-center gap-0.5 rounded-field text-micro tabular-nums text-ink-soft; }
+  .tooth > svg { @apply h-9 w-8 max-w-full; fill: theme('colors.paper.DEFAULT'); stroke: theme('colors.ink.field'); stroke-width: 1.5; }
+  button.tooth { @apply cursor-pointer font-extrabold text-ink hover:bg-pink-50; }
+  .tooth[data-mark='plan'] > svg { fill: theme('colors.pink.100'); stroke: theme('colors.pink.600'); stroke-width: 2.25; stroke-dasharray: 3 2; }
+  .tooth[data-mark='done'] > svg { fill: theme('colors.success.DEFAULT'); stroke: theme('colors.success.DEFAULT'); }
+  .tooth > svg .tick { @apply hidden; fill: none; stroke: #fff; stroke-width: 2.75; stroke-dasharray: none; }
+  .tooth[data-mark='done'] > svg .tick { @apply block; }
+  .tooth[aria-pressed='true'] { @apply bg-pink-600 text-white hover:bg-pink-700; }
+  .teeth-key { @apply flex flex-wrap gap-x-4 gap-y-1 px-4 text-small font-bold text-ink-soft; }
+  .teeth-key > span { @apply inline-flex items-center gap-1.5; }
+  .teeth-key .tooth { @apply inline-grid min-h-0; }
+  .teeth-key .tooth > svg { @apply h-5 w-5; }
+  .jaw-note { @apply mx-4 flex items-center gap-2 rounded-field border-2 border-dashed border-pink-600 bg-pink-50 px-3 py-1.5 text-small font-bold text-pink-800; }
+  @container cab (min-width: 44rem) {
+    .teeth { @apply px-4; }
+    .teeth-cap, .teeth-key { @apply px-0; }
+    .jaw-note { @apply mx-0; }
+  }
+  /* Половини щелепи поруч лише тоді, коли на кожен зуб лишається від 44 px: 16 зубів дорослого, 10 дитячих */
+  @container teeth (min-width: 44.25rem) {
+    .teeth-jaw { @apply grid-cols-2 gap-0; }
+    .teeth-half + .teeth-half { @apply border-l-2 border-ink-line; }
+  }
+  @container teeth (min-width: 27.75rem) {
+    .teeth[data-kind='kids'] .teeth-jaw { @apply grid-cols-2 gap-0; }
+    .teeth[data-kind='kids'] .teeth-half + .teeth-half { @apply border-l-2 border-ink-line; }
+  }
+  @container cab (max-width: 19.99rem) { .teeth-half { @apply grid-cols-4; } }
+
+  /* ── 13. Знімок · 14. Порівняння ─────────────────────────── */
+  .shots { @apply grid grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] gap-3; }
+  .shot { @apply grid min-w-0 content-start gap-1.5 text-left; }
+  .shot-pic { @apply relative grid aspect-tile w-full place-items-center overflow-hidden rounded-thumb border border-ink-line bg-stock-soft p-2 text-center text-small font-bold text-ink-soft; }
+  .shot-pic > svg { @apply mx-auto h-7 w-7; }
+  .shot-dark { @apply border-film bg-film text-film-muted; } /* рентген і КТ */
+  .shot-off { @apply border-dashed border-ink-field bg-paper; }
+  .shot b { @apply text-sm font-bold leading-snug; }
+  .shot small { @apply text-small text-ink-soft; }
+  .shots-hidden { @apply grid justify-items-center gap-3 rounded-card border border-ink-line bg-paper px-4 py-8 text-center; }
+  .shot-viewer { @apply grid grid-rows-[auto_minmax(0,1fr)_auto] bg-film text-white; }
+  .shot-viewer-bar { @apply flex flex-wrap items-center gap-2 px-3 py-2; }
+  .shot-viewer-btn { @apply grid h-tap w-tap place-items-center rounded-full border border-film-line text-white hover:bg-white/10; }
+  .shot-viewer-pic { @apply grid min-h-[16rem] place-items-center p-4 text-center text-film-muted; }
+  .shot-viewer small { @apply block text-small text-film-muted; }
+
+  .compare-pair { @apply grid grid-cols-2 gap-2; }
+  .compare { @apply relative isolate overflow-hidden rounded-thumb bg-film; aspect-ratio: 4 / 3; }
+  .compare > div { @apply absolute inset-0 grid place-items-center; }
+  .compare > .compare-now { clip-path: inset(0 0 0 var(--cut, 50%)); }
+  .compare::after { content: ''; @apply pointer-events-none absolute inset-y-0 w-1 -translate-x-1/2 bg-white; left: var(--cut, 50%); }
+  .compare-cap { @apply absolute bottom-2 rounded-md bg-film px-2 py-0.5 text-micro text-white; }
+  .compare-range { @apply h-tap w-full cursor-pointer accent-pink-600; }
+  @container cab (max-width: 19.99rem) { .compare-pair { @apply grid-cols-1; } }
+
+  /* ── 15. Рядок оплати · 16. Чек ──────────────────────────── */
+  .pay-list { @apply grid divide-y divide-ink-line overflow-hidden rounded-card border border-ink-line bg-paper; }
+  .pay-row { @apply flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3; }
+  .pay-icon { @apply grid h-10 w-10 shrink-0 place-items-center rounded-full border border-ink-line text-ink-soft; }
+  .pay-in > .pay-icon { @apply border-success bg-success-soft text-success; }
+  .pay-row > span:nth-child(2) { @apply min-w-[8rem] flex-1; }
+  .pay-row small { @apply block text-small text-ink-soft; }
+  .pay-more { @apply w-full pl-[3.25rem]; }
+  .cab-sheet { @apply dialog mx-auto mb-0 mt-auto grid w-full max-w-[32rem] gap-4 rounded-t-tile bg-paper px-4 pb-6 pt-4; padding-bottom: calc(1.5rem + theme('spacing.safe-b')); }
+  .receipt { @apply grid gap-3 border-y-2 border-dashed border-ink-field py-4; }
+  .receipt dl { @apply grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-base; }
+  .receipt dt { @apply text-ink-soft; }
+  .receipt dd { @apply text-right font-bold tabular-nums [overflow-wrap:anywhere]; }
+  @media (min-width: 768px) { .cab-sheet { @apply my-auto rounded-tile pb-6; } }
+
+  /* ── 17. Контакт ─────────────────────────────────────────── */
+  .contact { @apply grid gap-3 rounded-card border border-ink-line bg-paper p-4; }
+  .contact-phone { @apply inline-flex min-h-tap items-center text-price-md tabular-nums text-ink hover:text-pink-700; }
+  .contact-hours { @apply flex items-start gap-2 text-sm font-bold; }
+  .contact-hours > svg { @apply mt-px h-5 w-5 shrink-0; }
+  .contact-actions { @apply grid grid-cols-[repeat(auto-fit,minmax(8rem,1fr))] gap-2; }
+  .contact-actions > :first-child { @apply col-span-full; } /* «Подзвонити» — найширша */
+
+  /* ── 18. Доступ · 19. Згода ──────────────────────────────── */
+  .access { @apply grid justify-items-start gap-4 rounded-tile border border-ink-line bg-paper p-5; }
+  .access-lock { @apply grid h-12 w-12 place-items-center rounded-full bg-pink-100 text-pink-800; }
+  .access p { @apply max-w-read; }
+  .consent { @apply grid gap-2 rounded-card border border-ink-line bg-paper p-4; }
+  .consent-switch { @apply flex min-h-tap w-full items-center justify-between gap-4 text-left text-body-strong; }
+  .consent-switch > i { @apply relative h-7 w-12 shrink-0 rounded-full bg-ink-field transition-colors duration-fast; }
+  .consent-switch > i::after { content: ''; @apply absolute left-1 top-1 h-5 w-5 rounded-full bg-white transition-[left] duration-fast; }
+  .consent-switch[aria-checked='true'] > i { @apply bg-pink-600; }
+  .consent-switch[aria-checked='true'] > i::after { @apply left-6; }
+  .consent-text { @apply max-h-64 max-w-read overflow-y-auto rounded-field border border-ink-line bg-paper-warm p-4 text-base; }
+
+  /* ── 20. Час оновлення ───────────────────────────────────── */
+  .fresh { @apply flex items-center gap-1.5 text-small font-bold text-ink-soft; }
+  .fresh > svg { @apply h-4 w-4 shrink-0; }
+
+  /* ── Екрани: вхід, вкладені сторінки, розмова ────────────── */
+  .cab-entry { @apply mx-auto grid min-h-dvh w-full max-w-[26rem] content-center justify-items-center gap-5 px-5 py-10 text-center; }
+  .cab-entry > div { @apply w-full; }
+  .cab-back { @apply -ml-1 inline-flex min-h-tap items-center gap-1 justify-self-start rounded-field pr-2 text-sm font-bold text-pink-700 hover:text-pink-800; }
+  .cab-back > svg { @apply h-5 w-5 shrink-0; }
+  .cab-form { @apply grid w-full max-w-read grid-cols-1 content-start gap-6; } /* форма не ширша за рядок для читання */
+  .cab-tabs { @apply -mx-4 bg-transparent px-4; }
+  .cab-tabs .tab { @apply h-12 px-3 text-base; }
+  .cab-kv { @apply grid divide-y divide-ink-line; }
+  .cab-kv > div { @apply flex flex-wrap items-baseline justify-between gap-x-4 py-2; }
+  .cab-kv dt { @apply text-sm text-ink-soft; }
+  .cab-kv dd { @apply font-bold tabular-nums [overflow-wrap:anywhere]; }
+  .person-check { @apply hidden; }
+  .person-row[aria-current='true'] > .person-check { @apply block; }
+  .chat-head { @apply grid gap-0.5 px-4 pt-4; }
+  .cab-feed { @apply bg-transparent pb-6 text-base; }
+  .cab-feed .msg { @apply text-base; }
+  .cab-composer { @apply sticky z-10 border-t border-ink-line bg-paper-warm px-4 py-2; bottom: calc(theme('spacing.cab-nav') + theme('spacing.safe-b')); }
+  .cab-composer .composer textarea { @apply text-base; }
+  .topic-chip { @apply flex items-center gap-2 justify-self-start rounded-field bg-pink-100 pl-2.5 text-sm font-bold text-pink-800; } /* тема з плану чи оплати */
+  .topic-chip > button { @apply grid h-tap w-tap place-items-center rounded-field hover:bg-pink-200; }
+  .cab-shell[data-keyboard='true'] .cab-nav { @apply hidden; } /* клавіатуру відкрито: visualViewport нижчий за вікно */
+  .cab-shell[data-keyboard='true'] .cab-composer { @apply bottom-0; }
+  .cab-page:has(> .cab-composer) { @apply grid grid-rows-[auto_auto_minmax(0,1fr)_auto]; }
+  .change-list { @apply grid gap-3; }
+  .change-list > li { @apply flex items-start gap-3; }
+  .change-list > li > svg { @apply mt-0.5 h-5 w-5 shrink-0 text-status-new; }
+  .cab-table-date { @apply text-small font-extrabold text-ink-soft; }
+  @container cab (min-width: 48rem) {
+    .cab-tabs { @apply mx-0 px-0; }
+    .chat-head { @apply pt-8; }
+    .cab-composer { @apply bottom-0 pb-4; }
+    .chat-head, .cab-feed, .cab-composer { padding-inline: max(2rem, calc((100% - theme('maxWidth.chat')) / 2)); } /* розмова й поле — одна колонка */
+  }
+
+  /* ── Панель команди: підготовка плану й вибір знімків (8.14, 8.15) ──
+     Каркас, кнопки, поля й статуси — з globals.panel.css. Меню згорнуте до 64 px: екрану потрібні три колонки. */
+  .plan-editor { @apply grid min-h-0 grid-cols-[17.5rem_minmax(0,1fr)_22.5rem]; }
+  .plan-col { @apply grid min-h-0 content-start gap-2.5 overflow-y-auto border-r border-ink-line p-3 last:border-r-0; }
+  .plan-col-title { @apply flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm font-extrabold; }
+  .plan-pos { @apply grid grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-x-1.5 gap-y-1 rounded-field border border-ink-line bg-surface-panel py-1.5 pl-1 pr-2 text-row; }
+  .plan-pos b { @apply font-bold leading-snug [overflow-wrap:anywhere]; }
+  .plan-pos small { @apply block text-micro text-ink-soft; }
+  .plan-pos .num { @apply font-extrabold; }
+  .plan-pos > :nth-child(n + 4) { @apply col-start-2 col-end-4; }
+  .plan-pos[data-used='true'] { @apply bg-surface-chat; }
+  .plan-pos[data-drag='true'] { @apply rotate-1 border-pink-600 shadow-raised; }
+  .plan-grip { @apply grid h-6 w-5 cursor-grab place-items-center text-ink-muted; }
+  .plan-stage { @apply grid gap-2.5 rounded-thumb border border-ink-line bg-surface-panel p-3; }
+  .plan-stage[data-open='true'] { @apply border-pink-600; }
+  .plan-stage-head { @apply flex items-center gap-2; }
+  .plan-num { @apply grid h-6 w-6 shrink-0 place-items-center rounded-full bg-surface-app text-micro font-extrabold; }
+  .plan-drop { @apply grid min-h-12 place-items-center rounded-field border-2 border-dashed border-pink-600 bg-pink-50 text-small font-bold text-pink-800; }
+  .plan-warn { @apply flex items-start gap-1.5 rounded-md bg-status-attention-soft px-2 py-1.5 text-small font-bold text-status-attention-ink; }
+  .plan-warn > svg { @apply mt-px h-4 w-4 shrink-0 text-status-attention; }
+  .field-xs { @apply field h-control px-2.5 text-sm; }
+  .file-grid { @apply grid grid-cols-[repeat(auto-fill,minmax(8.75rem,1fr))] gap-2.5; }
+  .file-tile { @apply relative grid gap-1 rounded-thumb border-[1.5px] border-ink-line bg-surface-panel p-1.5 text-left text-small hover:border-ink-field; }
+  .file-tile[aria-checked='true'] { @apply border-pink-600 bg-surface-selected; }
+  .file-pic { @apply grid aspect-tile place-items-center rounded-field bg-stock-soft text-ink-muted; }
+  .file-check { @apply absolute left-3 top-3 grid h-5 w-5 place-items-center rounded-md border-2 border-ink-field bg-white text-white; }
+  .file-tile[aria-checked='true'] > .file-check { @apply border-pink-600 bg-pink-600; }
+  .file-tag { @apply absolute right-3 top-3; }
+
+  /* ── Збільшений текст: останнім, щоб перекрити звичайні розміри ── */
+  @container cab (max-width: 19.99rem) {
+    .stage-path > li { @apply grid-cols-1 gap-y-2; }
+    .stage-path > li:not(:last-child)::before { @apply hidden; }
+    .stage-path > li > .stage-mark { @apply mt-1; }
+    .stage-card > summary, .stage-body, .visit-hero, .cab-card, .cost { @apply px-3; }
+    .stage-mini .stage-mark { @apply h-6 w-6 text-micro; }
+    .stage-mini [data-stage='now'] > .stage-mark { @apply outline-2 outline-offset-2; }
+    .visit-row { @apply flex-wrap; }
+    .visit-info, .work-list > li > span:first-child, .stage-name { @apply min-w-0 basis-full; }
+    .visit-row > svg { @apply hidden; }
+    .cab .btn:not(.btn-icon) { @apply px-3; }
+    .cab .btn:not(.btn-icon) > svg { @apply hidden; } /* btn-icon не має видимого підпису, тож іконка лишається */
+    .cab .status { @apply h-auto min-h-6 whitespace-normal py-0.5; }
+    .cab-feed .msg { @apply max-w-full; }
+    .visit-done { @apply px-3; }
+    .pay-more { @apply pl-0; }
+    .todo > * > :first-child { @apply hidden; }
+    .cab-title, .cab-main { overflow-wrap: break-word; hyphens: auto; hyphenate-limit-chars: 10 4 4; }
+    .cab-sheet { overflow-wrap: break-word; hyphens: auto; hyphenate-limit-chars: 10 4 4; }
+    .visit-done > svg { @apply hidden; }
+    .option { @apply px-3; }
+    .option-head { @apply flex-wrap gap-2; }
+    .contact-actions { @apply grid-cols-1; }
+    .todo > a, .todo > button { @apply px-3; }
+    .cab-feed .msg-meta { @apply flex-wrap; }
+    .cost-sum { @apply text-h2-m; }
+    .contact-phone { @apply text-base font-extrabold; }
+  }
+}
+
+/* ── Друк плану, A4 ───────────────────────────────────────── */
+@layer components {
+  .print-doc { @apply bg-white text-print-body text-black; }
+  .print-doc h1 { @apply text-print-h1; }
+  .print-doc h2 { @apply mt-print-gap mb-print-row text-print-h2; break-after: avoid; }
+  .print-doc p { @apply max-w-print-text; }
+  .print-doc table { @apply w-full border-collapse; }
+  .print-doc th { @apply border-b-2 border-black py-print-row text-left font-extrabold; }
+  .print-doc td { @apply border-b border-ink-field py-print-row align-top; }
+  .print-doc tr { break-inside: avoid; }
+  .print-doc thead { display: table-header-group; }
+  .print-foot { @apply flex justify-between text-print-small; }
+  .print-doc h2 + * { break-before: avoid; }
+  .print-doc :is(.print-keep, tr, li, figure, .print-group) { break-inside: avoid; }
+  .print-doc td.sum, .print-doc th.sum { @apply whitespace-nowrap pl-4 text-right; }
+  .print-doc tbody th { @apply border-b border-ink-field; }
+  .print-kv { @apply grid grid-cols-2 gap-x-10; }
+  .print-kv > div { @apply flex justify-between gap-4 border-b border-ink-field py-print-row; }
+  .print-kv dt { @apply text-black; }
+  .print-kv dd { @apply text-right font-extrabold; }
+  .print-stages { @apply grid gap-3 pl-1; }
+  .print-stages > li { @apply grid grid-cols-[2.25rem_minmax(0,1fr)_auto] gap-x-3; }
+  .print-num { @apply grid h-8 w-8 place-items-center rounded-full border-[1.5px] border-black text-print-body font-extrabold; } /* стан видно й у ч/б: заливка, подвійне кільце, пунктир */
+  [data-stage='done'] > .print-num { @apply bg-black text-white; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  [data-stage='now'] > .print-num { outline: 1.5px solid #000; outline-offset: 2px; }
+  [data-stage='next'] > .print-num { @apply border-dashed; }
+  .print-sign { @apply mt-print-gap grid grid-cols-2 gap-x-10; break-inside: avoid; }
+  .print-sign > div { @apply border-t border-black pt-1 text-print-small; margin-top: 16mm; }
+  .print-draft { @apply inline-block border-2 border-black px-3 py-1 text-print-h2 uppercase; }
+}

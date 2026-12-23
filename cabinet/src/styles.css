@@ -1,0 +1,5 @@
+/* Базові стилі — спільні з магазином, статуси, розмова й вкладення — з панеллю команди; cabinet.css додає класи кабінету. */
+@import '../../styles/globals.css';
+@import '../../panel/src/panel.css';
+@import './cabinet.css';
+@import './extra.css';

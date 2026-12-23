@@ -174,15 +174,16 @@ export function buildTasks(now) {
     id, reason, status, outcome, assigneeId, createdAt: now - created * MIN, updatedAt: now - created * MIN,
     patient: { id: `t${id}`, name, phones: phone ? [phone] : [] },
     visit: visitDays === null ? null : {
-      at: Math.floor((now + visitDays * DAY) / DAY) * DAY + 8 * HOUR + (id % 4) * 30 * MIN, // 10:00–11:30 за Києвом doctor: DOCTORS[id % DOCTORS.length], title: 'Консультація', status: 'PLANNED', statusLabel: 'Заплановано', gone: false,
+      at: Math.floor((now + visitDays * DAY) / DAY) * DAY + 8 * HOUR + (id % 4) * 30 * MIN, // 10:00–11:30 за Києвом
+      doctor: DOCTORS[id % DOCTORS.length], title: 'Консультація', status: 'PLANNED', statusLabel: 'Заплановано', gone: false,
     },
   });
   return [
     task(1, 'call_me', 'open', 'Світлана Пробна', '380000000008', 6, 40),
     task(2, 'reschedule', 'in_progress', 'Петро Тестовий', '380000000003', 1, 120, ME),
-    task(3, 'cancel', 'open', 'Андрій Макетний', '380000000006', 8, 200),
+    { ...task(3, 'cancel', 'open', 'Андрій Макетний', '380000000006', 8, 200), wish: ['Причина: Хвороба'] },
     task(4, 'call_me', 'in_progress', 'Олена Шаблонна', '380000000010', null, 900, 3),
-    task(5, 'reschedule', 'open', 'Ірина Прикладна', null, 5, 1300),
+    { ...task(5, 'reschedule', 'open', 'Ірина Прикладна', null, 5, 1300), wish: ['Причина: Робота або навчання', 'Зручно: вт, чт, увечері', 'Коментар: Можу після 17:00.'] },
     task(6, 'undelivered', 'done', 'Назар Модельний', '380000000014', 1, 2900, 2, 'Виконано: Ганна Тестова'),
     task(7, 'cancel', 'dismissed', 'Леся Ескізна', '380000000015', 0, 3000, ME, 'Відхилено: Вікторія Зразкова'),
   ];
@@ -292,6 +293,10 @@ export function buildStats(from, to, today) {
     visits: {
       reminded,
       answers: { confirm, reschedule: k(9), cancel: k(5), call_me: k(4) },
+      wishes: {
+        move: { n: 9, reasons: [{ label: 'Робота або навчання', n: 5 }, { label: 'Хвороба', n: 3 }, { label: 'Причину не вказали', n: 1 }] },
+        cancel: { n: 4, reasons: [{ label: 'Хвороба', n: 2 }, { label: 'Фінанси', n: 1 }, { label: 'Обрали іншу клініку', n: 1 }] },
+      },
       noAnswer: Math.max(0, reminded - confirm - k(18)),
       responseHours: 1.5 + rnd(40) / 10,
       calls: { marks: k(70), visits: k(64), missed: k(11) },

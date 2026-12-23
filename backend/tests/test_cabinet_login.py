@@ -6,6 +6,7 @@ from datetime import timedelta
 import pytest
 from sqlalchemy import select
 
+from app import dev_login
 from app.config import get_settings
 from app.db.models import CabinetSession, DeepLinkToken
 from app.db.session import session_scope
@@ -155,3 +156,17 @@ async def test_menu_still_works(env):
     await feed(env, cb_update(PATIENT, MenuCb(a="visits").pack()))
     assert "Мої візити" in env["tg"].texts(PATIENT)[-1]
     assert ADMIN != HEAD
+
+
+async def test_local_login_without_telegram(env, monkeypatch):
+    with pytest.raises(SystemExit):  # бот увімкнено, отже це може бути сервер
+        await dev_login.main("cabinet")
+    monkeypatch.setenv("BOT_RUN_MODE", "off")
+    monkeypatch.setenv("CABINET_PUBLIC", "true")
+    get_settings.cache_clear()
+    for _ in range(2):  # повторний запуск не множить вигадані картки
+        code = (await dev_login.main("cabinet")).rsplit("/", 1)[1]
+    async with browser() as client:
+        assert (await client.post("/api/cabinet/login", json={"code": code})).status_code == 200
+        data = await overview(client)
+        assert len(data["cards"]) == 2 and data["visits"]

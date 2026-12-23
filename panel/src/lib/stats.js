@@ -148,6 +148,7 @@ export function labelEvery(count, room = 8) {
 // ── CSV ────────────────────────────────────────────────────
 export const VIA = { chat: 'Написати в чаті', call: 'Зателефонувати' };
 export const ANSWERS = { confirm: 'Підтвердили', reschedule: 'Просили перенести', cancel: 'Скасували', call_me: 'Просили передзвонити' };
+export const WISHES = [['move', 'Просили перенести з кабінету'], ['cancel', 'Просили скасувати з кабінету']];
 export const DELIVERY = { nova_poshta: 'Нова Пошта', pickup: 'Самовивіз' };
 export const PAYMENT = { prepayment: 'Передоплата', at_clinic: 'У клініці' };
 // Як у боті (services/traffic.py), без значків
@@ -192,6 +193,7 @@ export function toCsv(r) {
   row('Нагадування дійшли', v.reminded);
   Object.entries(v.answers).forEach(([k, n]) => row(ANSWERS[k] || k, n));
   row('Без відповіді', v.noAnswer);
+  WISHES.forEach(([kind, title]) => v.wishes?.[kind].reasons.forEach((x) => row(`${title}: ${x.label}`, x.n)));
   row('Медіана часу відповіді, год', num(v.responseHours));
   row('Відмітки дзвінків у панелі', v.calls.marks);
   row('Недозвони', v.calls.missed);

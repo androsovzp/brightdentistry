@@ -1,0 +1,8 @@
+# Дозволено лише потрібне: .env.local, бекенд і робочі документи до образу не потрапляють.
+*
+!cabinet
+!styles
+!panel/src/panel.css
+cabinet/node_modules
+cabinet/dist
+**/.env*
