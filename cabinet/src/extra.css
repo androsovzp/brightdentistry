@@ -21,3 +21,31 @@
     .consent-switch > span { min-width: min-content; } /* слово не рветься посередині */
   }
 }
+
+/* Комп'ютер: щільніше, ніж на телефоні. Телефон і планшет лишаються як у дизайн-системі */
+@layer components {
+  @container cab (min-width: 64rem) {
+    .cab-main { @apply gap-6 pt-6; }
+    .cab-cols, .cab-cols > .cab-stack { @apply gap-5; }
+    .cab-title { @apply text-h2; }
+    .cab-h2 { @apply text-h3; }
+    .cab-card, .visit-hero { @apply gap-3 p-5; }
+    .visit-hero .visit-time { @apply text-price-md leading-tight; }
+    .visit-row .visit-time { @apply text-base font-extrabold; }
+    .visit-doctor { @apply text-sm font-bold; }
+    .leaf:not(.leaf-sm) { @apply w-20; }
+    .leaf:not(.leaf-sm) > b { @apply py-0.5; }
+    .leaf:not(.leaf-sm) > strong { @apply pt-1 text-h1; }
+    .leaf:not(.leaf-sm) > span { @apply pb-1.5 text-micro; }
+    .visit-top > .visit-info { @apply gap-0.5; }
+    .visit-day, .visit-day ~ .visit-actions { padding-left: 6rem; } /* другий візит і кнопки — рівно під першим: листок 5rem і проміжок 1rem */
+    .contact-phone { @apply text-h3 font-extrabold; }
+
+    /* Нижчі кнопки — лише для миші. Великий сенсорний екран зберігає 44 px */
+    @media (hover: hover) and (pointer: fine) {
+      .cab-side a { @apply min-h-10 text-sm; }
+      .cab .btn:not(.btn-icon) { @apply min-h-10 px-4 text-sm; }
+      .contact-phone { @apply min-h-8; }
+    }
+  }
+}
