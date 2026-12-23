@@ -53,6 +53,10 @@ LABELS: dict[str, str] = {
     "BTN_ABOUT": "Кнопка «Про клініку»",
     "BTN_SHOP": "Кнопка «Bright Shop»",
     "BTN_PROFILE": "Кнопка «Мій профіль»",
+    "BTN_CABINET": "Кнопка «Мій кабінет»",
+    "CABINET_LOGIN": "Посилання для входу в кабінет",
+    "CABINET_FILE": "Підпис до файлу, надісланого з кабінету",
+    "CABINET_CLOSED": "Кабінет ще не відкрито",
     "BTN_CONNECT": "Кнопка «Підключити профіль»",
     "BTN_VIDEOS": "Кнопка «Корисні відео»",
     "BTN_ADMIN": "Кнопка «Адмінка» (для працівників)",
@@ -152,7 +156,7 @@ def group_of(key: str) -> str:
         return "reminder"
     if key.startswith(("CARE_", "SUPPORT_", "FEEDBACK_", "REQUEST_")) or key in {"BTN_SUPPORT", "BTN_FEEDBACK"}:
         return "care"
-    if key.startswith(("CONNECT_", "CONTACT_", "LINK_", "INVITE_", "NOT_ME", "MARKETING_", "VISITS_")) or key in {
+    if key.startswith(("CONNECT_", "CONTACT_", "LINK_", "INVITE_", "NOT_ME", "MARKETING_", "VISITS_", "CABINET_")) or key in {
             "BTN_SHARE_PHONE", "BTN_NOT_ME", "BTN_CONNECT", "BTN_PROFILE"}:
         return "profile"
     if key.startswith("BTN_") or key == "MENU_TITLE":

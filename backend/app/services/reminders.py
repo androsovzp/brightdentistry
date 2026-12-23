@@ -149,8 +149,9 @@ async def send_reminder(session: AsyncSession, bot: Bot, cc: ClinicCardsPort, vi
     return report
 
 
-async def _call_task(session: AsyncSession, bot: Bot, visit: CcVisit, reason: str, tg_id: int | None,
-                     reminder_id: int | None, *, notify: bool = True) -> int | None:
+async def _call_task(session: AsyncSession, bot: Bot | None, visit: CcVisit, reason: str, tg_id: int | None,
+                     reminder_id: int | None, *, notify: bool = True, details: str = "") -> int | None:
+    """details — рядки для сповіщення працівникам, уже безпечні для HTML."""
     task_id = await insert_ignore(session, CallTask, {
         "patient_id": visit.patient_id, "tg_user_id": tg_id, "visit_id": visit.visit_id,
         "reminder_id": reminder_id, "reason": reason,
@@ -163,13 +164,13 @@ async def _call_task(session: AsyncSession, bot: Bot, visit: CcVisit, reason: st
             .returning(CallTask.id))
         if task_id is None:
             return None
-        key = f"call:{task_id}:{reminder_id}"
+        key = f"call:{task_id}:{reminder_id}:{now_utc():%y%m%d%H%M%S}"
     if notify:
         patient = await session.get(CcPatient, visit.patient_id)
         name = patient.full_name if patient else f"картка {visit.patient_id}"
         phone = f"\n📞 +{patient.phone}" if patient and patient.phone else ""
         body = (f"📞 <b>{REASON_LABELS[reason]}</b>\n👤 {esc(name)}{phone}\n"
-                f"📅 {fmt_date(visit.start_at)}, {fmt_time(visit.start_at)} — {esc(visit.doctor_name)}\n🦷 {esc(visit.title)}")
+                f"📅 {fmt_date(visit.start_at)}, {fmt_time(visit.start_at)} — {esc(visit.doctor_name)}\n🦷 {esc(visit.title)}{details}")
         kb = InlineKeyboardBuilder()
         kb.button(text="📋 Відкрити в черзі дзвінків", callback_data=CallCb(a="open", t=task_id))
         await notify_staff(bot, session, key, [s.tg_user_id for s in await fallback_recipients(session)],
@@ -218,28 +219,43 @@ async def handle_press(session: AsyncSession, bot: Bot, cc: ClinicCardsPort, rid
         await session.refresh(reminder)
         return PressResult(texts.RM_ALREADY, _final_text(reminder, visit), answered_kb(rid))
     reminder.response = response
-    # Будь-яка відповідь пацієнта прибирає візит з обдзвону «без відповіді» (якщо до дзвінка ще не дійшло)
-    outcome = "Пацієнт підтвердив у боті" if response == "confirm" else f"Пацієнт відповів у боті: {RESPONSE_LABELS[response]}"
-    await session.execute(update(CallTask).where(
-        CallTask.visit_id == visit.visit_id, CallTask.reason.in_(("no_response", "undelivered")), CallTask.status.in_(("open", "in_progress")))
-        .values(status="done", outcome=outcome, updated_at=now))
-    if response == "confirm" and await _asked_to_change(session, visit.visit_id):
-        await _notify_conflict(session, bot, visit, rid)
-    elif response == "confirm":
-        await push_status(session, bot, cc, visit, get_settings().cc_status_confirmed, CONFIRM_FROM)
-    else:
-        await _call_task(session, bot, visit, response, tg_user_id, rid)
+    await apply_response(session, bot, cc, visit, response, tg_user_id, rid)
     return PressResult(None, _final_text(reminder, visit), answered_kb(rid))
 
 
-async def _asked_to_change(session: AsyncSession, visit_id: str) -> bool:
+async def apply_response(session: AsyncSession, bot: Bot | None, cc: ClinicCardsPort, visit: CcVisit, response: str, tg_user_id: int,
+                         rid: int, *, place: str = "у боті", details: str = "") -> int | None:
+    """Наслідки відповіді пацієнта про візит — спільні для бота й кабінету. Повертає id завдання, якщо його створено."""
+    # Будь-яка відповідь пацієнта прибирає візит з обдзвону «без відповіді» (якщо до дзвінка ще не дійшло)
+    outcome = f"Пацієнт підтвердив {place}" if response == "confirm" else f"Пацієнт відповів {place}: {RESPONSE_LABELS[response]}"
+    await session.execute(update(CallTask).where(
+        CallTask.visit_id == visit.visit_id, CallTask.reason.in_(("no_response", "undelivered")), CallTask.status.in_(("open", "in_progress")))
+        .values(status="done", outcome=outcome, updated_at=now_utc()))
+    if response != "confirm":
+        return await _call_task(session, bot, visit, response, tg_user_id, rid, details=details)
+    if await asked_to_change(session, visit.visit_id):
+        await _notify_conflict(session, bot, visit, rid)
+    else:
+        await push_status(session, bot, cc, visit, get_settings().cc_status_confirmed, CONFIRM_FROM)
+    return None
+
+
+async def show_answer(bot: Bot | None, reminder: Reminder, visit: CcVisit) -> None:
+    """На нагадування відповіли в кабінеті: у чаті бота замість кнопок теж стоїть відповідь."""
+    if bot and reminder.tg_message_id:
+        with contextlib.suppress(TelegramAPIError):
+            await bot.edit_message_text(_final_text(reminder, visit), chat_id=reminder.tg_user_id, message_id=reminder.tg_message_id,
+                                        reply_markup=answered_kb(reminder.id))
+
+
+async def asked_to_change(session: AsyncSession, visit_id: str) -> bool:
     """Із другого чату (напр., інший із батьків) уже просили перенести чи скасувати, і запит ще не опрацювали."""
     return await session.scalar(select(CallTask.id).where(
         CallTask.visit_id == visit_id, CallTask.reason.in_(("reschedule", "cancel")),
         CallTask.status.in_(("open", "in_progress"))).limit(1)) is not None
 
 
-async def _notify_conflict(session: AsyncSession, bot: Bot, visit: CcVisit, rid: int) -> None:
+async def _notify_conflict(session: AsyncSession, bot: Bot | None, visit: CcVisit, rid: int) -> None:
     patient = await session.get(CcPatient, visit.patient_id)
     body = (f"⚠️ <b>Відповіді про візит різні</b>\n👤 {esc(patient.full_name if patient else f'картка {visit.patient_id}')}\n"
             f"📅 {fmt_date(visit.start_at)}, {fmt_time(visit.start_at)} — {esc(visit.doctor_name)}\n\n"
@@ -261,7 +277,7 @@ def _final_text(reminder: Reminder, visit: CcVisit | None) -> str:
     return f"{head}\n\n{tail}".strip()
 
 
-async def mark_stale(session: AsyncSession, bot: Bot, visit_ids: list[str]) -> int:
+async def mark_stale(session: AsyncSession, bot: Bot | None, visit_ids: list[str]) -> int:
     """Після зміни чи скасування візиту старі кнопки стають неактивними."""
     if not visit_ids:
         return 0
@@ -276,7 +292,7 @@ async def mark_stale(session: AsyncSession, bot: Bot, visit_ids: list[str]) -> i
             continue
         reminder.status = "stale"
         count += 1
-        if reminder.tg_message_id:
+        if bot and reminder.tg_message_id:
             with contextlib.suppress(TelegramAPIError):
                 await bot.edit_message_reply_markup(chat_id=reminder.tg_user_id, message_id=reminder.tg_message_id,
                                                     reply_markup=support_kb())
@@ -288,11 +304,14 @@ async def due_auto(session: AsyncSession) -> list[CcVisit]:
     now = now_utc()
     already = exists().where(and_(Reminder.visit_id == CcVisit.visit_id, Reminder.kind == "auto",
                                   Reminder.fingerprint == CcVisit.fingerprint, Reminder.status != "stale"))
+    # Просили перенести чи скасувати ще до нагадування (з кабінету можна раніше), і запит не опрацювали: «підтвердьте» було б недоречне
+    asked = exists().where(and_(CallTask.visit_id == CcVisit.visit_id, CallTask.reason.in_(("reschedule", "cancel")),
+                                CallTask.status.in_(("open", "in_progress"))))
     linked = exists().where(and_(PatientLink.patient_id == CcVisit.patient_id, PatientLink.status == "confirmed", pilot_links()))
     rows = await session.scalars(select(CcVisit).where(
         CcVisit.start_at >= now + timedelta(hours=s.reminder_min_lead_hours),
         CcVisit.start_at <= now + timedelta(hours=s.reminder_lead_hours),
-        CcVisit.status.in_(ACTIVE_STATUSES), CcVisit.missing_since.is_(None), linked, ~already,
+        CcVisit.status.in_(ACTIVE_STATUSES), CcVisit.missing_since.is_(None), linked, ~already, ~asked,
     ).order_by(CcVisit.start_at))
     visits = list(rows)
     by_hand = await _reminded_by_hand(session, visits)
@@ -300,13 +319,13 @@ async def due_auto(session: AsyncSession) -> list[CcVisit]:
 
 
 async def _reminded_by_hand(session: AsyncSession, visits: list[CcVisit]) -> set[str]:
-    """Візити, де автоматичне нагадування зайве: на ручне вже відповіли або його надіслали менш ніж за добу до автоматичного."""
+    """Візити, де автоматичне нагадування зайве: пацієнт уже підтвердив у кабінеті, на ручне відповіли або його надіслали менш ніж за добу до автоматичного."""
     counts_from = timedelta(hours=get_settings().reminder_lead_hours + 24)
     fingerprints = {v.visit_id: v.fingerprint for v in visits}
     rows = await session.scalars(select(Reminder).where(
-        Reminder.visit_id.in_(fingerprints), Reminder.kind == "manual", Reminder.status.not_in(("stale", "failed"))))
-    return {r.visit_id for r in rows if r.fingerprint == fingerprints[r.visit_id]
-            and (r.response or r.created_at >= r.visit_start_at - counts_from)}
+        Reminder.visit_id.in_(fingerprints), Reminder.kind.in_(("manual", "cabinet")), Reminder.status.not_in(("stale", "failed"))))
+    return {r.visit_id for r in rows if r.fingerprint == fingerprints[r.visit_id] and (
+        r.response == "confirm" if r.kind == "cabinet" else r.response or r.created_at >= r.visit_start_at - counts_from)}
 
 
 async def _recover_interrupted(session: AsyncSession, bot: Bot) -> None:

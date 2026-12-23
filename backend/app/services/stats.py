@@ -33,9 +33,11 @@ from app.db.models import (
     Survey,
     TgUser,
     TrafficSource,
+    VisitRequest,
 )
 from app.services.catalog import is_open
 from app.services.surveys import csat_pct, nps
+from app.services.visit_wishes import REASONS
 
 MAX_DAYS = 366
 WEEKLY_FROM = 63  # довший період показуємо тижнями: 90 стовпчиків по днях не прочитати
@@ -147,7 +149,19 @@ async def summary(session: AsyncSession, span: Span) -> dict[str, float | int | 
 
 
 async def _reminders(session: AsyncSession, span: Span) -> list[Reminder]:
-    return list(await session.scalars(select(Reminder).where(_between(Reminder.created_at, span))))
+    """Надіслані нагадування. Відповіді в кабінеті без нагадування (kind="cabinet") сюди не входять."""
+    return list(await session.scalars(select(Reminder).where(_between(Reminder.created_at, span), Reminder.kind != "cabinet")))
+
+
+async def _wishes(session: AsyncSession, span: Span, staff: set[int]) -> dict[str, Any]:
+    """Прохання перенести чи скасувати візит із кабінету та їхні причини. Змінене прохання рахуємо раз — останнє."""
+    rows = await session.scalars(select(VisitRequest).where(_between(VisitRequest.created_at, span)).order_by(VisitRequest.id))
+    last = {(r.visit_id, r.tg_user_id): r for r in rows if r.tg_user_id not in staff}.values()
+    out: dict[str, Any] = {}
+    for action in ("move", "cancel"):
+        own = [r for r in last if r.action == action]
+        out[action] = {"n": len(own), "reasons": _ranked(Counter(r.reason or "" for r in own), REASONS | {"": "Причину не вказали"})}
+    return out
 
 
 async def _surveys(session: AsyncSession, span: Span) -> list[Survey]:
@@ -321,6 +335,7 @@ async def report(session: AsyncSession, span: Span) -> dict[str, Any]:
             "responseHours": _median(hours),
             "calls": {"marks": len(marks), "visits": len({e.visit_id for e in marks}),
                       "missed": sum(1 for e in marks if e.props.get("result") == "miss")},
+            "wishes": await _wishes(session, span, staff),
             "noShow": {"withBot": no_show([v for v in past if v.patient_id in linked]),
                        "withoutBot": no_show([v for v in past if v.patient_id not in linked])},
         },

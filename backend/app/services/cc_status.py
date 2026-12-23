@@ -28,7 +28,7 @@ CONFIRM_FROM = {"PLANNED", "NOT_CONFIRMED", "BOOKING"}
 NO_ANSWER_FROM = {"PLANNED", "BOOKING"}
 
 
-async def push_status(session: AsyncSession, bot: Bot, cc: ClinicCardsPort, visit: CcVisit, target: str,
+async def push_status(session: AsyncSession, bot: Bot | None, cc: ClinicCardsPort, visit: CcVisit, target: str,
                       allowed_from: set[str]) -> str:
     """Повертає: off | ok | same | skipped | changed | error."""
     s = get_settings()

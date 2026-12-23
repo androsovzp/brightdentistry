@@ -1,4 +1,7 @@
-"""Файли з панелі на шляху до пацієнта: лежать у тимчасовій теці, доки відповідь не надіслано."""
+"""Файли з панелі й кабінету: лежать у тимчасовій теці, доки повідомлення не надіслано.
+
+owner — staff.id працівника або від'ємний Telegram ID пацієнта, тож одне одному файлів вони не візьмуть.
+"""
 from __future__ import annotations
 
 import secrets
@@ -11,6 +14,7 @@ from pathlib import Path
 LIMIT = 50 * 1024 * 1024  # більших файлів бот надіслати не може
 TOTAL_LIMIT = 500 * 1024 * 1024
 TTL = 30 * 60
+PATIENT_TOTAL = 60 * 1024 * 1024  # незабраних файлів одного пацієнта: місце на диску спільне з панеллю
 
 
 class TooBig(Exception):
@@ -19,7 +23,7 @@ class TooBig(Exception):
 
 @dataclass
 class Upload:
-    staff_id: int
+    owner: int
     path: Path
     size: int
     at: float
@@ -36,12 +40,14 @@ def _cleanup() -> None:
         _uploads.pop(key).delete()
 
 
-async def save(staff_id: int, chunks: AsyncIterable[bytes]) -> str:
+async def save(owner: int, chunks: AsyncIterable[bytes]) -> str:
     _cleanup()
     left = min(LIMIT, TOTAL_LIMIT - sum(u.size for u in _uploads.values()))
+    if owner < 0:
+        left = min(left, PATIENT_TOTAL - sum(u.size for u in _uploads.values() if u.owner == owner))
     size = 0
     with tempfile.NamedTemporaryFile(prefix="bright-", delete=False) as f:
-        upload = Upload(staff_id, Path(f.name), 0, time.monotonic())
+        upload = Upload(owner, Path(f.name), 0, time.monotonic())
         try:
             async for chunk in chunks:
                 size += len(chunk)
@@ -58,10 +64,10 @@ async def save(staff_id: int, chunks: AsyncIterable[bytes]) -> str:
     return key
 
 
-def take(key: str, staff_id: int) -> Upload | None:
+def take(key: str, owner: int) -> Upload | None:
     """Забирає файл: далі за його видалення відповідає той, хто забрав. Чужий файл узяти не можна."""
     _cleanup()
     upload = _uploads.get(key)
-    if upload is None or upload.staff_id != staff_id:
+    if upload is None or upload.owner != owner:
         return None
     return _uploads.pop(key)

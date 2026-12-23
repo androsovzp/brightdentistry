@@ -132,6 +132,20 @@ class PanelSession(Base):
     last_seen_at: Mapped[datetime | None]  # остання дія, з точністю до 5 хв
 
 
+class CabinetSession(Base):
+    """Вхід пацієнта в особистий кабінет. У браузера — випадковий токен у cookie, тут лише його хеш."""
+
+    __tablename__ = "cabinet_sessions"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    token_sha256: Mapped[str] = mapped_column(String(64), unique=True)
+    tg_user_id: Mapped[int] = mapped_column(BigInteger, index=True)
+    device: Mapped[str] = mapped_column(String(64), default="")
+    created_at: Mapped[datetime] = mapped_column(default=_now)
+    last_seen_at: Mapped[datetime] = mapped_column(default=_now)  # з точністю до 5 хв
+    expires_at: Mapped[datetime]  # відсувається з кожним використанням
+
+
 class AppSetting(Base):
     """Налаштування, які головні адміністратори змінюють у боті («⚙️ Налаштування»). Мають пріоритет над env."""
 
@@ -230,6 +244,7 @@ class PatientLink(Base):
     created_at: Mapped[datetime] = mapped_column(default=_now)
     confirmed_at: Mapped[datetime | None]
     revoked_at: Mapped[datetime | None]
+    history_at: Mapped[datetime | None]  # коли для кабінету дібрали давні візити цієї картки (services/cabinet_history.py)
 
 
 class LinkRequest(Base):
@@ -249,7 +264,7 @@ class DeepLinkToken(Base):
     __tablename__ = "deep_link_tokens"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    kind: Mapped[str] = mapped_column(String(16))  # invite | staff | panel
+    kind: Mapped[str] = mapped_column(String(16))  # invite | staff | panel | cabinet
     token_sha256: Mapped[str] = mapped_column(String(64), unique=True)
     payload: Mapped[dict[str, Any]] = mapped_column(default=lambda: {})
     created_by: Mapped[int | None] = mapped_column(BigInteger)
@@ -312,7 +327,7 @@ class Consent(Base):
     patient_id: Mapped[str | None] = mapped_column(String(32))
     kind: Mapped[str] = mapped_column(String(16))  # service | marketing
     granted: Mapped[bool] = mapped_column(Boolean)
-    source: Mapped[str] = mapped_column(String(16))  # bot | reception
+    source: Mapped[str] = mapped_column(String(16))  # bot | reception | cabinet
     actor_tg_id: Mapped[int | None] = mapped_column(BigInteger)
     created_at: Mapped[datetime] = mapped_column(default=_now)
 
@@ -334,6 +349,7 @@ class SupportDialog(Base):
     offhours_notice_at: Mapped[datetime | None]
     created_at: Mapped[datetime] = mapped_column(default=_now)
     closed_at: Mapped[datetime | None]
+    cabinet_seen_id: Mapped[int | None] = mapped_column(Integer)  # останнє повідомлення, яке пацієнт бачив у кабінеті
     # Гілка розмови в групі працівників (services/threads.py)
     thread_chat_id: Mapped[int | None] = mapped_column(BigInteger)
     thread_id: Mapped[int | None] = mapped_column(Integer)
@@ -359,7 +375,7 @@ class SupportMessage(Base):
     # ok | failed | sending (з панелі чи гілки, ще надсилається) | deleted (відкликано в пацієнта)
     delivery_status: Mapped[str] = mapped_column(String(8), default="ok")
     delivery_error: Mapped[str | None] = mapped_column(String(255))
-    request_id: Mapped[str | None] = mapped_column(String(36), unique=True)  # ключ повтору з панелі чи гілки: другої відповіді не буде
+    request_id: Mapped[str | None] = mapped_column(String(36), unique=True)  # ключ повтору з панелі, гілки чи кабінету: дубля не буде
     thread_msg_id: Mapped[int | None] = mapped_column(Integer, index=True)  # це саме повідомлення в гілці групи
     created_at: Mapped[datetime] = mapped_column(default=_now)
 
@@ -398,7 +414,7 @@ class Reminder(Base):
     visit_id: Mapped[str] = mapped_column(String(32), index=True)
     patient_id: Mapped[str] = mapped_column(String(32))
     tg_user_id: Mapped[int] = mapped_column(BigInteger)
-    kind: Mapped[str] = mapped_column(String(8))  # manual | auto
+    kind: Mapped[str] = mapped_column(String(8))  # manual | auto | cabinet (підтвердив у кабінеті без нагадування)
     fingerprint: Mapped[str] = mapped_column(String(16))
     visit_start_at: Mapped[datetime]
     status: Mapped[str] = mapped_column(String(16), default="sending")  # sending|sent|failed|stale|no_response
@@ -426,6 +442,41 @@ class CallTask(Base):
     outcome: Mapped[str | None] = mapped_column(String(255))
     created_at: Mapped[datetime] = mapped_column(default=_now)
     updated_at: Mapped[datetime] = mapped_column(default=_now)
+
+
+class VisitRequest(Base):
+    """Прохання перенести чи скасувати візит із кабінету: подробиці до завдання черги дзвінків (call_tasks)."""
+
+    __tablename__ = "visit_requests"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    request_id: Mapped[str] = mapped_column(String(36), unique=True)  # повтор того самого запиту не створює дубль
+    visit_id: Mapped[str] = mapped_column(String(32), index=True)
+    patient_id: Mapped[str] = mapped_column(String(32))
+    tg_user_id: Mapped[int] = mapped_column(BigInteger)
+    task_id: Mapped[int | None] = mapped_column(Integer, index=True)
+    action: Mapped[str] = mapped_column(String(8))  # move | cancel
+    reason: Mapped[str | None] = mapped_column(String(16))  # services/visit_wishes.py: REASONS
+    days: Mapped[list[Any]] = mapped_column(default=lambda: [])  # зручні дні: 0 — понеділок … 6 — неділя; порожньо — будь-коли
+    part: Mapped[str | None] = mapped_column(String(8))  # morning | day | evening; None — будь-коли
+    comment: Mapped[str] = mapped_column(String(500), default="")
+    fingerprint: Mapped[str] = mapped_column(String(16))  # візит у момент прохання
+    created_at: Mapped[datetime] = mapped_column(default=_now, index=True)
+
+
+class PastVisit(Base):
+    """Давні візити прив'язаних карток — лише для кабінету. Дзеркало cc_visits тримає всю клініку, але тільки з часу запуску
+    бота; якби давні візити кількох карток лягли туди, статистика за ті місяці стала б хибною."""
+
+    __tablename__ = "past_visits"
+    __table_args__ = (Index("ix_past_visits_patient_start", "patient_id", "start_at"),)
+
+    visit_id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    patient_id: Mapped[str] = mapped_column(String(32))
+    doctor_name: Mapped[str] = mapped_column(String(128), default="")
+    status: Mapped[str] = mapped_column(String(20))
+    start_at: Mapped[datetime]
+    end_at: Mapped[datetime]
 
 
 class CallMark(Base):

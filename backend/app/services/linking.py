@@ -55,6 +55,8 @@ async def confirm_link(session: AsyncSession, patient_id: str, tg_user_id: int, 
     if link is None:
         link = PatientLink(patient_id=patient_id, tg_user_id=tg_user_id, source=source)
         session.add(link)
+    if link.status != "confirmed":
+        link.history_at = None  # давні візити для кабінету дібрати знову
     link.relation = relation
     link.status = "confirmed"
     link.source = source
