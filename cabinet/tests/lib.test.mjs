@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { size, split } from '../src/lib/files.js';
+import { size } from '../src/lib/files.js';
 import { dayLabel, dayTitle, leaf, moment, range, sameDay } from '../src/lib/time.js';
 import { askedText, googleUrl, nearest, sentLines, wishText } from '../src/lib/visits.js';
 
@@ -47,9 +47,4 @@ test('у календарі немає лікаря', () => {
   assert.ok(!decodeURIComponent(url.href).includes('Зразкова'));
 });
 
-test('довгий текст іде перед файлами, короткий — підписом до першого', () => {
-  assert.deepEqual(split('ок', ['a', 'b']), [{ text: 'ок', file: 'a' }, { text: '', file: 'b' }]);
-  assert.deepEqual(split('я'.repeat(901), ['a']).map((m) => [m.text.length, m.file]), [[901, undefined], [0, 'a']]);
-  assert.deepEqual(split('ок', []), [{ text: 'ок' }]);
-  assert.equal(size(2_202_009), '2,1 МБ');
-});
+test('розмір файлу', () => assert.equal(size(2_202_009), '2,1 МБ'));

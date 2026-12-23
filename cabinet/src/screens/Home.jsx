@@ -1,4 +1,4 @@
-import { Contact, Empty, Fresh, Stale } from '../components/Common.jsx';
+import { Contact, Empty, Fresh, Stale, Write } from '../components/Common.jsx';
 import { Icon, Note } from '../components/ui.jsx';
 import { VisitCard, VisitRow } from '../components/Visit.jsx';
 import { useCab } from '../lib/cab.js';
@@ -76,7 +76,7 @@ export function ClosedOnly() {
   );
 }
 export const AdultNote = ({ card }) => (
-  <Note icon="info" title={`${card.name}: уже 18 років`} action={<a className="btn-secondary btn-sm" href="#/messages"><Icon name="message-circle" />Написати</a>}>
+  <Note icon="info" title={`${card.name}: уже 18 років`} action={<Write />}>
     Тепер цю картку бачить лише її власник. Якщо доступ потрібен і вам, зверніться разом у клініку.
   </Note>
 );

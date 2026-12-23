@@ -1,6 +1,6 @@
 // Демо: ?demo — вигадана родина, без сервера й без входу. Стани через кому: ?demo=today,stale
 //   today, two, far, none — найближчий візит; stale, off (розклад не відповідає), changed (час зміниться при підтвердженні),
-//   night, quiet (порожня розмова), adult (доньці 18), one (одна картка), new (картку не підключено), fail (дії не проходять)
+//   night, quiet (порожня розмова), adult (доньці 18), one (одна картка), new (картку не підключено), new,sent (запит передано), fail (дії не проходять)
 import { ApiError } from './client.js';
 import { parts } from '../lib/time.js';
 
@@ -42,7 +42,6 @@ export function createDemo() {
   const mine = on('none') ? [] : on('today') ? [visit('1', 'a1', Math.max(at(0, 17, 30), Date.now() + 40 * MIN), 60, ORTHO, 'confirmed')]
     : [visit('1', 'a1', on('far') ? at(22, 11) : at(1, 14, 30), 60, ORTHO), ...(on('two') ? [visit('2', 'a1', at(1, 16), 30, SURGEON)] : [])];
   let visits = [...mine, visit('3', 'b2', at(16, 10), 40, KIDS), visit('4', 'a1', at(30, 12), 30, SURGEON, 'cancelled')].filter((v) => cards.some((c) => c.id === v.card && !c.closed));
-  let linkPending = false;
   let unread = on('quiet') ? 0 : 1;
   let overview = null;
   const touch = () => { overview = null; };
@@ -64,7 +63,7 @@ export function createDemo() {
     async overview() {
       await wait();
       overview ||= {
-        cards, visits, linkPending, phoneKnown: !on('nophone'), callPhone: on('nophone') ? null : '+380 00 000 00 01', updatedAt: Date.now() - (on('stale') ? 110 : 5) * MIN, stale: on('stale'),
+        cards, visits, linkPending: on('sent'), callPhone: on('nophone') ? null : '+380 00 000 00 01', updatedAt: Date.now() - (on('stale') ? 110 : 5) * MIN, stale: on('stale'),
         clinic: { name: 'Bright', phone: '+380 73 276 26 27', address: 'Вінниця, вул. Івана Богуна, 2', route: 'https://maps.google.com/', hours: ['пн–пт 09:00–19:00', 'сб–нд 09:00–16:00'],
           open: !on('night'), today: on('night') ? 'Зараз зачинено. Відкриємо завтра о 09:00' : 'Працюємо сьогодні до 19:00', nextOpen: 'завтра о 09:00' },
         unread, replyAt: unread ? messages.findLast((m) => !m.mine).at : null };
@@ -96,15 +95,10 @@ export function createDemo() {
     async doctors() { await wait(); return { doctors: [ORTHO, SURGEON, KIDS].map(([name, specialty], id) => ({ id, name, specialty })) }; },
     async book() { await act(); say('Запит на запис із кабінету.'); return { ok: true, offhours: on('night') ? 'Зараз клініка не працює. Відповімо завтра о 09:00.' : null }; },
     async profile() { await wait(); return structuredClone(profile); },
-    async consent(kind, value) { await act(); profile.consents[kind] = { on: value, at: Date.now() }; },
-    async detach(card) { await act(); cards = cards.filter((c) => c.id !== card); visits = visits.filter((v) => v.card !== card); touch(); },
-    async link() { await act(); linkPending = true; touch(); },
-    async askTeam({ text }) { await act(); say(text || 'Запит із кабінету.'); },
     async endSession(id) { await act(); profile.sessions = profile.sessions.filter((s) => s.id !== id); },
     async messages() { await wait(); thread ||= { items: messages, more: messages.length > 0, open: !on('night'), nextOpen: 'завтра після 09:00' }; return thread; },
     async older() { await wait(); return { items: older, more: false }; },
     async seen() { if (unread) { unread = 0; touch(); } },
-    async sendMessage({ text, file }) { await wait(900); if (on('fail')) throw new ApiError(0, 'net'); say(text, file && { type: 'document', name: file.name, size: file.size, why: 'old' }); },
     async media() { throw new ApiError(404); },
   };
 }

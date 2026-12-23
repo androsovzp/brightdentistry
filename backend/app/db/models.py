@@ -327,7 +327,7 @@ class Consent(Base):
     patient_id: Mapped[str | None] = mapped_column(String(32))
     kind: Mapped[str] = mapped_column(String(16))  # service | marketing
     granted: Mapped[bool] = mapped_column(Boolean)
-    source: Mapped[str] = mapped_column(String(16))  # bot | reception | cabinet
+    source: Mapped[str] = mapped_column(String(16))  # bot | reception
     actor_tg_id: Mapped[int | None] = mapped_column(BigInteger)
     created_at: Mapped[datetime] = mapped_column(default=_now)
 

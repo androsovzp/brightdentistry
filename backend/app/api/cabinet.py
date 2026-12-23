@@ -17,7 +17,7 @@ from app.api.panel import etagged
 from app.config import get_settings
 from app.db.models import TgUser
 from app.db.session import session_scope
-from app.services import booking, cabinet, cabinet_data, connect, consents, events, linking, support, visit_answers
+from app.services import booking, cabinet, cabinet_data, consents, events, visit_answers
 from app.services.cliniccards import get_cc
 from app.services.panel import device_label
 from app.services.visit_wishes import details
@@ -259,69 +259,3 @@ async def profile(me: Me, token: Token = None) -> dict:
                          for kind, row in agreed.items()},
             "sessions": [{"id": s.id, "device": s.device, "seenAt": cabinet_data.ms(s.last_seen_at), "current": bool(mine and s.id == mine.id)}
                          for s in await cabinet.sessions(session, me)]}
-
-
-class ConsentIn(BaseModel):
-    kind: Literal["service", "marketing"]
-    on: bool
-
-
-@router.post("/consents", **post)
-async def consent(body: ConsentIn, me: Me) -> dict:
-    async with session_scope() as session:
-        if await consents.has(session, me, body.kind) != body.on:
-            await consents.record(session, me, body.kind, body.on, "cabinet", actor_tg_id=me)
-    return OK
-
-
-@router.post("/cards/{card}/detach", **post)
-async def detach(card: str, me: Me) -> dict:
-    async with session_scope() as session:
-        found = next((c for c in await cabinet.cards(session, me) if c.id == card), None)
-        if found is None:
-            raise HTTPException(status_code=404, detail="card")
-        await linking.revoke_link(session, found.link, me)
-    return OK
-
-
-@router.post("/link", **post)
-async def link(me: Me) -> dict:
-    """Запит на підключення картки — лише за номером, який підтвердив Telegram. Інакше номер просить бот."""
-    async with session_scope() as session:
-        user = await session.get(TgUser, me)
-        if not user.phone_verified:
-            raise HTTPException(status_code=409, detail="phone")
-        if await linking.open_request(session, me) is None:
-            await connect.by_phone(session, bot_or_none(), get_cc(), user, user.phone_verified)
-    return OK
-
-
-# Прохання, які виконує людина: у відділ турботи звичайним повідомленням
-ASKS = {"change": "Прошу оновити дані картки", "card": "Прошу додати картку до кабінету", "access": "Прошу відновити доступ до картки",
-        "copy": "Прошу надати копію моїх даних", "delete": "Прошу видалити дані мого кабінету"}
-NEEDS_TEXT = {"change", "card"}
-
-
-class AskIn(BaseModel):
-    request_id: Uuid
-    kind: Literal["change", "card", "access", "copy", "delete"]
-    card: Annotated[str, StringConstraints(max_length=16)] = ""
-    text: Text = ""
-
-
-@router.post("/asks", **post)
-async def patient_ask(body: AskIn, me: Me) -> dict:
-    if body.kind in NEEDS_TEXT and not body.text:
-        raise HTTPException(status_code=422, detail="text")
-    async with session_scope() as session:
-        head = ASKS[body.kind]
-        if body.card:
-            card = next((c for c in await cabinet.cards(session, me) if c.id == body.card), None)
-            if card is None:
-                raise HTTPException(status_code=404, detail="card")
-            if card.patient:
-                head += f" ({card.patient.firstname} {card.patient.lastname})"
-        text = f"{head}: {body.text}" if body.text else head
-        await support.patient_message(session, bot_or_none(), await session.get(TgUser, me), text, topic_hint=ASKS[body.kind],
-                                      request_id=body.request_id)
-    return OK

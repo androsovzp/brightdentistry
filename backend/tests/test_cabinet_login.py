@@ -102,7 +102,7 @@ async def test_off_without_address(env, monkeypatch):
 
 async def test_actions_need_header(env):
     async with await signed() as client:
-        for path in ("logout", "consents", "messages", "booking", "asks", "link", "uploads", "visits/demo-v1/confirm", "sessions/1/end"):
+        for path in ("logout", "messages/seen", "booking", "visits/demo-v1/confirm", "sessions/1/end"):
             assert (await client.post(f"/api/cabinet/{path}", json={}, headers={"X-Cabinet": ""})).status_code == 403, path
 
 
@@ -140,15 +140,12 @@ async def test_connect_link_asks_for_phone(env):
     assert "Підключення профілю" in message.text and message.reply_markup.keyboard[0][0].request_contact
 
 
-async def test_link_request_needs_confirmed_phone(env):
+async def test_phone_from_bot_makes_a_request(env):
     async with await signed() as client:
-        res = await client.post("/api/cabinet/link")
-        assert (res.status_code, res.json()["detail"]) == (409, "phone")
         assert (await overview(client))["linkPending"] is False
         await feed(env, msg_update(PATIENT, contact={"phone_number": "+380501112233", "first_name": "Т", "user_id": PATIENT}))
         data = await overview(client)
-        assert data["cards"] == [] and data["linkPending"] is True and data["phoneKnown"] is True
-        assert (await client.post("/api/cabinet/link")).status_code == 200
+        assert data["cards"] == [] and data["linkPending"] is True
 
 
 async def test_menu_still_works(env):

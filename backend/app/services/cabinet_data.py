@@ -205,7 +205,6 @@ async def overview(session: AsyncSession, tg_user_id: int) -> dict[str, Any]:
         "cards": [card_json(c) for c in cards],
         "visits": await upcoming(session, [c for c in cards if not c.closed], tg_user_id),
         "linkPending": not cards and await linking.open_request(session, tg_user_id) is not None,
-        "phoneKnown": bool(user and user.phone_verified),
         "callPhone": phone_text(await booking.known_phone(session, user)) if user else None,
         "updatedAt": ms(synced), "stale": synced is None or now_utc() - synced > STALE_AFTER,
         "clinic": clinic_json(), **await unread(session, tg_user_id)}

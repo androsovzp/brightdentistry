@@ -34,9 +34,8 @@ test('закінчився сеанс, немає зв\'язку, відмова
   assert.equal(lost, 1);
 });
 
-test('дії йдуть із заголовком кабінету, файл — перед повідомленням', async () => {
-  const calls = server(reply(200, { id: 'f1' }), reply(200, { ok: true }));
-  await createClient().sendMessage({ key: 'k', text: 'ок', file: Object.assign(new Blob(['x'], { type: 'image/png' }), { name: 'а.png' }) });
-  assert.deepEqual(calls.map((c) => [c[0], c[1].headers['X-Cabinet']]), [['/api/cabinet/uploads', '1'], ['/api/cabinet/messages', '1']]);
-  assert.deepEqual(JSON.parse(calls[1][1].body), { request_id: 'k', text: 'ок', file: { id: 'f1', name: 'а.png', type: 'image/png' } });
+test('вихід і завершення сеансу йдуть із заголовком кабінету', async () => {
+  const calls = server(reply(200, { ok: true }));
+  await createClient().endSession(7);
+  assert.deepEqual([calls[0][0], calls[0][1].method, calls[0][1].headers['X-Cabinet']], ['/api/cabinet/sessions/7/end', 'POST', '1']);
 });

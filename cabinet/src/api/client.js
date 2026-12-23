@@ -61,24 +61,10 @@ export function createClient({ onAuthLost = () => {} } = {}) {
     doctors: () => get('/doctors'),
     book: (body) => post('/booking', body),
     profile: () => get('/profile'),
-    consent: (kind, on) => post('/consents', { kind, on }),
-    detach: (card) => post(`/cards/${card}/detach`),
-    link: () => post('/link'),
-    askTeam: (body) => post('/asks', body),
     endSession: (id) => post(`/sessions/${id}/end`),
     messages: () => cached('/messages'),
     older: (before) => get(`/messages?before=${before}`),
     seen: (id) => post('/messages/seen', { id }),
-    async sendMessage({ key, text, file }) {
-      let sent = null;
-      if (file) {
-        const { id } = await guard(request('/uploads', {
-          method: 'POST', headers: { 'Content-Type': 'application/octet-stream', 'X-Cabinet': '1' }, body: file,
-        }).then((r) => r.json()));
-        sent = { id, name: file.name.slice(0, 500), type: file.type };
-      }
-      return post('/messages', { request_id: key, text, ...(sent && { file: sent }) });
-    },
     media: (id, part) => guard(request(`/media/${id}/${part}`).then((r) => r.blob())),
   };
 }

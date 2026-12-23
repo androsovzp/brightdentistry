@@ -10,7 +10,7 @@ from app.clock import now_utc, today_local
 from app.config import get_settings
 from app.db.models import CallTask, CcVisit, PastVisit, PatientLink, Reminder, VisitRequest
 from app.db.session import session_scope
-from app.services import cabinet_history, calls, reminders, stats, visits
+from app.services import cabinet_history, calls, linking, reminders, stats, visits
 from app.services.cliniccards import ClinicCardsError
 from app.services.cliniccards.demo import DEMO_TITLE
 from app.tg.callbacks import MenuCb, RemCb
@@ -29,6 +29,11 @@ async def configured(env, monkeypatch):
 async def open_tasks() -> list[CallTask]:
     async with session_scope() as s:
         return list(await s.scalars(select(CallTask).where(CallTask.status.in_(("open", "in_progress")))))
+
+
+async def detach(patient_id: str) -> None:
+    async with session_scope() as s:
+        await linking.revoke_link(s, await s.scalar(select(PatientLink).where(PatientLink.patient_id == patient_id)), PATIENT)
 
 
 async def confirm(client, v: dict):
@@ -61,9 +66,7 @@ async def test_foreign_ids_are_404(env):
             assert (await client.get(f"/api/cabinet/visits/{vid}/calendar.ics")).status_code == 404
         for card in (alien, "nope", "other-1", "demo-1"):  # номер ClinicCards доступу теж не дає
             assert (await client.get(f"/api/cabinet/cards/{card}/past")).status_code == 404
-            assert (await client.post(f"/api/cabinet/cards/{card}/detach")).status_code == 404
             assert (await client.post("/api/cabinet/booking", json={"request_id": rid(), "card": card, "via": "chat"})).status_code == 404
-            assert (await client.post("/api/cabinet/asks", json={"request_id": rid(), "kind": "copy", "card": card})).status_code == 404
     assert await open_tasks() == []
 
 
@@ -242,7 +245,7 @@ async def test_family_cards(env):
         assert {(v["id"], v["card"]) for v in data["visits"]} == {("demo-v1", own["id"]), ("v-kid-1", by_name["Софія"]["id"])}
         assert (await client.get(f"/api/cabinet/cards/{closed['id']}/past")).status_code == 404
         assert (await client.get("/api/cabinet/visits/v-kid-2/calendar.ics")).status_code == 404
-        assert (await client.post(f"/api/cabinet/cards/{by_name['Софія']['id']}/detach")).status_code == 200
+        await detach("kid-1")
         assert {v["id"] for v in (await overview(client))["visits"]} == {"demo-v1"}
 
 
@@ -271,7 +274,7 @@ async def test_history_is_filled_once_and_only_for_linked(env, monkeypatch):
         assert [v["id"] for v in data["visits"]] == ["demo-v2", "h1"] and data["history"] and not data["more"]
         older = (await client.get(f"/api/cabinet/cards/{card['id']}/past", params={"before": data["visits"][0]["start"]})).json()
         assert [v["id"] for v in older["visits"]] == ["h1"]
-        await client.post(f"/api/cabinet/cards/{card['id']}/detach")
+    await detach("demo-1")
     async with session_scope() as s:
         await cabinet_history.fill(s, env["cc"])
         assert list(await s.scalars(select(PastVisit))) == []  # картку від'єднали — історію прибрано

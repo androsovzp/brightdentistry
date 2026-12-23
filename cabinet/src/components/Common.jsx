@@ -3,6 +3,12 @@ import { PHONE, tel } from '../lib/clinic.js';
 import { moment } from '../lib/time.js';
 import { Icon, Note, Out } from './ui.jsx';
 
+// Пише пацієнт лише в Telegram: кабінет тільки показує розмову. Немає адреси бота — немає й кнопки
+export function Write({ className = 'btn-secondary btn-sm', children = 'Написати в Telegram' }) {
+  const { bot } = useCab();
+  return bot ? <Out className={className} href={bot}><Icon name="send" />{children}</Out> : null;
+}
+
 export function Fresh() {
   const { data, now, offline } = useCab();
   if (!data.updatedAt || data.stale || offline) return null;
@@ -40,7 +46,7 @@ export function Contact() {
       <div className="contact-actions">
         <a className="btn-secondary btn-sm" href={tel(clinic.phone)}><Icon name="phone" />Подзвонити</a>
         <Out className="btn-secondary btn-sm" href={clinic.route}><Icon name="map-pin" />Маршрут</Out>
-        <a className="btn-secondary btn-sm" href="#/messages"><Icon name="message-circle" />Написати</a>
+        <Write />
       </div>
     </section>
   );
@@ -51,9 +57,9 @@ export function Questions() {
   return (
     <section className="cab-card">
       <h2 className="text-h3">Є запитання?</h2>
-      <p>Напишіть у Відділ турботи Bright або зателефонуйте.</p>
+      <p>Напишіть Відділу турботи Bright у Telegram або зателефонуйте.</p>
       <div className="flex flex-wrap gap-2 [&>*]:flex-auto">
-        <a className="btn-secondary btn-sm" href="#/messages"><Icon name="message-circle" />Написати</a>
+        <Write />
         <a className="btn-secondary btn-sm" href={tel(data.clinic.phone)}><Icon name="phone" />Подзвонити</a>
       </div>
     </section>

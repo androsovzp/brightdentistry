@@ -5,7 +5,7 @@ import { Shell } from './components/Shell.jsx';
 import { Icon, Out } from './components/ui.jsx';
 import { Cab, useCab, useTimes } from './lib/cab.js';
 import { HOURS, PHONE, tel } from './lib/clinic.js';
-import { useAction, useLive, useNow, useRoute } from './lib/hooks.js';
+import { useLive, useNow, useRoute } from './lib/hooks.js';
 import { Book } from './screens/Book.jsx';
 import { ClosedOnly, Home } from './screens/Home.jsx';
 import { Messages } from './screens/Messages.jsx';
@@ -23,7 +23,6 @@ export default function App({ api, bot, onLogout }) {
   const now = useNow();
   const times = useTimes();
   const [chosen, setChosen] = useState(stored);
-  const [draft, setDraft] = useState({ text: '', files: [] }); // чернетка переживає перехід між екранами, але не закриття вкладки
   const { data, reload, offline } = live;
   const setCard = useCallback((id) => {
     setChosen(id);
@@ -44,25 +43,25 @@ export default function App({ api, bot, onLogout }) {
 
   if (live.error) return <div className="cab"><main className="cab-entry"><Failed title="Не вдалося відкрити кабінет" onRetry={reload}>{live.error.status === 0 && 'Перевірте інтернет.'}</Failed></main></div>;
   if (!data) return <Opening />;
-  if (!cards.length) return <NoCard api={api} bot={bot} data={data} reload={reload} onLogout={onLogout} />;
+  if (!cards.length) return <NoCard bot={bot} data={data} onLogout={onLogout} />;
   return (
     <Cab.Provider value={cab}>
-      <Shell onLogout={onLogout}><Screen onLogout={onLogout} draft={draft} setDraft={setDraft} /></Shell>
+      <Shell onLogout={onLogout}><Screen onLogout={onLogout} /></Shell>
     </Cab.Provider>
   );
 }
 
 const VIEWS = { home: 'home', visits: 'visits', book: 'visits', messages: 'messages', profile: 'profile' };
 
-function Screen({ onLogout, draft, setDraft }) {
+function Screen({ onLogout }) {
   const [first = 'home', id, action] = useRoute();
-  return <Routes first={VIEWS[first] ? first : 'home'} id={id} action={action} onLogout={onLogout} draft={draft} setDraft={setDraft} />;
+  return <Routes first={VIEWS[first] ? first : 'home'} id={id} action={action} onLogout={onLogout} />;
 }
 
-function Routes({ first, id, action, onLogout, draft, setDraft }) {
+function Routes({ first, id, action, onLogout }) {
   const { api, data, card } = useCab();
   useEffect(() => { api.view(VIEWS[first]); }, [api, first]);
-  if (first === 'messages') return <Messages draft={draft} setDraft={setDraft} />;
+  if (first === 'messages') return <Messages />;
   if (first === 'profile') return <Profile onLogout={onLogout} />;
   if (card.closed) return <ClosedOnly />;
   if (first === 'book') return <Book />;
@@ -73,15 +72,7 @@ function Routes({ first, id, action, onLogout, draft, setDraft }) {
   return action === 'move' ? <Move key={visit.id} visit={visit} /> : <VisitPage visit={visit} />;
 }
 
-function NoCard({ api, bot, data, reload, onLogout }) {
-  const [needPhone, setNeedPhone] = useState(!data.phoneKnown);
-  const link = useAction(async () => {
-    try { await api.link(); } catch (e) {
-      if (e.code !== 'phone') throw e;
-      setNeedPhone(true);
-    }
-    await reload(); // картка могла знайтися одразу
-  });
+function NoCard({ bot, data, onLogout }) {
   const out = <button type="button" className="btn-text" onClick={onLogout}>Вийти</button>;
   if (data.linkPending) {
     return (
@@ -91,12 +82,9 @@ function NoCard({ api, bot, data, reload, onLogout }) {
     );
   }
   return (
-    <Entry icon="user" title="Ми ще не знаємо, яка картка ваша" text={needPhone ? 'Поділіться номером телефону в боті, і ми знайдемо вашу картку.' : 'Надішліть запит, і Відділ турботи Bright знайде вашу картку.'}>
+    <Entry icon="user" title="Ми ще не знаємо, яка картка ваша" text="Поділіться номером телефону в боті, і ми знайдемо вашу картку.">
       <div className="grid w-full gap-2">
-        {needPhone && bot
-          ? <Out className="btn-primary" href={`${bot}?start=connect`}><Icon name="send" />Поділитися номером</Out>
-          : <button type="button" className="btn-primary" aria-disabled={link.busy || undefined} onClick={link.run}>{link.busy ? 'Надсилаємо' : 'Надіслати запит'}</button>}
-        {link.error && <p className="field-error justify-center" role="alert">Не вдалося надіслати. Спробуйте ще раз.</p>}
+        {bot && <Out className="btn-primary" href={`${bot}?start=connect`}><Icon name="send" />Поділитися номером</Out>}
         {out}
       </div>
       <NoWay />
