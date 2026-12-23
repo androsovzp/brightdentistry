@@ -6,9 +6,10 @@ from datetime import date, datetime, timedelta
 
 from sqlalchemy import select
 
-from app.db.models import CallMark, CallTask, CcPatient, CcVisit, Reminder
+from app.clock import now_utc
+from app.db.models import CallMark, CallTask, CancelReason, CcPatient, CcVisit, Event, Reminder
 from app.db.session import session_scope
-from app.services import calls, reminders, runtime
+from app.services import calls, reminders, runtime, sync
 from app.services.visits import on_day
 from app.tg.callbacks import RemCb
 from tests.conftest import PATIENT, cb_update, feed, link_demo_patient
@@ -216,3 +217,81 @@ async def test_tasks_same_rules_as_in_bot(env, admin, head):
     assert (done["status"], done["assigneeId"]) == ("done", admin.staff_id)
     assert (await admin.get("calls/tasks")).json()["tasks"] == []
     assert (await admin.post("calls/tasks/999/take")).status_code == 404
+
+
+# ---------------------------------------------------------------- «Скасування»: причина одним натисканням
+async def cancelled(client, days: int = 7) -> list[dict]:
+    res = await client.get("calls/cancelled", params={"days": days})
+    assert res.status_code == 200, res.text
+    return res.json()["rows"]
+
+
+async def give(client, reason: str | None, seen: int, visit: str = "v-c", **extra):
+    return await client.post(f"calls/{visit}/reason", json={"reason": reason, "seen": seen, **extra})
+
+
+async def test_sync_notices_the_moment_of_cancellation(env, admin, frozen_time):
+    await link_demo_patient()
+    assert await cancelled(admin) == [] and (await state(admin))["cancelsLeft"] == 0
+    env["cc"].overrides["demo-v1"] = {"status": "CANCELLED"}
+    await sync.sync_short(env["bot"])
+    [r] = await cancelled(admin)
+    now = int(now_utc().timestamp() * 1000)
+    assert (r["visit"], r["kind"], r["noticedAt"], r["mark"], r["version"]) == ("demo-v1", "cancelled", now, None, 0)
+    assert (await state(admin))["cancelsLeft"] == 1
+    # Наступні синхронізації час не зсувають
+    await give(admin, "illness", 0, "demo-v1")
+    frozen_time.shift(timedelta(hours=1))
+    await sync.sync_short(env["bot"])
+    async with session_scope() as s:
+        row = await s.get(CancelReason, "demo-v1")
+        assert (row.reason, row.version, int(row.noticed_at.timestamp() * 1000)) == ("illness", 1, now)
+
+
+async def test_reason_is_set_changed_and_removed_without_silent_overwrite(env, admin, head):
+    await add_visit("v-c", "p-c", "Дарина Умовна", "380000000003", 13, status="CANCELLED")
+    await add_visit("v-m", "p-m", "Олег Прикладний", "380000000004", 14, status="MOVED")
+    await add_visit("v-p", "p-p", "Ніна Зразкова", "380000000005", 15)
+    rows = {r["visit"]: r for r in await cancelled(admin)}
+    assert {k: r["kind"] for k, r in rows.items()} == {"v-c": "cancelled", "v-m": "moved"}
+    assert rows["v-c"]["noticedAt"] is None and rows["v-c"]["patient"]["phones"] == ["380000000003"]
+    assert (await state(admin))["cancelsLeft"] == 1  # перенесений — не борг
+
+    assert (await give(admin, "price", 0, comment="  дорого  ")).json() == {"version": 1}
+    r = next(r for r in await cancelled(admin) if r["visit"] == "v-c")
+    assert (r["mark"]["reason"], r["mark"]["comment"], r["mark"]["staffId"], r["version"]) == ("price", "дорого", admin.staff_id, 1)
+    assert (await state(admin))["cancelsLeft"] == 0
+    stale = await give(head, "illness", 0)
+    assert (stale.status_code, stale.json()["detail"]) == (409, "changed")
+    await give(admin, "plans", 1)  # без коментаря в запиті він лишається
+    assert next(r for r in await cancelled(admin) if r["visit"] == "v-c")["mark"]["comment"] == "дорого"
+    assert (await give(admin, None, 2)).json() == {"version": 3}
+    assert next(r for r in await cancelled(admin) if r["visit"] == "v-c")["mark"] is None
+
+    for visit, reason, expected in (("v-p", "price", (409, "active")), ("nope", "price", (404, "visit")), ("v-c", "вигадана", (409, "reason"))):
+        res = await give(admin, reason, 3, visit)
+        assert (res.status_code, res.json()["detail"]) == expected
+    async with session_scope() as s:
+        props = [e.props for e in await s.scalars(select(Event).where(Event.name == "cancel.reason").order_by(Event.id))]
+    assert props == [{"reason": "price", "prev": "none", "kind": "CANCELLED"}, {"reason": "plans", "prev": "price", "kind": "CANCELLED"},
+                     {"reason": "none", "prev": "plans", "kind": "CANCELLED"}]
+
+
+async def test_cancelled_list_period_order_and_hints(env, admin):
+    await add_visit("v-c", "p-c", "Дарина Умовна", "380000000003", 13, status="CANCELLED")
+    await add_visit("v-old", "p-old", "Олег Прикладний", "380000000004", 14, status="CANCELLED")
+    await add_visit("v-late", "p-late", "Ніна Зразкова", "380000000005", 15, status="CANCELLED")
+    await add_visit("v-gone", "p-gone", "Іван Макетний", "380000000006", 16, status="CANCELLED")
+    async with session_scope() as s:
+        for vid in ("v-old", "v-late"):
+            v = await s.get(CcVisit, vid)
+            v.start_at = v.end_at = now_utc() - timedelta(days=20)
+        s.add(CancelReason(visit_id="v-late", noticed_at=now_utc() - timedelta(hours=1), version=0))  # візит давній, скасували щойно
+        (await s.get(CcVisit, "v-gone")).missing_since = now_utc()
+        s.add(CallTask(visit_id="v-c", patient_id="p-c", reason="cancel"))
+        s.add(CallMark(visit_id="v-c", result="cancel", comment="Їде у відпустку", version=1, pending=False))
+    rows = await cancelled(admin)
+    assert [r["visit"] for r in rows] == ["v-late", "v-c"]
+    assert (rows[1]["asked"], rows[1]["callNote"], rows[0]["asked"], rows[0]["callNote"]) == ("cancel", "Їде у відпустку", None, None)
+    assert [r["visit"] for r in await cancelled(admin, 30)] == ["v-late", "v-c", "v-old"]
+    assert (await admin.get("calls/cancelled", params={"days": 90})).json()["detail"] == "period"

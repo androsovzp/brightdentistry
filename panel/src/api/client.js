@@ -24,6 +24,7 @@ const REASON = {
   file: 'Telegram уже не віддає цей файл',
   calling: 'цьому пацієнтові зараз дзвонить колега',
   visit: 'візиту вже немає в розкладі',
+  active: 'візит знову в розкладі',
   task: 'завдання не знайдено',
   handled: 'це завдання вже опрацьовано',
   day: 'цю дату не можна відкрити',
@@ -106,7 +107,7 @@ export function createServer(me, { onAuthLost = () => {} } = {}) {
   const read = readMarks(`panel.read.${me.id}`);
   const listeners = new Set();
   let state = {
-    loading: true, online: true, testMode: false, staleCards: false, cardsUpdatedAt: null, closedMore: false, callsLeft: 0, linkRequests: 0,
+    loading: true, online: true, testMode: false, staleCards: false, cardsUpdatedAt: null, closedMore: false, callsLeft: 0, cancelsLeft: 0, linkRequests: 0,
     meId: me.id, role: me.role, staff: [{ id: me.id, name: me.name, canEditTexts: me.canEditTexts, active: true }], sources: [], dialogs: [],
   };
   let etag = '';
@@ -276,6 +277,12 @@ export function createServer(me, { onAuthLost = () => {} } = {}) {
     }),
     callingNow: (visit) => send(`/calls/${encodeURIComponent(visit)}/calling`),
     refreshDay: (day) => send('/calls/refresh', { day }),
+    // Скасовані й перенесені візити за days днів (7 або 30). Відповідь: { days, rows, more }
+    cancelled: (days) => cached(`/calls/cancelled?days=${days}`),
+    // reason — код із lib/cancels.js або null (зняти); seen — версія рядка на екрані. Повертає { version }
+    setReason: (visit, { reason, seen, comment }) => send(`/calls/${encodeURIComponent(visit)}/reason`, {
+      reason, seen, ...(comment !== undefined && { comment }),
+    }),
     // state: active | done. Відповідь: { state, tasks }
     callTasks: (state) => cached(`/calls/tasks?state=${state}`),
     taskAction: (id, action) => send(`/calls/tasks/${id}/${action}`),

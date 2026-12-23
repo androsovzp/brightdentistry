@@ -10,9 +10,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.clock import now_utc, to_local
 from app.config import get_settings
 from app.db.helpers import upsert
-from app.db.models import CallTask, CcVisit, PatientLink, Reminder
+from app.db.models import CallTask, CancelReason, CcVisit, PatientLink, Reminder
 from app.services.cliniccards import ClinicCardsPort
-from app.services.cliniccards.schemas import ACTIVE_STATUSES, CcVisitIn
+from app.services.cliniccards.schemas import ACTIVE_STATUSES, GONE_STATUSES, CcVisitIn
 
 VISIT_FIELDS = ["patient_id", "doctor_id", "doctor_name", "status", "start_at", "end_at", "title", "cabinet",
                 "date_edited", "fingerprint", "synced_at", "missing_since"]
@@ -32,6 +32,7 @@ class SyncStats:
     fetched: int = 0
     matched: int = 0
     changed_visit_ids: list[str] = field(default_factory=list)  # змінився час/лікар/статус або зник
+    gone_visit_ids: list[str] = field(default_factory=list)  # щойно скасували або перенесли
 
 
 async def sync_range(session: AsyncSession, cc: ClinicCardsPort, d_from: date, d_to: date) -> SyncStats:
@@ -51,7 +52,13 @@ async def sync_range(session: AsyncSession, cc: ClinicCardsPort, d_from: date, d
         prev = before.get(v.visit_id)
         if prev and (prev[0] != v.fingerprint or (prev[1] in ACTIVE_STATUSES) != (v.status in ACTIVE_STATUSES)):
             stats.changed_visit_ids.append(v.visit_id)
+        if prev and v.status in GONE_STATUSES and prev[1] not in GONE_STATUSES:
+            stats.gone_visit_ids.append(v.visit_id)
     await upsert(session, CcVisit, [visit_row(v) for v in items], ["visit_id"], VISIT_FIELDS)
+    if stats.gone_visit_ids:
+        # Мить скасування ClinicCards не каже, тож запам'ятовуємо, коли його помітили. Уже вказану причину не чіпаємо
+        await upsert(session, CancelReason, [{"visit_id": v, "noticed_at": now_utc(), "version": 0} for v in stats.gone_visit_ids],
+                     ["visit_id"], ["noticed_at"])
     vanished = [vid for vid, (_, _, missing) in before.items() if vid not in seen and missing is None]
     if vanished:
         await session.execute(update(CcVisit).where(CcVisit.visit_id.in_(vanished)).values(missing_since=now_utc()))

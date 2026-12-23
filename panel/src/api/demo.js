@@ -2,7 +2,7 @@
 // Екрани знають лише про методи нижче (перелік — у panel/README.md), тож замінити його на справжній можна без змін в екранах.
 import { ApiError, OfflineError } from './client.js';
 import {
-  buildAudit, buildCalls, buildDialogs, buildFeedback, buildLinkRequests, buildOrders, buildPatients, buildSources, buildStats, buildSurveys, buildTasks, buildTexts, buildTgOnly, DEMO_BOT, DEMO_TAGS,
+  buildAudit, buildCalls, buildCancels, buildDialogs, buildFeedback, buildLinkRequests, buildOrders, buildPatients, buildSources, buildStats, buildSurveys, buildTasks, buildTexts, buildTgOnly, DEMO_BOT, DEMO_TAGS,
   ME, nextId, SOURCES, sourceNumbers, STAFF,
 } from './demoData.js';
 import { PAGE_SIZE } from '../lib/patients.js';
@@ -53,6 +53,7 @@ export function createDemoServer({ now = () => Date.now(), latency = 600 } = {})
   const listeners = new Set();
   const days = new Map(); // день → рядки «Дзвінків», змінені в демо
   let tasks = buildTasks(now());
+  const cancels = buildCancels(now());
   let sources = buildSources(dayKey(now()));
   let people = buildPatients(now());
   let tgOnly = buildTgOnly();
@@ -81,6 +82,8 @@ export function createDemoServer({ now = () => Date.now(), latency = 600 } = {})
     return next;
   };
   const callsLeft = () => rowsOf(tomorrow()).filter((r) => r.kind === 'todo').length;
+  const cancelledSince = (days) => cancels.filter((r) => dayKey(Math.max(r.at, r.noticedAt || 0)) >= dayKey(now() - days * DAY_MS));
+  const cancelsLeft = () => cancelledSince(7).filter((r) => r.kind === 'cancelled' && !r.mark).length;
   let delivery = Promise.resolve();
   const sent = new Map(); // файли, «надіслані» в демо
   const initial = () => ({
@@ -95,6 +98,7 @@ export function createDemoServer({ now = () => Date.now(), latency = 600 } = {})
     sources: SOURCES,
     dialogs: buildDialogs(now()),
     callsLeft: callsLeft(),
+    cancelsLeft: cancelsLeft(),
     linkRequests: buildLinkRequests(now()).length,
   });
   let state = initial();
@@ -211,6 +215,24 @@ export function createDemoServer({ now = () => Date.now(), latency = 600 } = {})
     async refreshDay() {
       guard();
       await wait();
+    },
+    // Причини скасувань — як на сервері (services/cancels.py)
+    async cancelled(days) {
+      guard();
+      await wait();
+      return { days, rows: cancelledSince(days).map((r) => ({ ...r })), more: false };
+    },
+    async setReason(visit, { reason, seen, comment }) {
+      guard();
+      await wait();
+      const row = cancels.find((r) => r.visit === visit);
+      if (!row) throw new ApiError(404, 'visit');
+      if (row.version !== seen) throw new ApiError(409, 'changed');
+      if (reason !== (row.mark?.reason ?? null)) row.mark = reason ? { reason, comment: row.mark?.comment ?? null, staffId: state.meId, at: now() } : null;
+      if (comment !== undefined && row.mark) row.mark = { ...row.mark, comment: comment?.trim() || null };
+      row.version += 1;
+      set({ cancelsLeft: cancelsLeft() });
+      return { version: row.version };
     },
     async callTasks(which) {
       guard();

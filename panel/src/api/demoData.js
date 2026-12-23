@@ -189,6 +189,37 @@ export function buildTasks(now) {
   ];
 }
 
+// Скасовані й перенесені візити. Перші — щойно помічені, у частини давніших причину вже вказано
+export function buildCancels(now) {
+  let seed = 4021;
+  const rnd = (n) => { seed = (seed * 16807) % 2147483647; return seed % n; };
+  const why = ['illness', 'plans', 'illness', 'time', 'other_clinic', 'plans', 'price', 'no_contact', 'clinic', 'other'];
+  const moved = ['time', 'illness', 'plans', 'clinic'];
+  const today = Math.floor(now / DAY) * DAY;
+  const list = Array.from({ length: 34 }, (_, i) => {
+    const kind = i % 5 === 2 || i % 5 === 4 ? 'moved' : 'cancelled';
+    const back = Math.floor(i * 0.8); // скільки днів тому помітили
+    const noticedAt = i < 24 ? now - back * DAY - (20 + rnd(200)) * MIN : null;
+    const done = i > 7 && rnd(5) > 0 && (kind === 'cancelled' || rnd(2) > 0);
+    const reason = kind === 'moved' ? moved[rnd(moved.length)] : why[rnd(why.length)];
+    return {
+      visit: `gone-${i}`, at: today + (1 + rnd(4) - back) * DAY + (7 + rnd(9)) * HOUR + rnd(2) * 30 * MIN,
+      doctor: DOCTORS[rnd(DOCTORS.length)], title: TITLES[rnd(TITLES.length)], kind, noticedAt,
+      patient: { id: `g${i}`, name: `${FIRST[rnd(FIRST.length)]} ${LAST[rnd(LAST.length)]}`, phones: [`3800001${String(i).padStart(5, '0')}`] },
+      asked: null, callNote: null,
+      mark: done ? { reason, comment: null, staffId: [1, 2, 3][rnd(3)], at: (noticedAt || now - back * DAY) + 15 * MIN } : null,
+      version: done ? 1 : 0,
+    };
+  });
+  Object.assign(list[0], { asked: 'cancel' });
+  Object.assign(list[1], { callNote: 'Застудилася, передзвонить після свят' });
+  Object.assign(list[2], { asked: 'reschedule' });
+  list[3].patient.phones = [];
+  const noted = list.find((r) => r.kind === 'cancelled' && r.mark);
+  noted.mark.comment = 'Повернеться навесні';
+  return list;
+}
+
 // ── Статистика: числа вигадані, але сталі для того самого дня — період можна перемикати туди й назад ──
 const dayRandom = (key, salt) => {
   let seed = [...`${key}${salt}`].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 2147483647, 11) || 1;
@@ -280,6 +311,19 @@ export function buildStats(from, to, today) {
     return { name, n: answers, csat: answers ? 80 + rnd(200) / 10 : null, nps: answers ? 30 + rnd(60) : null };
   }).sort((a, b) => b.n - a.n || a.name.localeCompare(b.name, 'uk'));
   const answers = doctors.reduce((a, d) => a + d.n, 0);
+  const parts = (total, labels) => labels.map(([label, part]) => ({ label, n: Math.round(total * part) })).filter((r) => r.n)
+    .sort((a, b) => b.n - a.n || a.label.localeCompare(b.label, 'uk'));
+  const cancelDoctors = DOCTORS.map((name, i) => ({ name, visits: k(82 - i * 12) + rnd(6), cancelled: k(12 - i * 2) + rnd(4), moved: k(10 - i * 2) + rnd(4) }))
+    .sort((a, b) => b.cancelled - a.cancelled || b.moved - a.moved || a.name.localeCompare(b.name, 'uk'));
+  const totalOf = (key, list) => list.reduce((a, r) => a + r[key], 0);
+  const cancelReasons = parts(totalOf('cancelled', cancelDoctors), [['Хвороба', 0.27], ['Змінилися плани', 0.22], ['Незручний час', 0.12], ['Вартість', 0.08],
+    ["Не вдалося зв'язатися", 0.07], ['Обрав іншу клініку', 0.05], ['Скасувала клініка', 0.05]]);
+  const movedReasons = parts(totalOf('moved', cancelDoctors), [['Незручний час', 0.2], ['Хвороба', 0.12], ['Перенесла клініка', 0.06]]);
+  const cancels = {
+    visits: totalOf('visits', cancelDoctors), cancelled: totalOf('cancelled', cancelDoctors), moved: totalOf('moved', cancelDoctors),
+    withReason: totalOf('n', cancelReasons), movedWithReason: totalOf('n', movedReasons),
+    reasons: cancelReasons, movedReasons, doctors: cancelDoctors,
+  };
   const orders = now.orders;
   return {
     from, to, prevFrom, prevTo, bucket: weekly ? 'week' : 'day', eventsSince: since,
@@ -298,6 +342,7 @@ export function buildStats(from, to, today) {
       calls: { marks: k(70), visits: k(64), missed: k(11) },
       noShow: { withBot: { visits: k(80), missed: k(3) }, withoutBot: { visits: k(120), missed: k(11) } },
     },
+    cancels,
     quality: { invited: k(70), completed: answers, answers, doctors },
     support: {
       dialogs: now.dialogs, newPatients: Math.round(now.dialogs * 0.35), repeat: now.dialogs - Math.round(now.dialogs * 0.35),

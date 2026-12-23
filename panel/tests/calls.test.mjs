@@ -4,6 +4,7 @@ import { createDemoServer } from '../src/api/demo.js';
 import {
   copyText, dayLabel, filterRows, formatPhone, groupByDoctor, relativeDay, sharedPhones, shiftDay, summary, vanished,
 } from '../src/lib/calls.js';
+import { dayKey } from '../src/lib/time.js';
 
 const row = (visit, extra = {}) => ({
   visit, at: Date.parse('2026-12-08T10:00:00+02:00'), doctor: 'Тестова Ірина Петрівна', title: 'Консультація',
@@ -88,7 +89,7 @@ test('зниклі з розкладу: лише ті, кому ще не под
 test('демо: відмітка, чужа версія, колега на телефоні, лічильник у меню', async () => {
   const api = createDemoServer({ latency: 1 });
   const left = api.getState().callsLeft;
-  const tomorrow = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
+  const tomorrow = dayKey(Date.now() + 86_400_000); // день за Києвом, як у демо: після опівночі UTC ще показує вчорашній
   const { rows } = await api.callsDay(tomorrow);
   const free = rows.find((r) => r.kind === 'todo' && !r.calling);
   const { version } = await api.markCall(free.visit, { result: 'miss', seen: free.version });

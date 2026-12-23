@@ -11,6 +11,7 @@ from pydantic import BaseModel, ConfigDict, field_validator
 from app.clock import local_naive_to_utc
 
 ACTIVE_STATUSES = {"PLANNED", "CONFIRMED", "NOT_CONFIRMED", "BOOKING"}
+GONE_STATUSES = ("CANCELLED", "MOVED")  # візит не відбудеться в цей час
 
 STATUS_LABELS = {
     "PLANNED": "Заплановано",

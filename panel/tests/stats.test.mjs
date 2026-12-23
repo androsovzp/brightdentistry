@@ -78,8 +78,13 @@ test('демо: статистика лише головному, неправи
   assert.equal(year.bucket, 'week');
   assert.ok(year.trend.length <= 54);
 
+  const { cancels } = month;
+  assert.equal(cancels.reasons.reduce((a, r) => a + r.n, 0), cancels.withReason);
+  assert.ok(cancels.withReason <= cancels.cancelled && cancels.cancelled + cancels.moved < cancels.visits);
+
   const csv = toCsv(month);
   assert.ok(csv.startsWith('\uFEFFСтатистика Bright Dentistry;2026-11-23 – 2026-12-22'));
-  for (const part of ['Нові люди в боті;', 'Джерело;Тип;', 'Кнопка меню;', 'Лікар;Оцінок;', 'Працівник;Відповіді;']) assert.ok(csv.includes(part), part);
+  for (const part of ['Нові люди в боті;', 'Джерело;Тип;', 'Кнопка меню;', 'Лікар;Оцінок;', 'Причина скасування: Хвороба;', 'Лікар;Візитів у розкладі;', 'Працівник;Відповіді;']) assert.ok(csv.includes(part), part);
   assert.ok(!/undefined|NaN/.test(csv));
+  assert.ok(toCsv({ ...month, cancels: undefined }).includes('Лікар;Оцінок;')); // сервер ще без цього розділу
 });

@@ -198,6 +198,21 @@ export function toCsv(r) {
   row('Неявки з ботом', `${v.noShow.withBot.missed} з ${v.noShow.withBot.visits}`);
   row('Неявки без бота', `${v.noShow.withoutBot.missed} з ${v.noShow.withoutBot.visits}`);
   blank();
+  const c = r.cancels;
+  if (c) { // немає, лише поки сервер старіший за панель
+    row('Скасування й перенесення', 'Кількість');
+    row('Візитів у розкладі', c.visits);
+    row('Скасовано', c.cancelled);
+    row('Із них причину вказано', c.withReason);
+    c.reasons.forEach((m) => row(`Причина скасування: ${m.label}`, m.n));
+    row('Перенесено', c.moved);
+    row('Із них причину вказано', c.movedWithReason);
+    c.movedReasons.forEach((m) => row(`Причина перенесення: ${m.label}`, m.n));
+    blank();
+    row('Лікар', 'Візитів у розкладі', 'Скасовано', 'Перенесено');
+    c.doctors.forEach((d) => row(d.name, d.visits, d.cancelled, d.moved));
+    blank();
+  }
   row('Лікар', 'Оцінок', 'CSAT, %', 'NPS');
   r.quality.doctors.forEach((d) => row(d.name, d.n, num(d.csat), num(d.nps)));
   row('Анкет надіслано', r.quality.invited);

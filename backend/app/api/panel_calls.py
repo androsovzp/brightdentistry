@@ -14,7 +14,7 @@ from app.api.panel import COOKIE_PATH, current_staff_id, enabled, etagged, same_
 from app.clock import today_local
 from app.db.models import Staff
 from app.db.session import session_scope
-from app.services import calls, sync
+from app.services import calls, cancels, sync
 from app.tg.dispatcher import bot_or_none
 
 log = logging.getLogger("panel")
@@ -91,6 +91,29 @@ async def refresh(body: RefreshIn, me: Me) -> dict:
     if bot is None or (run is not None and not run.ok):
         raise HTTPException(status_code=409, detail="cards")
     return OK
+
+
+@router.get("/cancelled")
+async def cancelled_list(me: Me, days: int = cancels.LEFT_DAYS, if_none_match: Annotated[str, Header()] = "") -> Response:
+    if days not in cancels.PERIODS:
+        raise HTTPException(status_code=400, detail="period")
+    async with session_scope() as session:
+        rows, more = await cancels.rows(session, days)
+    return etagged({"days": days, "rows": rows, "more": more}, if_none_match)
+
+
+class ReasonIn(BaseModel):
+    reason: Annotated[str, StringConstraints(max_length=16)] | None
+    seen: int  # версія рядка на екрані
+    comment: Annotated[str, StringConstraints(strip_whitespace=True, max_length=500)] | None = None
+
+
+@router.post("/{visit_id}/reason", **post)
+async def reason(visit_id: VisitId, body: ReasonIn, me: Me) -> dict:
+    comment = body.comment if "comment" in body.model_fields_set else calls.UNSET
+    async with acting(me) as (session, staff):
+        row = await cancels.set_reason(session, visit_id, staff, body.reason, body.seen, comment)
+        return {"version": row.version}
 
 
 @router.get("/tasks")
