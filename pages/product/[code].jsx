@@ -12,6 +12,7 @@ import QuantityStepper from '@/components/ui/QuantityStepper';
 import { categoryHref } from '@/lib/categories';
 import { getProducts, getSimilar } from '@/lib/data';
 import { formatPrice } from '@/lib/format';
+import { ogImageHref } from '@/lib/ogImage';
 import { getProductCategories, productHref } from '@/lib/productUtils';
 import { SITE_URL } from '@/lib/site';
 import { useCart } from '@/lib/store';
@@ -28,7 +29,7 @@ export function getStaticPaths() {
 
 export function getStaticProps({ params }) {
   const product = getProducts().find((p) => String(p.code) === params.code);
-  return { props: { product, similar: getSimilar(product, SIMILAR) } };
+  return { props: { product, similar: getSimilar(product, SIMILAR), ogImage: ogImageHref(product) } };
 }
 
 function snippet(text) {
@@ -79,14 +80,14 @@ function BuyBox({ product }) {
   );
 }
 
-export default function ProductPage({ product, similar }) {
+export default function ProductPage({ product, similar, ogImage }) {
   const photos = [...new Set((product.images || []).filter(Boolean))];
   const images = photos.length ? photos : [product.image].filter(Boolean);
   const category = getProductCategories(product)[0];
 
   return (
     <>
-      <Seo title={product.title} description={snippet(product.description)} path={productHref(product)} image={images[0]} />
+      <Seo title={product.title} description={snippet(product.description)} path={productHref(product)} image={ogImage} />
       <Head>
         <script key="product" type="application/ld+json" dangerouslySetInnerHTML={{ __html: productSchema(product, images) }} />
       </Head>
