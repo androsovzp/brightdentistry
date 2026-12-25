@@ -3,7 +3,7 @@ import { AlertTriangle, FlaskConical, Globe, RefreshCw, UserMinus } from 'lucide
 import { Confirm, EmptyState } from '../components/ui.jsx';
 import { stamp } from '../lib/audit.js';
 import { useLoad } from '../lib/hooks.js';
-import { about, done, effect, isMailing, LABEL, question, TEST_MODE } from '../lib/settings.js';
+import { about, done, effect, isMailing, LABEL, question, TEST_MODE, testersNote } from '../lib/settings.js';
 
 // #/settings — ті самі перемикачі, що в боті («⚙️ Налаштування»), з поясненням, кому тепер писатиме бот
 export function SettingsScreen({ api, notify, now }) {
@@ -136,7 +136,7 @@ function Testers({ data, onRemove }) {
     <section className="grid gap-2">
       <h2 className="text-body-strong">Тестувальники{data.testers.length > 0 && <span className="ml-1.5 text-ink-muted">{data.testers.length}</span>}</h2>
       <p className="text-small text-ink-soft">
-        {data.testMode.on ? 'Зараз лише ці люди отримують нагадування й анкети.' : 'Бот відкрито для всіх, тож зараз список не діє. Він знадобиться, якщо повернути тестовий режим.'}
+        {testersNote(data)}
         {' '}Щоб додати людину, відкрийте її картку в розділі <a className="font-bold text-pink-800 hover:underline" href="#/patients">«Пацієнти»</a> і натисніть «Додати в тест». За Telegram ID — у боті.
       </p>
       {data.testers.length === 0 ? (
