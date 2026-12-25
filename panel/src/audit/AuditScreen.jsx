@@ -1,30 +1,12 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { AlertTriangle, ChevronLeft, ChevronRight, LogOut, RefreshCw } from 'lucide-react';
 import { Confirm, EmptyState } from '../components/ui.jsx';
+import { useLoad } from '../lib/hooks.js';
 import {
   describe, KINDS, pageCount, PERIODS, periodOf, stamp, subject,
 } from '../lib/audit.js';
 
 const ROLE = { admin: 'адміністратор', head: 'головний адміністратор' };
-
-// Завантаження з повтором: попередні дані лишаються на екрані, поки йде новий запит
-function useLoad(load) {
-  const [state, setState] = useState({ data: null, error: null, loading: true });
-  const latest = useRef(0);
-  const run = useCallback(async () => {
-    latest.current += 1;
-    const mine = latest.current;
-    setState((s) => ({ ...s, loading: true }));
-    try {
-      const data = await load();
-      if (mine === latest.current) setState({ data, error: null, loading: false });
-    } catch (error) {
-      if (mine === latest.current) setState((s) => ({ ...s, error, loading: false }));
-    }
-  }, [load]);
-  useEffect(() => { run(); }, [run]);
-  return [state, run];
-}
 
 // #/audit — 7 днів, #/audit/1|30|90. Лише для головного адміністратора
 export function AuditScreen({ api, route, navigate, notify, now }) {
@@ -162,7 +144,7 @@ export function AuditScreen({ api, route, navigate, notify, now }) {
               <button type="button" className="btn-secondary btn-xs" disabled={data.page + 1 >= pages} onClick={() => setPage(data.page + 1)}>Старіші<ChevronRight size={16} aria-hidden="true" /></button>
             </div>
           )}
-          <p className="text-micro font-medium text-ink-muted">Лише вебпанель: дії в боті сюди не потрапляють. Без змісту — видно, хто й коли відкрив картку чи додав нотатку, але не що в ній написано. Перегляди розділів зберігаються 400 днів, решта записів — без обмеження.</p>
+          <p className="text-micro font-medium text-ink-muted">Лише вебпанель: з бота сюди потрапляють тільки зміни налаштувань. Без змісту — видно, хто й коли відкрив картку чи додав нотатку, але не що в ній написано. Перегляди розділів зберігаються 400 днів, решта записів — без обмеження.</p>
         </section>
       </div>
       {ending && (

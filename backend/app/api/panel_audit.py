@@ -17,7 +17,7 @@ Head = Annotated[int, Depends(head_id)]
 
 @router.get("")
 async def journal(me: Head, days: Annotated[int, Query()] = 7, staff: int | None = None,
-                  kind: Annotated[Literal["", "access", "views", "patients"], Query()] = "",
+                  kind: Annotated[Literal["", "access", "views", "patients", "settings"], Query()] = "",
                   page: Annotated[int, Query(ge=0, le=1000)] = 0, if_none_match: Annotated[str, Header()] = "") -> Response:
     if days not in panel_audit.PERIODS:
         raise HTTPException(status_code=400, detail="period")

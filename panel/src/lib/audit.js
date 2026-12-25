@@ -1,6 +1,7 @@
 // «Журнал доступу»: хто входив, з якого пристрою, які розділи відкривав, чиї картки дивився чи змінював.
 // Записи — з журналу подій бекенда (services/panel_audit.py). Лише для головного адміністратора.
 
+import { LABEL, TEST_MODE } from './settings.js';
 import { formatMoment, formatTime } from './time.js';
 
 export const PAGE_SIZE = 50; // як на сервері
@@ -11,12 +12,12 @@ export const PERIODS = [
   { days: 90, key: '90', label: '90 днів' },
 ];
 export const periodOf = (key) => PERIODS.find((p) => p.key === key) || PERIODS[1];
-export const KINDS = [['', 'Усе'], ['access', 'Входи'], ['views', 'Розділи'], ['patients', 'Картки пацієнтів']];
+export const KINDS = [['', 'Усе'], ['access', 'Входи'], ['views', 'Розділи'], ['patients', 'Картки пацієнтів'], ['settings', 'Налаштування']];
 
 // Назви розділів — як у меню (components/Shell.jsx)
 export const SECTION_LABEL = {
   dialogs: 'Діалоги', calls: 'Дзвінки', patients: 'Пацієнти', surveys: 'Анкети', stats: 'Статистика', sources: 'Джерела',
-  texts: 'Тексти бота', orders: 'Замовлення', audit: 'Журнал доступу',
+  texts: 'Тексти бота', orders: 'Замовлення', audit: 'Журнал доступу', settings: 'Налаштування',
 };
 
 // № — номер запиту на прив'язку, якщо дія з ним
@@ -42,11 +43,22 @@ export function describe(row) {
     const text = PATIENT_ACTION[row.action];
     return text ? text(row.request ? ` №${row.request}` : '') : 'Дія з карткою';
   }
+  const via = row.via === 'bot' ? ' · у боті' : '';
+  if (row.event === 'settings.change') {
+    if (row.key === TEST_MODE) return `${row.on ? 'Увімкнено тестовий режим' : 'Бот відкрито для всіх пацієнтів'}${via}`;
+    return `${row.on ? 'Увімкнено' : 'Вимкнено'}: ${LABEL[row.key] || row.key}${via}`;
+  }
+  if (row.event === 'settings.tester') {
+    // Ім'я з картки покаже сусідня колонка; без картки — ім'я з Telegram
+    const who = row.patientId ? '' : `: ${row.target || 'людина, яка ще не запускала бота'}`;
+    return `${row.on ? 'Додано в тестувальники' : 'Прибрано з тестувальників'}${who}${via}`;
+  }
   return row.event;
 }
 
 // Про кого запис: картка, людина без картки, картки вже немає або ні про кого
 export function subject(row) {
+  if (row.event === 'settings.tester' && row.patientId) return { kind: 'card', id: row.patientId, name: row.patient };
   if (row.event !== 'patient') return null;
   if (row.patientId) return { kind: 'card', id: row.patientId, name: row.patient };
   if (row.tgOnly) return { kind: 'tg', name: 'людина з Telegram без картки' };

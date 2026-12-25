@@ -26,7 +26,7 @@ from app.db.models import (
     Tag,
     TgUser,
 )
-from app.services import consents, linking, patients, visits
+from app.services import app_settings, consents, linking, patients, visits
 from app.services.cliniccards.schemas import STATUS_LABELS
 from app.services.notify import send_to_patient
 from app.services.panel_state import _ms, _phone
@@ -137,6 +137,7 @@ async def card(session: AsyncSession, pid: str, me: Staff) -> dict[str, Any]:
         "preferred": {"channel": pref.preferred_channel if pref else None, "time": pref.preferred_time if pref else None},
         "notes": await _notes(session, pid, me),
         "visits": await _visits(session, pid),
+        **await _reach(session, [link.tg_user_id for link, _ in links], linked=bool(links)),
     }
 
 
@@ -152,7 +153,14 @@ async def _tg_card(session: AsyncSession, pid: str) -> dict[str, Any]:
         "chats": [{"name": u.display_name, "username": f"@{u.username}" if u.username else None,
                    "relation": None, "blocked": u.blocked_at is not None, "dialogId": dialog}],
         "openRequest": (req.id if (req := await linking.open_request(session, tg_id)) else None),
+        **await _reach(session, [tg_id], linked=False),
     }
+
+
+async def _reach(session: AsyncSession, tg_ids: list[int], linked: bool) -> dict[str, Any]:
+    """Чому не прийде автоматичне нагадування і чи людина в тесті."""
+    r = await app_settings.reach(session, tg_ids, linked)
+    return {"reminders": r.reasons, "tester": r.tester}
 
 
 async def _notes(session: AsyncSession, pid: str, me: Staff) -> list[dict]:

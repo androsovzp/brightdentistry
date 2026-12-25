@@ -167,3 +167,22 @@ export function useOutbox(send) {
 
   return { pending, errors, setError, enqueue, cancel };
 }
+
+// Завантаження з повтором: попередні дані лишаються на екрані, поки йде новий запит
+export function useLoad(load) {
+  const [state, setState] = useState({ data: null, error: null, loading: true });
+  const latest = useRef(0);
+  const run = useCallback(async () => {
+    latest.current += 1;
+    const mine = latest.current;
+    setState((s) => ({ ...s, loading: true }));
+    try {
+      const data = await load();
+      if (mine === latest.current) setState({ data, error: null, loading: false });
+    } catch (error) {
+      if (mine === latest.current) setState((s) => ({ ...s, error, loading: false }));
+    }
+  }, [load]);
+  useEffect(() => { run(); }, [run]);
+  return [state, run];
+}

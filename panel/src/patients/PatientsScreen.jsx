@@ -1,9 +1,11 @@
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useState } from 'react';
 import {
-  AlertTriangle, ArrowLeft, Check, ChevronLeft, ChevronRight, Copy, Link2, MessageCircle, Phone, Plus, RefreshCw, Search, Trash2, X,
+  AlertTriangle, ArrowLeft, Check, ChevronLeft, ChevronRight, Copy, FlaskConical, Link2, MessageCircle, Phone, Plus, RefreshCw, Search, Settings, Trash2, X,
 } from 'lucide-react';
 import { Confirm, EmptyState, Modal, ReminderBadge } from '../components/ui.jsx';
+import { useLoad } from '../lib/hooks.js';
 import { plural } from '../lib/plural.js';
+import { reminderReasons, TESTER_NOTE, testerAction } from '../lib/settings.js';
 import {
   CHANNEL_LABEL, CHANNELS, dialogOf, formatBirthday, NOTE_MAX, pageCount, reach, RELATION, requestHint, sameTag, TAG_MAX, tagError,
   TIME_MAX, viewOf, visitDate,
@@ -12,25 +14,6 @@ import { formatMoment } from '../lib/time.js';
 
 const tel = (phone) => `tel:${phone.replace(/\s/g, '')}`;
 const copy = (text) => navigator.clipboard?.writeText(text) ?? Promise.reject(new Error('браузер не дає копіювати'));
-
-// Завантаження з повтором: попередні дані лишаються на екрані, поки йде новий запит
-function useLoad(load) {
-  const [state, setState] = useState({ data: null, error: null, loading: true });
-  const latest = useRef(0);
-  const run = useCallback(async () => {
-    latest.current += 1;
-    const mine = latest.current;
-    setState((s) => ({ ...s, loading: true }));
-    try {
-      const data = await load();
-      if (mine === latest.current) setState({ data, error: null, loading: false });
-    } catch (error) {
-      if (mine === latest.current) setState((s) => ({ ...s, error, loading: false }));
-    }
-  }, [load]);
-  useEffect(() => { run(); }, [run]);
-  return [state, run];
-}
 
 function Failed({ error, onRetry, title }) {
   return (
@@ -224,6 +207,7 @@ function CardView({ api, id, snap, navigate, notify, now }) {
       <div className="grid items-start gap-4 lg:grid-cols-2">
         <div className="grid gap-4">
           <Contacts p={p} notify={notify} />
+          <Reminders p={p} snap={snap} onTester={(on) => act(() => api.setTester(p.id, on), on ? 'Додано в тест' : 'Прибрано з тесту')} />
           {p.kind === 'card' && <Preferred key={`${p.preferred.channel}${p.preferred.time}`} p={p} onSave={(v) => act(() => api.setContact(p.id, v), 'Зручний зв\'язок збережено')} />}
           {p.kind === 'card' && <Tags p={p} head={snap.role === 'head'} onChange={(change, done) => act(() => api.setTag(p.id, change), done)} />}
         </div>
@@ -316,6 +300,32 @@ function Contacts({ p, notify }) {
             ))}
           </ul>
           {p.kind === 'card' && !p.chats.some((c) => c.dialogId) && p.canWrite && <p className="text-micro text-ink-muted">Написати першим поки можна в боті: картка пацієнта → «✍️ Написати».</p>}
+        </div>
+      )}
+    </Card>
+  );
+}
+
+// Чи надішле бот нагадування сам, а якщо ні — що саме заважає
+function Reminders({ p, snap, onTester }) {
+  const why = reminderReasons(p);
+  const tester = testerAction(p, { role: snap.role, testMode: snap.testMode });
+  const note = snap.testMode && TESTER_NOTE[p.tester];
+  return (
+    <Card title="Нагадування про візит">
+      {why.length === 0
+        ? <p className="flex items-center gap-1.5 text-small font-bold text-status-success"><Check size={16} aria-hidden="true" className="shrink-0" />Бот надішле нагадування сам</p>
+        : (
+          <div className="grid gap-1 text-small">
+            <p className="flex items-center gap-1.5 font-bold text-status-attention-ink"><AlertTriangle size={16} aria-hidden="true" className="shrink-0" />Бот не надішле нагадування сам</p>
+            <ul className="list-disc pl-6 text-ink-soft">{why.map((x) => <li key={x}>{x}</li>)}</ul>
+          </div>
+        )}
+      {note && <p className="text-micro text-ink-muted">{note}</p>}
+      {(tester || (snap.role === 'head' && p.reminders?.includes('auto_off'))) && (
+        <div className="flex flex-wrap gap-2">
+          {tester && <button type="button" className="btn-secondary btn-xs" onClick={() => onTester(tester.on)}><FlaskConical size={16} aria-hidden="true" />{tester.label}</button>}
+          {snap.role === 'head' && p.reminders?.includes('auto_off') && <a className="btn-secondary btn-xs" href="#/settings"><Settings size={16} aria-hidden="true" />Налаштування</a>}
         </div>
       )}
     </Card>

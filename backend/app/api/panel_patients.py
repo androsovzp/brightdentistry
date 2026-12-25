@@ -10,14 +10,16 @@ from pydantic import BaseModel, StringConstraints, model_validator
 
 from app.api.panel import COOKIE_PATH, current_staff_id, enabled, etagged, same_site
 from app.api.panel_sources import _bot_username
+from app.api.panel_stats import head_id
 from app.config import get_settings
 from app.db.models import Staff
 from app.db.session import session_scope
-from app.services import panel_audit
+from app.services import app_settings, panel_audit
 from app.services import panel_patients as pp
 from app.tg.dispatcher import bot_or_none
 
 Me = Annotated[int, Depends(current_staff_id)]
+Head = Annotated[int, Depends(head_id)]
 PatientId = Annotated[str, Path(max_length=32, pattern=r"^t?[\w-]+$")]
 router = APIRouter(prefix=f"{COOKIE_PATH}/patients", dependencies=[Depends(enabled)])
 post = {"dependencies": [Depends(same_site)]}
@@ -90,6 +92,21 @@ async def card(patient_id: PatientId, me: Me, if_none_match: Annotated[str, Head
 
 class NoteIn(BaseModel):
     text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=pp.NOTE_MAX)]
+
+
+class TesterIn(BaseModel):
+    on: bool
+
+
+@router.post("/{patient_id}/tester", **post)
+async def tester(patient_id: PatientId, body: TesterIn, me: Head) -> dict:
+    """Додати всі чати людини в тестувальники або прибрати їх. Запис у журналі робить сам список тестувальників."""
+    try:
+        async with session_scope() as session:
+            await app_settings.set_patient_tester(session, await session.get(Staff, me), patient_id, body.on)
+    except app_settings.Refused as e:
+        raise HTTPException(status_code=409, detail=str(e)) from None
+    return OK
 
 
 @router.post("/{patient_id}/notes", **post)

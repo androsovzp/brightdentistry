@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import {
   AlertTriangle, BarChart3, ClipboardList, FileText, FlaskConical, Keyboard, Link, Lock, Menu, MessageCircle,
-  LogOut, PanelLeftClose, PanelLeftOpen, Phone, RefreshCw, ShieldCheck, ShoppingBag, Users, WifiOff,
+  LogOut, PanelLeftClose, PanelLeftOpen, Phone, RefreshCw, Settings, ShieldCheck, ShoppingBag, Users, WifiOff,
 } from 'lucide-react';
 import logo from '../assets/logo.svg';
 import { plural } from '../lib/plural.js';
@@ -20,6 +20,7 @@ export const SECTIONS = [
   { id: 'texts', label: 'Тексти бота', icon: FileText, access: 'texts' },
   { id: 'orders', label: 'Замовлення', icon: ShoppingBag },
   { id: 'audit', label: 'Журнал доступу', icon: ShieldCheck, access: 'head' },
+  { id: 'settings', label: 'Налаштування', icon: Settings, access: 'head' },
 ];
 const MOBILE = SECTIONS.slice(0, 4);
 

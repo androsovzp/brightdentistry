@@ -496,6 +496,7 @@ export function buildAudit(now) {
   add(2 * MIN, 1, 'patient', { action: 'open', patientId: 'p5' });
   add(4 * MIN, 1, 'patient', { action: 'note', patientId: 'p5' });
   add(6 * MIN, 1, 'view', { section: 'patients' });
+  add(25 * MIN, 4, 'settings.tester', { on: true, via: 'panel', patientId: 'p8' });
   add(30 * MIN, 2, 'patient', { action: 'link', patientId: 'p3', request: 7 });
   add(32 * MIN, 2, 'view', { section: 'patients' });
   add(41 * MIN, 2, 'patient', { action: 'open', tgOnly: true });
@@ -510,12 +511,31 @@ export function buildAudit(now) {
   add(DAY + 3 * HOUR, 3, 'patient', { action: 'open', patientId: 'p12' });
   add(DAY + 4 * HOUR, 3, 'logout');
   add(DAY + 9 * HOUR, 3, 'login', { device: 'Firefox · Linux' });
+  add(2 * DAY, 4, 'settings.change', { key: 'auto_reminders_enabled', on: true, via: 'bot' });
   add(3 * DAY, 5, 'patient', { action: 'open', patientId: 'p20' });
   add(3 * DAY + HOUR, 5, 'login', { device: 'Chrome · Android' });
   add(12 * DAY, 1, 'patient', { action: 'invite', patientId: 'p9' });
   add(40 * DAY, 2, 'patient', { action: 'contact', patientId: 'p30' });
   return { sessions, rows };
 }
+
+// ── Налаштування ───────────────────────────────────────────
+// Тестовий режим живе в стані демо (testMode): його ж показує смуга вгорі. testers — чати, id — як у чатах карток
+export const buildSettings = (now) => ({
+  flags: {
+    auto_reminders_enabled: { on: true, changedAt: now - 2 * DAY, changedBy: 'Олена Шаблонна' },
+    surveys_enabled: { on: true, changedAt: now - 9 * DAY, changedBy: 'Олена Шаблонна' },
+    cliniccards_write_enabled: { on: false, changedAt: null, changedBy: null },
+    phone_autoconfirm_single: { on: false, changedAt: null, changedBy: null },
+    cabinet_public: { on: false, changedAt: null, changedBy: null },
+  },
+  testModeChange: { changedAt: now - 20 * DAY, changedBy: 'Олена Шаблонна' },
+  testers: [
+    { tgId: 7001, source: 'bot' }, { tgId: 7008, source: 'bot' }, { tgId: 9001, source: 'bot' },
+    { tgId: 9100, source: 'render', name: 'Олена', username: '@olena_demo', staff: true },
+    { tgId: 9101, source: 'bot', name: null },
+  ],
+});
 
 // ── Тексти бота ────────────────────────────────────────────
 // Частина справжніх текстів бота (tg/texts.py) — вони й так публічні. Приклади підстановок — вигадані.

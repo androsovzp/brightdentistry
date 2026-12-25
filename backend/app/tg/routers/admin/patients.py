@@ -21,7 +21,7 @@ from app.db.models import (
     Tag,
     TgUser,
 )
-from app.services import consents, linking, patients, runtime, support, visits
+from app.services import app_settings, consents, linking, patients, runtime, support, visits
 from app.services.cliniccards.schemas import STATUS_LABELS
 from app.services.notify import send_to_patient
 from app.services.reminders import reminder_summary
@@ -181,14 +181,12 @@ async def toggle_tester(cb: CallbackQuery, callback_data: PatCb, session: AsyncS
     if not tg_ids:
         await cb.answer("Пацієнт ще не підключив бота", show_alert=True)
         return
+    card_id = None if pid.startswith("t") else pid
     if all(t in runtime.testers() for t in tg_ids):
-        removable = [t for t in tg_ids if t in runtime.bot_testers()]
-        for t in removable:
-            await runtime.remove_tester(session, t, staff.tg_user_id)
+        removable = await app_settings.set_testers(session, staff, tg_ids, False, "bot", patient_id=card_id)
         note = "🧪 Прибрано з тесту" if removable else "Цей тестувальник заданий у Render — прибрати можна лише там"
     else:
-        for t in tg_ids:
-            await runtime.add_tester(session, t, staff.tg_user_id)
+        await app_settings.set_testers(session, staff, tg_ids, True, "bot", patient_id=card_id)
         note = "🧪 Додано в тест: тепер бот надсилатиме цьому пацієнту нагадування й анкети"
     await cb.answer()
     await render_card(cb, session, pid, note=note, staff=staff)

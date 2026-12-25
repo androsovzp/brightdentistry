@@ -8,6 +8,7 @@ import { CallsScreen } from './calls/CallsScreen.jsx';
 import { DialogsScreen } from './dialogs/DialogsScreen.jsx';
 import { OrdersScreen } from './orders/OrdersScreen.jsx';
 import { PatientsScreen } from './patients/PatientsScreen.jsx';
+import { SettingsScreen } from './settings/SettingsScreen.jsx';
 import { SourcesScreen } from './sources/SourcesScreen.jsx';
 import { StatsScreen } from './stats/StatsScreen.jsx';
 import { SurveysScreen } from './surveys/SurveysScreen.jsx';
@@ -111,6 +112,8 @@ export default function App({ api, onLogout }) {
               <SurveysScreen api={api} route={route} navigate={navigate} now={now} />
             ) : section.id === 'audit' && allowed ? (
               <AuditScreen api={api} route={route} navigate={navigate} notify={setToast} now={now} />
+            ) : section.id === 'settings' && allowed ? (
+              <SettingsScreen api={api} notify={setToast} now={now} />
             ) : section.id === 'texts' && allowed ? (
               <TextsScreen api={api} route={route} navigate={navigate} notify={setToast} narrow={narrow} wide={wide} />
             ) : section.id === 'orders' ? (
