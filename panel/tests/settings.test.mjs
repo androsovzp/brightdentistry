@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createDemoServer } from '../src/api/demo.js';
 import { describe, subject } from '../src/lib/audit.js';
-import { about, done, effect, LABEL, question, reminderReasons, TEST_MODE, testerAction } from '../src/lib/settings.js';
+import { about, done, effect, LABEL, question, reminderReasons, TEST_MODE, testerAction, testersNote } from '../src/lib/settings.js';
 
 const KEYS = ['auto_reminders_enabled', 'surveys_enabled', 'cliniccards_write_enabled', 'phone_autoconfirm_single', 'cabinet_public'];
 const data = (test, { on = false, confirm = true, testers = 2, blocked = false } = {}) => ({
@@ -16,6 +16,9 @@ test('кому пише бот — видно без натискання', () =
   assert.match(effect(key, true, data(true)), /карткою: 2\u00A0людини/);
   assert.match(effect(key, true, data(true, { testers: 0 })), /ніхто не отримує: діє тестовий режим/);
   assert.match(effect(key, true, data(true, { blocked: true })), /ніхто не отримує/);
+  assert.match(testersNote(data(true)), /не отримують і ці люди/);
+  assert.match(testersNote(data(true, { on: true })), /отримують лише ці люди/);
+  assert.match(testersNote(data(false)), /список не діє/);
   assert.match(effect(key, true, data(false)), /усі, хто підключив картку: 21\u00A0картка/);
 });
 
