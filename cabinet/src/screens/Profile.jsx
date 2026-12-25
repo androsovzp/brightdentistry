@@ -7,7 +7,7 @@ import { tel } from '../lib/clinic.js';
 import { go, useAction, useLive } from '../lib/hooks.js';
 import { genitive } from '../lib/names.js';
 import { date } from '../lib/time.js';
-import { AdultNote } from './Home.jsx';
+import { ClosedNote } from './Home.jsx';
 
 const CONSENTS = [
   ['service', 'Сервісні повідомлення', 'Нагадування про візити й відповіді Відділу турботи в Telegram.'],
@@ -72,7 +72,7 @@ export function Profile({ onLogout }) {
           <section className="cab-block">
             <h2 className="cab-h2">Картки родини</h2>
             <PersonList cards={data.cards} current={card.id} onPick={(id) => { setCard(id); go('home'); }} />
-            {closed.map((c) => <AdultNote key={c.id} card={c} />)}
+            {closed.map((c) => <ClosedNote key={c.id} card={c} />)}
           </section>
           {!card.closed && <CardData card={card} />}
         </div>

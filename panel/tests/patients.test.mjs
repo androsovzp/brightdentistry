@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createDemoServer } from '../src/api/demo.js';
+import { cabinetRow } from '../src/lib/cabinet.js';
 import {
   dialogOf, formatBirthday, pageCount, PAGE_SIZE, reach, requestHint, sameTag, tagError, viewOf, visitDate,
 } from '../src/lib/patients.js';
@@ -125,4 +126,31 @@ test('демо: запити на прив’язку, лічильник, ті 
   await api.closeRequest(none.id, 'rejected');
   assert.equal(api.getState().linkRequests, 0);
   assert.deepEqual((await api.linkRequests()).requests, []);
+});
+
+test('кабінет: стан кожної людини словами', () => {
+  const now = Date.parse('2026-12-25T12:00:00Z');
+  const chat = (cabinet, relation = 'self') => ({ name: 'Марія', relation, cabinet: { chat: 1, allowed: true, reason: null, seenAt: null, devices: 0, closedAt: null, closedBy: null, ...cabinet } });
+  assert.equal(cabinetRow({ name: 'Марія', cabinet: null }, now), null); // кабінет не підключено
+  const open = cabinetRow(chat({ seenAt: now - 3_600_000, devices: 2 }, 'guardian'), now);
+  assert.equal(open.who, 'Марія (опікун)');
+  assert.deepEqual(open.lines, ['Востаннє в кабінеті: 13:00 · вхід діє: 2\u00A0пристрої']);
+  assert.equal(open.action.open, false);
+  assert.match(cabinetRow(chat({ allowed: false }), now).lines[1], /лише працівникам і тестувальникам/);
+  const closed = cabinetRow(chat({ reason: 'clinic', closedAt: now, closedBy: 'Ганна Тестова' }), now);
+  assert.equal(closed.lines[1], 'Доступ закрито: 14:00 · Ганна Тестова');
+  assert.equal(closed.action.open, true);
+  assert.equal(cabinetRow(chat({ reason: 'adult' }), now).action, null); // 18 років: команда цього не змінює
+});
+
+test('демо: закрити й відкрити доступ одному з двох опікунів', async () => {
+  const api = createDemoServer({ latency: 0 });
+  const [mom, dad] = (await api.patient('p10')).chats;
+  await api.setCabinet('p10', mom.cabinet.chat, false);
+  const after = (await api.patient('p10')).chats;
+  assert.deepEqual(after.map((c) => c.cabinet.reason), ['clinic', null]);
+  assert.equal(after[1].name, dad.name);
+  await api.setCabinet('p10', mom.cabinet.chat, true);
+  assert.equal((await api.patient('p10')).chats[0].cabinet.reason, null);
+  await assert.rejects(() => api.setCabinet('p11', mom.cabinet.chat, false), { status: 404 });
 });

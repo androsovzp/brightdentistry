@@ -26,7 +26,7 @@ from app.db.models import (
     Tag,
     TgUser,
 )
-from app.services import app_settings, consents, linking, patients, visits
+from app.services import app_settings, consents, linking, panel_cabinet, patients, visits
 from app.services.cliniccards.schemas import STATUS_LABELS
 from app.services.notify import send_to_patient
 from app.services.panel_state import _ms, _phone
@@ -120,9 +120,10 @@ async def card(session: AsyncSession, pid: str, me: Staff) -> dict[str, Any]:
         select(PatientLink, TgUser).join(TgUser, TgUser.tg_user_id == PatientLink.tg_user_id, isouter=True)
         .where(PatientLink.patient_id == pid, PatientLink.status == "confirmed").order_by(PatientLink.id))).tuples().all()
     dialogs = await _dialogs(session, [link.tg_user_id for link, _ in links])
+    seen = await panel_cabinet.access(session, p, [link for link, _ in links])
     chats = [{"name": u.display_name if u else "Без імені",
               "username": f"@{u.username}" if u and u.username else None, "relation": link.relation,
-              "blocked": bool(u and u.blocked_at), "dialogId": dialogs.get(link.tg_user_id)} for link, u in links]
+              "blocked": bool(u and u.blocked_at), "dialogId": dialogs.get(link.tg_user_id), "cabinet": seen.get(link.id)} for link, u in links]
     service = marketing = False
     for link, _ in links:
         service = service or await consents.has(session, link.tg_user_id, "service")

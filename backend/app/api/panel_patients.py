@@ -14,7 +14,7 @@ from app.api.panel_stats import head_id
 from app.config import get_settings
 from app.db.models import Staff
 from app.db.session import session_scope
-from app.services import app_settings, panel_audit
+from app.services import app_settings, panel_audit, panel_cabinet
 from app.services import panel_patients as pp
 from app.tg.dispatcher import bot_or_none
 
@@ -24,7 +24,7 @@ PatientId = Annotated[str, Path(max_length=32, pattern=r"^t?[\w-]+$")]
 router = APIRouter(prefix=f"{COOKIE_PATH}/patients", dependencies=[Depends(enabled)])
 post = {"dependencies": [Depends(same_site)]}
 OK = {"ok": True}
-NOT_FOUND = {"patient", "request", "note", "tag"}
+NOT_FOUND = {"patient", "request", "note", "tag", "chat"}
 
 
 @asynccontextmanager
@@ -106,6 +106,20 @@ async def tester(patient_id: PatientId, body: TesterIn, me: Head) -> dict:
             await app_settings.set_patient_tester(session, await session.get(Staff, me), patient_id, body.on)
     except app_settings.Refused as e:
         raise HTTPException(status_code=409, detail=str(e)) from None
+    return OK
+
+
+class CabinetIn(BaseModel):
+    chat: int
+    open: bool
+
+
+@router.post("/{patient_id}/cabinet", **post)
+async def cabinet_access(patient_id: PatientId, body: CabinetIn, me: Me) -> dict:
+    """Закрити одній людині цю картку в кабінеті або відкрити знову. Діє з її наступного запиту."""
+    async with acting(me) as (session, staff):
+        if not await panel_cabinet.set_access(session, patient_id, body.chat, body.open, staff):
+            raise pp.Refused("chat")
     return OK
 
 

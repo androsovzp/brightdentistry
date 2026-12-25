@@ -51,7 +51,7 @@ def card_json(c: Card) -> dict[str, Any]:
     out: dict[str, Any] = {
         "id": c.id, "name": f"{p.firstname} {p.lastname}".strip() if p else "Картка", "first": p.firstname if p else "",
         "initials": "".join(x[:1] for x in (p.firstname, p.lastname)).upper() if p else "",
-        "child": c.child, "age": cabinet.age(p.birthday) if p and c.child else None, "closed": c.closed}
+        "child": c.child, "age": cabinet.age(p.birthday) if p and c.child else None, "closed": c.closed, "reason": c.reason}
     if c.closed or p is None:
         return out
     return out | {"code": p.code, "phone": phone_text(p.phone), "birthday": born.strftime("%d.%m.%Y") if born else None,

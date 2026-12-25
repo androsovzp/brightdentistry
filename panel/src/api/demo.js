@@ -413,6 +413,18 @@ export function createDemoServer({ now = () => Date.now(), latency = 600 } = {})
       people = people.map((x) => (x === p ? { ...x, preferred: { channel: channel || null, time: time?.trim() || null } } : x));
       return { ok: true };
     },
+    async setCabinet(id, chat, open) {
+      guard();
+      await wait();
+      const p = people.find((x) => x.id === id);
+      const c = p?.chats.find((x) => x.cabinet.chat === chat);
+      if (!c) throw new ApiError(404, 'chat');
+      const closed = open ? { reason: null, closedAt: null, closedBy: null }
+        : { reason: 'clinic', closedAt: now(), closedBy: STAFF.find((x) => x.id === state.meId).name };
+      people = people.map((x) => (x === p ? { ...x, chats: x.chats.map((y) => (y === c ? { ...y, cabinet: { ...y.cabinet, ...closed } } : y)) } : x));
+      logged('patient', { action: open ? 'cabinet_open' : 'cabinet_close', patientId: id });
+      return { ok: true };
+    },
     async invite(id) {
       guard();
       await wait();
