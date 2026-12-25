@@ -43,6 +43,11 @@ const REASON = {
   edited: 'цей текст щойно змінив колега',
   text: 'такого тексту в боті немає',
   order: 'замовлення не знайдено',
+  confirm: 'налаштування щойно змінив колега, перевірте ще раз',
+  flag: 'такого перемикача немає',
+  tester: 'цю людину вже прибрали з тесту',
+  render: 'цю людину додано на сервері (Render), тут прибрати не можна',
+  not_linked: 'людина ще не підключила бота',
 };
 
 export class ApiError extends Error {
@@ -296,6 +301,13 @@ export function createServer(me, { onAuthLost = () => {} } = {}) {
     feedback: (page = 0) => cached(`/surveys/feedback?page=${page}`),
     audit: ({ days = 7, staff = null, kind = '', page = 0 } = {}) => cached(`/audit?${new URLSearchParams({ days, kind, page, ...(staff ? { staff } : {}) })}`),
     endSession: (id) => send(`/audit/sessions/${id}/end`),
+    // Перемикачі бота й тестувальники. Відповідь — overview() у backend/app/services/app_settings.py
+    settings: () => cached('/settings'),
+    // confirm: true — людина погодилася у вікні «Точно?»; без згоди сервер відмовить (409 confirm)
+    setFlag: (key, on, confirm = false) => send(`/settings/flags/${encodeURIComponent(key)}`, { on, confirm }),
+    removeTester: (ref) => send(`/settings/testers/${ref}/remove`),
+    // Усі чати картки одразу: в тестувальники чи з них
+    setTester: (id, on) => send(`/patients/${encodeURIComponent(id)}/tester`, { on }),
     orders: ({ days = 7, q = '', delivery = '', page = 0 } = {}) => cached(`/orders?${new URLSearchParams({ days, q, delivery, page })}`),
     order: (id) => cached(`/orders/${id}`),
     texts: () => cached('/texts'),

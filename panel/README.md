@@ -2,7 +2,7 @@
 
 Окремий вебзастосунок для адміністраторів бота. Магазин і бот від нього не залежать.
 
-**Стан:** усі розділи меню працюють зі справжніми даними бота: вхід через Telegram, «Діалоги», «Дзвінки», «Пацієнти», «Анкети», «Статистика», «Джерела», «Тексти бота», «Замовлення» (порожньо до переходу магазину на нового бота) і «Журнал доступу». Що вміє панель, описано для користувачів у [docs/panel.md](../docs/panel.md). Розміщення описане в `render.yaml`; як його ввімкнути — у [backend/README.md](../backend/README.md#панель-команди).
+**Стан:** усі розділи меню працюють зі справжніми даними бота: вхід через Telegram, «Діалоги», «Дзвінки», «Пацієнти», «Анкети», «Статистика», «Джерела», «Тексти бота», «Замовлення» (порожньо до переходу магазину на нового бота), «Журнал доступу» і «Налаштування». Що вміє панель, описано для користувачів у [docs/panel.md](../docs/panel.md). Розміщення описане в `render.yaml`; як його ввімкнути — у [backend/README.md](../backend/README.md#панель-команди).
 
 ## Запуск
 
@@ -47,12 +47,13 @@ npm run build    # результат у panel/dist
 | `src/api/demo.js`, `demoData.js` | Демо-сервер у пам'яті та вигадані люди |
 | `src/lib/dialogs.js` | Правила: черги, сортування, статус у рядку, пошук |
 | `src/lib/time.js` | Час за Києвом: «чекає 25 хв», «вчора, 18:20» |
-| `src/lib/hooks.js` | Адреси, чернетки, відкладене надсилання з «Скасувати» |
+| `src/lib/hooks.js` | Адреси, завантаження з повтором (`useLoad`), чернетки, відкладене надсилання з «Скасувати» |
 | `src/components/` | Каркас, меню, бейджі, вікна, сповіщення |
 | `src/dialogs/` | Екран «Діалоги»: черга, розмова, вкладення, поле відповіді, картка |
 | `src/calls/`, `src/lib/calls.js` | Екран «Дзвінки»: кому дзвонити на день, результат дзвінка, завдання черги дзвінків; причини скасувань — `CancelsView.jsx`, `src/lib/cancels.js` |
 | `src/stats/`, `src/lib/stats.js` | Екран «Статистика»: період, головні числа з порівнянням, графік, розділи, CSV |
-| `src/audit/`, `src/lib/audit.js` | Екран «Журнал доступу»: чинні сеанси з «Завершити», записи про входи, розділи й картки пацієнтів |
+| `src/audit/`, `src/lib/audit.js` | Екран «Журнал доступу»: чинні сеанси з «Завершити», записи про входи, розділи, картки пацієнтів і налаштування |
+| `src/settings/`, `src/lib/settings.js` | Екран «Налаштування»: перемикачі бота з поясненням, кому він пише, і тестувальники; там само — причини, чому не прийде нагадування (для картки пацієнта) |
 | `src/surveys/`, `src/lib/surveys.js` | Екран «Анкети»: CSAT і NPS за період і лікарем, анкети з коментарями, загальні відгуки |
 | `src/patients/`, `src/lib/patients.js` | Екран «Пацієнти»: пошук, картка (нотатки, теги, зручний зв'язок, запрошення), запити на прив'язку |
 | `src/sources/`, `src/lib/sources.js` | Екран «Джерела»: мічені посилання з числами за період, копіювання, QR-коди, зміни для головного |
@@ -137,12 +138,13 @@ npm run build    # результат у panel/dist
 | `surveys({ days, doctor, only, page })` | Анкети після візиту: `{ summary, byDoctor, doctors, rows, total }`. `only` — `low` чи `comments`, звужує лише `rows` |
 | `feedback(page)` | Загальні відгуки, нові зверху |
 | `audit({ days, staff, kind, page })`, `endSession(id)` | «Журнал доступу» і завершення чужого сеансу. Лише головному адміністраторові |
+| `settings()`, `setFlag(key, on, confirm)`, `removeTester(ref)`, `setTester(id, on)` | «Налаштування»: `{ testMode, flags, testers, linked, due, … }`. `confirm` у перемикача — зміну треба перепитати; без згоди — помилка `confirm`. Лише головному адміністраторові |
 | `orders({ days, q, delivery, page })`, `order(id)` | Замовлення магазину: `{ rows, total, sum, ever }` за 7, 30 днів або весь час (`0`) і деталі з товарами. `ever` — 0, поки магазин не перейшов на нового бота |
 | `texts()`, `saveText(key, value, base)`, `resetText(key, base)` | «Тексти бота»: `{ groups, sample, texts }`; збереження й повернення стандартного повертають `{ text, telegram }`. `base` — текст, з якого почали правити: колега встиг змінити — помилка `edited`. Головному й працівникам із дозволом на тексти |
 | `linkRequests()`, `linkPatient(requestId, patient, relation)`, `closeRequest(requestId, result)` | Запити на прив'язку; лічильник відкритих — `linkRequests` у стані |
 | `qrUrl(id, kind, download)` | Адреса QR-коду: `svg` чи `png`. У демо — намальований візерунок із написом «Демо» |
 
-Бекенд: `backend/app/api/panel_dialogs.py`, `panel_calls.py`, `panel_stats.py`, `panel_sources.py`, `panel_patients.py`, `panel_surveys.py`, `panel_audit.py`, `panel_texts.py` і `panel_orders.py` (адреси), `services/stats.py` (обчислення статистики), `services/sources.py` (джерела й QR-коди), `services/panel_patients.py` (пацієнти й прив'язки), `services/panel_surveys.py` (анкети), `services/panel_audit.py` (журнал доступу), `services/panel_texts.py` і `services/texts_store.py` (тексти бота), `services/panel_orders.py` (замовлення), `services/panel_state.py` (знімок), `services/support.py` і `services/calls.py` (правила, спільні з ботом).
+Бекенд: `backend/app/api/panel_dialogs.py`, `panel_calls.py`, `panel_stats.py`, `panel_sources.py`, `panel_patients.py`, `panel_surveys.py`, `panel_audit.py`, `panel_texts.py`, `panel_settings.py` і `panel_orders.py` (адреси), `services/app_settings.py` (налаштування), `services/stats.py` (обчислення статистики), `services/sources.py` (джерела й QR-коди), `services/panel_patients.py` (пацієнти й прив'язки), `services/panel_surveys.py` (анкети), `services/panel_audit.py` (журнал доступу), `services/panel_texts.py` і `services/texts_store.py` (тексти бота), `services/panel_orders.py` (замовлення), `services/panel_state.py` (знімок), `services/support.py` і `services/calls.py` (правила, спільні з ботом).
 
 ## Правила, які легко зламати
 

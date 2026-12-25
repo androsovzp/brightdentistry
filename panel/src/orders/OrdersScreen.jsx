@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
   AlertTriangle, Check, ChevronLeft, ChevronRight, Clock, Copy, Info, Phone, RefreshCw, Search, ShoppingBag, X,
 } from 'lucide-react';
 import { EmptyState } from '../components/ui.jsx';
+import { useLoad } from '../lib/hooks.js';
 import { plural } from '../lib/plural.js';
 import {
   DELIVERY, DELIVERY_LABEL, money, pageCount, PAYMENT_LABEL, PERIODS, place, TELEGRAM, viewOf,
@@ -12,25 +13,6 @@ import { formatTime, formatVisit } from '../lib/time.js';
 const TG_ICON = { sent: Check, retrying: Clock, failed: X };
 const tel = (raw) => `tel:+${String(raw).replace(/\D/g, '').replace(/^0/, '380')}`;
 const longFmt = new Intl.DateTimeFormat('uk-UA', { timeZone: 'Europe/Kiev', day: 'numeric', month: 'long', year: 'numeric' });
-
-// Завантаження з повтором: попередні дані лишаються на екрані, поки йде новий запит
-function useLoad(load) {
-  const [state, setState] = useState({ data: null, error: null, loading: true });
-  const latest = useRef(0);
-  const run = useCallback(async () => {
-    latest.current += 1;
-    const mine = latest.current;
-    setState((s) => ({ ...s, loading: true }));
-    try {
-      const data = await load();
-      if (mine === latest.current) setState({ data, error: null, loading: false });
-    } catch (error) {
-      if (mine === latest.current) setState((s) => ({ ...s, error, loading: false }));
-    }
-  }, [load]);
-  useEffect(() => { run(); }, [run]);
-  return [state, run];
-}
 
 function Failed({ error, onRetry, title }) {
   return (

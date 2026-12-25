@@ -2,7 +2,7 @@
 // Екрани знають лише про методи нижче (перелік — у panel/README.md), тож замінити його на справжній можна без змін в екранах.
 import { ApiError, OfflineError } from './client.js';
 import {
-  buildAudit, buildCalls, buildCancels, buildDialogs, buildFeedback, buildLinkRequests, buildOrders, buildPatients, buildSources, buildStats, buildSurveys, buildTasks, buildTexts, buildTgOnly, DEMO_BOT, DEMO_TAGS,
+  buildAudit, buildCalls, buildCancels, buildDialogs, buildFeedback, buildLinkRequests, buildOrders, buildPatients, buildSettings, buildSources, buildStats, buildSurveys, buildTasks, buildTexts, buildTgOnly, DEMO_BOT, DEMO_TAGS,
   ME, nextId, SOURCES, sourceNumbers, STAFF,
 } from './demoData.js';
 import { PAGE_SIZE } from '../lib/patients.js';
@@ -10,6 +10,7 @@ import { rangeError } from '../lib/stats.js';
 import { isLow, PAGE_SIZE as SURVEY_PAGE, summarize } from '../lib/surveys.js';
 import { PAGE_SIZE as AUDIT_PAGE, PERIODS as AUDIT_PERIODS } from '../lib/audit.js';
 import { PAGE_SIZE as ORDER_PAGE } from '../lib/orders.js';
+import { TEST_MODE } from '../lib/settings.js';
 import { check as checkText } from '../lib/texts.js';
 import { dayKey } from '../lib/time.js';
 
@@ -61,6 +62,7 @@ export function createDemoServer({ now = () => Date.now(), latency = 600 } = {})
   let tags = [...DEMO_TAGS];
   let audit = buildAudit(now());
   let botTexts = buildTexts(now());
+  let settings = buildSettings(now());
   let shopOrders = buildOrders(now());
   const tomorrow = () => dayKey(now() + DAY_MS);
   const rowsOf = (key) => {
@@ -80,6 +82,29 @@ export function createDemoServer({ now = () => Date.now(), latency = 600 } = {})
     const next = { ...item, ...patch };
     botTexts = { ...botTexts, texts: botTexts.texts.map((t) => (t.key === item.key ? next : t)) };
     return next;
+  };
+  // Налаштування — як на сервері (services/app_settings.py)
+  const headOnly = () => { if (state.role !== 'head') throw new ApiError(403, 'head'); };
+  const needsConfirm = (key, on) => (['auto_reminders_enabled', 'surveys_enabled'].includes(key)
+    ? on && !state.testMode : key === TEST_MODE ? !on : on);
+  const logged = (event, extra) => { audit = { ...audit, rows: [{ id: nextId(), at: now(), staffId: state.meId, event, via: 'panel', ...extra }, ...audit.rows] }; };
+  const chatsOf = (id) => (id.startsWith('t') ? tgOnly.filter((u) => u.id === id).map(() => Number(id.slice(1)))
+    : (people.find((p) => p.id === id)?.chats || []).map((c) => c.tgId));
+  const isTester = (tgId) => settings.testers.some((t) => t.tgId === tgId);
+  // Чому не прийде нагадування і чи людина в тесті
+  const reachOf = (id, chats, service) => {
+    const ids = chatsOf(id);
+    const blockers = chats.map((c, i) => [
+      ...(state.testMode && !isTester(ids[i]) ? ['not_tester'] : []), ...(service ? [] : ['no_consent']), ...(c.blocked ? ['blocked'] : []),
+    ]);
+    const inside = settings.testers.filter((t) => ids.includes(t.tgId));
+    return {
+      reminders: [
+        ...(settings.flags.auto_reminders_enabled.on ? [] : ['auto_off']), ...(id.startsWith('t') || !ids.length ? ['not_linked'] : []),
+        ...(blockers.length && blockers.every((b) => b.length) ? [...new Set(blockers.flat())] : []),
+      ],
+      tester: !inside.length ? null : inside.length < ids.length ? 'some' : inside.some((t) => t.source === 'bot') ? 'bot' : 'render',
+    };
   };
   const callsLeft = () => rowsOf(tomorrow()).filter((r) => r.kind === 'todo').length;
   const cancelledSince = (days) => cancels.filter((r) => dayKey(Math.max(r.at, r.noticedAt || 0)) >= dayKey(now() - days * DAY_MS));
@@ -333,7 +358,7 @@ export function createDemoServer({ now = () => Date.now(), latency = 600 } = {})
       const u = tgOnly.find((x) => x.id === id);
       if (u) {
         return { ...u, telegram: true, linked: false, chats: [{ name: u.name, username: u.username, relation: null, blocked: !u.canWrite, dialogId: null }],
-          openRequest: requests.some((r) => r.id === u.openRequest) ? u.openRequest : null };
+          openRequest: requests.some((r) => r.id === u.openRequest) ? u.openRequest : null, ...reachOf(id, [{ blocked: !u.canWrite }], true) };
       }
       const p = people.find((x) => x.id === id);
       if (!p) throw new ApiError(404, 'patient');
@@ -341,6 +366,7 @@ export function createDemoServer({ now = () => Date.now(), latency = 600 } = {})
         ...p, telegram: p.chats.length > 0, linked: p.chats.length > 0, canWrite: p.chats.some((c) => !c.blocked),
         chats: p.chats.map(({ tgId, ...c }) => c), // Telegram ID, як і на сервері, панелі не віддаємо
         notes: p.notes.map(({ authorId, ...n }) => ({ ...n, mine: authorId === state.meId })), allTags: tags,
+        ...reachOf(id, p.chats, p.consents.service),
       };
     },
     async addNote(id, text) {
@@ -432,7 +458,7 @@ export function createDemoServer({ now = () => Date.now(), latency = 600 } = {})
       if (state.role !== 'head') throw new ApiError(403, 'head');
       if (!AUDIT_PERIODS.some((p) => p.days === days)) throw new ApiError(400, 'period');
       const from = dayKey(now() - (days - 1) * 86_400_000);
-      const kinds = { access: ['login', 'logout', 'revoke'], views: ['view'], patients: ['patient'] }[kind];
+      const kinds = { access: ['login', 'logout', 'revoke'], views: ['view'], patients: ['patient'], settings: ['settings.change', 'settings.tester'] }[kind];
       const rows = audit.rows.filter((r) => dayKey(r.at) >= from && (!staff || r.staffId === staff) && (!kinds || kinds.includes(r.event)));
       const person = (id) => STAFF.find((x) => x.id === id);
       return {
@@ -449,6 +475,65 @@ export function createDemoServer({ now = () => Date.now(), latency = 600 } = {})
           };
         }),
       };
+    },
+    async settings() {
+      guard();
+      await wait();
+      headOnly();
+      const linked = people.filter((p) => p.chats.length);
+      const soon = (list) => list.reduce((n, p) => n + p.visits.filter((v) => v.ahead && v.at - now() < 2 * DAY_MS && !v.reminder).length, 0);
+      const item = (key, on, { changedAt, changedBy }) => ({ key, on, confirm: needsConfirm(key, !on), changedAt, changedBy });
+      return {
+        testMode: item(TEST_MODE, state.testMode, settings.testModeChange),
+        flags: Object.entries(settings.flags).map(([key, f]) => item(key, f.on, f)),
+        testers: settings.testers.map((t) => {
+          const mine = linked.filter((p) => p.chats.some((c) => c.tgId === t.tgId));
+          const chat = mine[0]?.chats.find((c) => c.tgId === t.tgId) || tgOnly.find((u) => u.id === `t${t.tgId}`) || t;
+          return {
+            ref: `demo${t.tgId}`, name: chat.name || null, username: chat.username || null, blocked: Boolean(chat.blocked), staff: Boolean(t.staff),
+            patients: mine.map(({ id, name }) => ({ id, name })), source: t.source,
+          };
+        }),
+        linked: linked.length, due: { testers: soon(linked.filter((p) => p.chats.some((c) => isTester(c.tgId)))), everyone: soon(linked) },
+        leadHours: 48, sendFrom: '09:00', sendTo: '20:00',
+      };
+    },
+    async setFlag(key, on, confirm = false) {
+      guard();
+      await wait();
+      headOnly();
+      if (key !== TEST_MODE && !settings.flags[key]) throw new ApiError(404, 'flag');
+      if (needsConfirm(key, on) && !confirm) throw new ApiError(409, 'confirm');
+      if ((key === TEST_MODE ? state.testMode : settings.flags[key].on) === on) return { changed: false };
+      const change = { changedAt: now(), changedBy: STAFF.find((x) => x.id === state.meId).name };
+      if (key === TEST_MODE) settings = { ...settings, testModeChange: change };
+      else settings = { ...settings, flags: { ...settings.flags, [key]: { on, ...change } } };
+      logged('settings.change', { key, on });
+      if (key === TEST_MODE) set({ testMode: on });
+      return { changed: true };
+    },
+    async removeTester(ref) {
+      guard();
+      await wait();
+      headOnly();
+      const t = settings.testers.find((x) => `demo${x.tgId}` === ref);
+      if (!t) throw new ApiError(404, 'tester');
+      if (t.source === 'render') throw new ApiError(409, 'render');
+      settings = { ...settings, testers: settings.testers.filter((x) => x !== t) };
+      logged('settings.tester', { on: false, target: t.name });
+      return { ok: true };
+    },
+    async setTester(id, on) {
+      guard();
+      await wait();
+      headOnly();
+      const ids = chatsOf(id);
+      if (!ids.length) throw new ApiError(409, 'not_linked');
+      const rest = settings.testers.filter((t) => t.source === 'render' || !ids.includes(t.tgId));
+      const added = on ? ids.filter((x) => !rest.some((t) => t.tgId === x)).map((tgId) => ({ tgId, source: 'bot' })) : [];
+      settings = { ...settings, testers: [...rest, ...added] };
+      logged('settings.tester', { on, ...(id.startsWith('t') ? { target: tgOnly.find((u) => u.id === id).name } : { patientId: id }) });
+      return { ok: true };
     },
     async orders({ days = 7, q = '', delivery = '', page = 0 } = {}) {
       guard();
@@ -569,6 +654,7 @@ export function createDemoServer({ now = () => Date.now(), latency = 600 } = {})
         tags = [...DEMO_TAGS];
         audit = buildAudit(now());
         botTexts = buildTexts(now());
+        settings = buildSettings(now());
         shopOrders = buildOrders(now());
         set(initial());
       },

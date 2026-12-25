@@ -1,7 +1,9 @@
-"""«Журнал доступу» вебпанелі: хто входив, з якого пристрою, які розділи відкривав, чиї картки пацієнтів дивився чи змінював.
+"""«Журнал доступу» вебпанелі: хто входив, з якого пристрою, які розділи відкривав, чиї картки пацієнтів дивився чи змінював,
+які налаштування змінив.
 
-Записи — у журналі подій (services/events.py): panel.login, panel.logout, panel.revoke, panel.view, panel.patient.
-Без змісту: лише хто, коли й що саме зроблено. Дії в боті сюди не потрапляють — у бота окремої історії доступу немає.
+Записи — у журналі подій (services/events.py): panel.login, panel.logout, panel.revoke, panel.view, panel.patient,
+settings.change, settings.tester. Без змісту: лише хто, коли й що саме зроблено.
+З бота сюди потрапляють тільки зміни налаштувань — решти дій адмінки бота в журналі немає.
 """
 from __future__ import annotations
 
@@ -12,7 +14,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.clock import now_local, now_utc
-from app.db.models import CcPatient, Event, Staff
+from app.db.models import CcPatient, Event, Staff, TgUser
 from app.services import events, panel
 from app.services.panel_state import _ms
 
@@ -23,6 +25,7 @@ KINDS = {
     "access": ("panel.login", "panel.logout", "panel.revoke"),
     "views": ("panel.view",),
     "patients": ("panel.patient",),
+    "settings": ("settings.change", "settings.tester"),
 }
 ACTIONS = ("open", "note", "note_delete", "tag", "contact", "invite", "link", "close", "reject")
 
@@ -64,6 +67,8 @@ async def journal(session: AsyncSession, me: int, days: int, staff_id: int | Non
                                       .offset(page * PAGE).limit(PAGE)))
     patients = {p.patient_id: p.full_name for p in await session.scalars(
         select(CcPatient).where(CcPatient.patient_id.in_({e.patient_id for e in rows if e.patient_id})))}
+    testers = {u.tg_user_id: u.display_name for u in await session.scalars(
+        select(TgUser).where(TgUser.tg_user_id.in_({e.tg_user_id for e in rows if e.name == "settings.tester"})))}
     return {
         "days": days, "staffId": staff_id, "kind": kind, "page": page, "pageSize": PAGE, "total": total,
         "staff": sorted(({"id": i, "name": n, "role": r, "active": a} for i, (n, r, a) in names.items()), key=lambda x: x["name"]),
@@ -73,7 +78,8 @@ async def journal(session: AsyncSession, me: int, days: int, staff_id: int | Non
             "staff": names.get(e.staff_id, ("Невідомий працівник",))[0],
             "section": e.props.get("section"), "device": e.props.get("device"), "action": e.props.get("action"),
             "request": e.props.get("request"), "tgOnly": e.props.get("kind") == "tg",
-            "target": names[e.props["target"]][0] if e.props.get("target") in names else None,
+            "target": names[e.props["target"]][0] if e.props.get("target") in names else testers.get(e.tg_user_id),
+            "key": e.props.get("key"), "on": e.props.get("on"), "via": e.props.get("via"),
             "patientId": e.patient_id if e.patient_id in patients else None,
             "patient": patients.get(e.patient_id) if e.patient_id else None,
         } for e in rows],

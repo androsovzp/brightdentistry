@@ -9,7 +9,7 @@ from typing import Any, Literal
 from aiogram import Bot
 from aiogram.exceptions import TelegramAPIError, TelegramForbiddenError
 from aiogram.types import InlineKeyboardMarkup
-from sqlalchemy import true, update
+from sqlalchemy import ColumnElement, true, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.clock import now_utc
@@ -44,7 +44,7 @@ def pilot_blocked(tg_user_id: int) -> str | None:
     return None
 
 
-def pilot_links():
+def pilot_links() -> ColumnElement[bool]:
     """Умова для вибірок розсилки: у тестовому режимі — лише прив'язки акаунтів з allowlist."""
     return PatientLink.tg_user_id.in_(runtime.testers()) if runtime.flag("patient_send_restricted") else true()
 

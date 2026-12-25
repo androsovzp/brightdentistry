@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
   AlertTriangle, ChevronLeft, ChevronRight, Contact, MessageCircle, MessageSquareText, RefreshCw, Star,
 } from 'lucide-react';
 import { EmptyState } from '../components/ui.jsx';
+import { useLoad } from '../lib/hooks.js';
 import { formatInt, formatValue, share } from '../lib/stats.js';
 import {
   NPS_GROUP, ONLY, pageCount, PERIODS, scoreTone, viewOf,
@@ -16,25 +17,6 @@ const TONE = {
   none: 'bg-status-done-soft text-ink-muted',
 };
 const avg = new Intl.NumberFormat('uk-UA', { maximumFractionDigits: 2 });
-
-// Завантаження з повтором: попередні дані лишаються на екрані, поки йде новий запит
-function useLoad(load) {
-  const [state, setState] = useState({ data: null, error: null, loading: true });
-  const latest = useRef(0);
-  const run = useCallback(async () => {
-    latest.current += 1;
-    const mine = latest.current;
-    setState((s) => ({ ...s, loading: true }));
-    try {
-      const data = await load();
-      if (mine === latest.current) setState({ data, error: null, loading: false });
-    } catch (error) {
-      if (mine === latest.current) setState((s) => ({ ...s, error, loading: false }));
-    }
-  }, [load]);
-  useEffect(() => { run(); }, [run]);
-  return [state, run];
-}
 
 // #/surveys — оцінки за 30 днів, #/surveys/7|90|all, #/surveys/feedback — загальні відгуки. Бачать усі працівники, лише читання
 export function SurveysScreen({ api, route, navigate, now }) {

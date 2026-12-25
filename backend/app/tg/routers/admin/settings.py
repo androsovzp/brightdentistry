@@ -13,10 +13,10 @@ from aiogram.types import BotCommandScopeChat, CallbackQuery, Message
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.config import get_settings
 from app.db.models import Staff, TgUser
-from app.services import runtime, threads
+from app.services import app_settings, runtime, threads
 from app.services import staff as staff_svc
+from app.services.app_settings import OFF, ON, switches
 from app.services.notify import notify_staff
 from app.services.staff import active_staff
 from app.services.support import esc
@@ -28,7 +28,6 @@ from app.tg.ui import show
 
 router = Router(name="admin_settings")
 
-ON, OFF = "увімк.", "вимк."
 # Перемикачі, які потребують підтвердження: що саме зміниться
 CONFIRM: dict[tuple[str, bool], str] = {
     ("cliniccards_write_enabled", True): (
@@ -42,16 +41,16 @@ CONFIRM: dict[tuple[str, bool], str] = {
     ("cabinet_public", True): (
         "Кнопку «Мій кабінет» побачать <b>усі</b>, хто користується ботом, і зможуть увійти. "
         "Доки вимкнено, кабінет бачать лише працівники й тестувальники."),
+    # Ці два перепитуємо, лише коли бот відкрито для всіх (app_settings.needs_confirm)
+    ("auto_reminders_enabled", True): (
+        "Бот відкрито для всіх, тож нагадування про візит почнуть отримувати <b>усі</b> пацієнти, які підключили картку."),
+    ("surveys_enabled", True): (
+        "Бот відкрито для всіх, тож анкету після прийому почнуть отримувати <b>усі</b> пацієнти, які підключили картку."),
 }
 
 
 def _deny(staff: Staff) -> bool:
     return not staff.is_head
-
-
-async def _notify_heads(bot: Bot, session: AsyncSession, actor: Staff, text: str) -> None:
-    heads = [s.tg_user_id for s in await active_staff(session) if s.is_head and s.id != actor.id]
-    await notify_staff(bot, session, f"settings:{time.time_ns()}", heads, f"⚙️ {esc(actor.signature)}: {text}")
 
 
 def _flag_line(name: str) -> str:
@@ -63,11 +62,6 @@ def _flag_cb(name: str) -> SetCb:
     return SetCb(a="flag", x=name, i=2 if runtime.flag(name) else 1)
 
 
-def _switches() -> list[str]:
-    names = ["auto_reminders_enabled", "surveys_enabled", "cliniccards_write_enabled", "phone_autoconfirm_single"]
-    return names + (["cabinet_public"] if get_settings().cabinet_base else [])
-
-
 async def render_home(event: CallbackQuery | Message, session: AsyncSession, note: str = "") -> None:
     test_mode = runtime.flag("patient_send_restricted")
     n_staff = len(await active_staff(session))
@@ -75,12 +69,12 @@ async def render_home(event: CallbackQuery | Message, session: AsyncSession, not
             if test_mode else "🌍 <b>Відкрито для всіх</b>: нагадування й анкети — усім, хто підключив картку")
     text = ((f"{note}\n\n" if note else "") +
             "⚙️ <b>Налаштування</b>\n\n" + mode + "\n\n" +
-            "\n".join(_flag_line(n) for n in _switches()) +
+            "\n".join(_flag_line(n) for n in switches()) +
             "\n\n<i>Зміни діють одразу. Інші головні адміністратори отримують сповіщення.</i>")
     rows = [
         [btn(f"🧪 Тестувальники ({len(runtime.testers())})", SetCb(a="testers"))],
         *[[btn(f"{runtime.FLAGS[n]}: {ON if runtime.flag(n) else OFF}", _flag_cb(n))]
-          for n in _switches()],
+          for n in switches()],
         [btn("🌍 Відкрити бот для всіх" if test_mode else "🧪 Повернути тестовий режим", _flag_cb("patient_send_restricted"))],
         [btn(f"💬 Група з гілками: {'підключено' if threads.group_id() else 'не підключено'}", SetCb(a="grp"))],
         [btn(f"👥 Працівники ({n_staff})", SetCb(a="staff")), btn("📝 Тексти бота", TxCb(a="home"))],
@@ -111,19 +105,15 @@ async def toggle(cb: CallbackQuery, callback_data: SetCb, session: AsyncSession,
         await cb.answer(f"Уже {'увімкнено' if target else 'вимкнено'}" if callback_data.i else "Екран оновлено — натисніть ще раз")
         await render_home(cb, session)
         return
-    warning = CONFIRM.get((name, target))
+    warning = CONFIRM[(name, target)] if app_settings.needs_confirm(name, target) else None
     if warning and callback_data.a == "flag":
         await cb.answer()
         title = "Відкрити бот для всіх?" if name == "patient_send_restricted" else f"Увімкнути «{runtime.FLAGS[name]}»?"
         await show(cb, f"⚠️ <b>{esc(title)}</b>\n\n{warning}",
                    nav([btn("✅ Так", SetCb(a="flagok", x=name, i=callback_data.i)), btn("✖️ Скасувати", SetCb(a="home"))], back=None))
         return
-    await runtime.set_flag(session, name, target, staff.tg_user_id)
-    if name == "patient_send_restricted":
-        what = "увімкнено тестовий режим" if target else "бот відкрито для всіх пацієнтів"
-    else:
-        what = f"{runtime.FLAGS[name]} → {ON if target else OFF}"
-    await _notify_heads(cb.bot, session, staff, what)
+    await app_settings.set_flag(session, cb.bot, staff, name, target, "bot")
+    what = app_settings.describe_change(name, target)
     await cb.answer("Збережено")
     await render_home(cb, session, note=f"✅ {what[:1].upper() + what[1:]}")
 
@@ -160,7 +150,7 @@ async def group_off(cb: CallbackQuery, session: AsyncSession, staff: Staff) -> N
         return
     if threads.group_id():
         await threads.disconnect(session, staff.tg_user_id)
-        await _notify_heads(cb.bot, session, staff, "вимкнено групу з гілками. Розмови — в адмінці, «💬 Повідомлення»")
+        await app_settings.notify_heads(cb.bot, session, staff, "вимкнено групу з гілками. Розмови — в адмінці, «💬 Повідомлення»")
     await cb.answer("Вимкнено")
     await render_group(cb)
 
@@ -201,7 +191,7 @@ async def tester_delete(cb: CallbackQuery, callback_data: SetCb, session: AsyncS
     if _deny(staff):
         await cb.answer()
         return
-    removed = await runtime.remove_tester(session, callback_data.i, staff.tg_user_id)
+    removed = await app_settings.set_testers(session, staff, [callback_data.i], False, "bot")
     await cb.answer("Прибрано з тесту" if removed else "Уже прибрано")
     await render_testers(cb, session)
 
@@ -228,7 +218,7 @@ async def tester_add(message: Message, session: AsyncSession, staff: Staff, stat
                              reply_markup=nav([btn("✖️ Скасувати", SetCb(a="testers"))], back=None))
         return
     await state.set_state(None)
-    added = await runtime.add_tester(session, int(raw), staff.tg_user_id)
+    added = await app_settings.set_testers(session, staff, [int(raw)], True, "bot")
     await render_testers(message, session, note="✅ Додано" if added else "Цей ID уже в списку")
 
 
@@ -333,7 +323,7 @@ async def member_duty(cb: CallbackQuery, callback_data: SetCb, session: AsyncSes
         return
     await staff_svc.set_duty(session, m.id if callback_data.x == "1" else None, staff.tg_user_id)
     await cb.answer("Збережено")
-    await _notify_heads(cb.bot, session, staff, f"черговий — {esc(m.signature) if m.is_duty else 'не призначено'}")
+    await app_settings.notify_heads(cb.bot, session, staff, f"черговий — {esc(m.signature) if m.is_duty else 'не призначено'}")
     await render_member(cb, session, m)
 
 
@@ -358,7 +348,7 @@ async def member_role(cb: CallbackQuery, callback_data: SetCb, session: AsyncSes
         await cb.answer(error, show_alert=True)
         return
     await cb.answer("Збережено")
-    await _notify_heads(cb.bot, session, staff, f"{esc(m.signature)} — тепер {_role(m)}")
+    await app_settings.notify_heads(cb.bot, session, staff, f"{esc(m.signature)} — тепер {_role(m)}")
     await render_member(cb, session, m)
 
 
@@ -383,7 +373,7 @@ async def member_off(cb: CallbackQuery, callback_data: SetCb, session: AsyncSess
         await cb.bot.delete_my_commands(scope=BotCommandScopeChat(chat_id=m.tg_user_id))
     except TelegramAPIError:
         pass
-    await _notify_heads(cb.bot, session, staff, f"вимкнено доступ: {esc(m.signature)}")
+    await app_settings.notify_heads(cb.bot, session, staff, f"вимкнено доступ: {esc(m.signature)}")
     await render_staff(cb, session, note=f"🚫 Доступ для {esc(m.signature)} вимкнено" + (
         "" if removed else "\n⚠️ Видаліть цю людину з групи з гілками вручну: у бота не вийшло"))
 

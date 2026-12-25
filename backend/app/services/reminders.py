@@ -15,7 +15,7 @@ from aiogram import Bot
 from aiogram.exceptions import TelegramAPIError
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 from aiogram.utils.keyboard import InlineKeyboardBuilder
-from sqlalchemy import and_, exists, func, select, update
+from sqlalchemy import and_, exists, func, select, true, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.clock import fmt_date, fmt_time, now_utc
@@ -283,12 +283,15 @@ async def mark_stale(session: AsyncSession, bot: Bot, visit_ids: list[str]) -> i
     return count
 
 
-async def due_auto(session: AsyncSession) -> list[CcVisit]:
+async def due_auto(session: AsyncSession, *, only: set[int] | None = None, everyone: bool = False) -> list[CcVisit]:
+    """Візити, яким час надіслати нагадування. only й everyone — для екрана «Налаштування»: скільки їх було б
+    лише для цих чатів або для всіх; без них — за поточним режимом."""
     s = get_settings()
+    whom = true() if everyone else pilot_links() if only is None else PatientLink.tg_user_id.in_(only)
     now = now_utc()
     already = exists().where(and_(Reminder.visit_id == CcVisit.visit_id, Reminder.kind == "auto",
                                   Reminder.fingerprint == CcVisit.fingerprint, Reminder.status != "stale"))
-    linked = exists().where(and_(PatientLink.patient_id == CcVisit.patient_id, PatientLink.status == "confirmed", pilot_links()))
+    linked = exists().where(and_(PatientLink.patient_id == CcVisit.patient_id, PatientLink.status == "confirmed", whom))
     rows = await session.scalars(select(CcVisit).where(
         CcVisit.start_at >= now + timedelta(hours=s.reminder_min_lead_hours),
         CcVisit.start_at <= now + timedelta(hours=s.reminder_lead_hours),

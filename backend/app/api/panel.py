@@ -103,7 +103,7 @@ async def login(payload: LoginIn, response: Response, token: Token = None,
 
 
 # Розділи панелі (panel/src/components/Shell.jsx): що саме відкривають — для статистики використання
-Section = Literal["dialogs", "calls", "patients", "surveys", "stats", "sources", "texts", "orders", "audit"]
+Section = Literal["dialogs", "calls", "patients", "surveys", "stats", "sources", "texts", "orders", "audit", "settings"]
 
 
 class ViewIn(BaseModel):
