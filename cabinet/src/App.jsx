@@ -6,6 +6,7 @@ import { Icon, Out } from './components/ui.jsx';
 import { Cab, useCab, useTimes } from './lib/cab.js';
 import { HOURS, PHONE, tel } from './lib/clinic.js';
 import { useLive, useNow, useRoute } from './lib/hooks.js';
+import { Care } from './screens/Care.jsx';
 import { ClosedOnly, Home } from './screens/Home.jsx';
 import { Messages } from './screens/Messages.jsx';
 import { Profile } from './screens/Profile.jsx';
@@ -49,7 +50,7 @@ export default function App({ api, bot, onLogout }) {
   );
 }
 
-const VIEWS = { home: 'home', visits: 'visits', messages: 'messages', profile: 'profile' };
+const VIEWS = { home: 'home', visits: 'visits', care: 'care', messages: 'messages', profile: 'profile' };
 
 function Screen({ onLogout }) {
   const [first = 'home', id] = useRoute();
@@ -62,6 +63,7 @@ function Routes({ first, id, onLogout }) {
   if (first === 'messages') return <Messages />;
   if (first === 'profile') return <Profile onLogout={onLogout} />;
   if (card.closed) return <ClosedOnly />;
+  if (first === 'care' && card.care) return <Care />;
   if (first !== 'visits') return <Home />;
   if (!id || id === 'past') return <Visits tab={id} />;
   const visit = data.visits.find((v) => v.id === decodeURIComponent(id));
