@@ -445,7 +445,7 @@ export function createDemoServer({ now = () => Date.now(), latency = 600 } = {})
       return { ok: true };
     },
     ...Object.fromEntries(Object.entries({
-      plan: 'get', createPlan: 'create', savePlan: 'save', submitPlan: 'submit', approvePlan: 'approve', publishPlan: 'publish', hidePlan: 'hide',
+      plan: 'get', planSource: 'source', createPlan: 'create', savePlan: 'save', submitPlan: 'submit', approvePlan: 'approve', publishPlan: 'publish', hidePlan: 'hide',
     }).map(([method, action]) => [method, async (...args) => { guard(); await wait(); return plans[action](...args); }])),
     async invite(id) {
       guard();

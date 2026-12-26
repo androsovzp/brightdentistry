@@ -187,7 +187,8 @@ async def test_client_is_read_only():
 
 async def test_client_with_writes_allows_only_visit_status_update():
     client = ClinicCardsClient(BASE, "t", allow_writes=True)
-    for method, path in (("POST", "visits"), ("DELETE", "visits"), ("PUT", "patients/1"), ("POST", "stages/1")):
+    for method, path in (("POST", "visits"), ("DELETE", "visits"), ("PUT", "patients/1"), ("POST", "stages/1"),
+                         ("POST", "plans"), ("PUT", "plans"), ("PUT", "planItems/NEW"), ("DELETE", "planItems/1"), ("POST", "invoices")):
         with pytest.raises(ReadOnlyViolation):
             await client._request(method, path)
     await client.aclose()

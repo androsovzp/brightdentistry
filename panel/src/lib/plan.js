@@ -2,7 +2,7 @@
 import { formatMoment } from './time.js';
 
 const NBSP = '\u00A0';
-export const LIMITS = { title: 120, doctor: 128, curator: 128, stages: 20, name: 120, text: 600, time: 80, later: 200, works: 40, work: 160, tooth: 24, sum: 100_000_000 };
+export const LIMITS = { title: 120, doctor: 128, curator: 128, stages: 20, name: 120, text: 600, time: 80, later: 200, works: 80, work: 160, tooth: 24, sum: 100_000_000 };
 export const STAGE_STATES = [['next', 'Попереду'], ['now', 'Триває'], ['done', 'Виконано']];
 export const STAGE_STATE = Object.fromEntries(STAGE_STATES);
 export const LATER = 'Визначимо вартість на цьому етапі';
@@ -36,15 +36,20 @@ const whole = (raw, min, max) => (/^\d{1,3}$/.test(String(raw).trim()) && Number
 // ── Форма: числа тут рядками, бо поле буває порожнім. key — лише для React ──
 let lastKey = 0;
 const key = () => { lastKey += 1; return lastKey; };
-export const newWork = () => ({ key: key(), name: '', tooth: '', qty: '1', price: '', discount: '' });
-export const newStage = (state = 'next') => ({ key: key(), name: '', state, text: '', time: '', later: '', works: [] });
-export const emptyForm = (curator = '') => ({ title: '', doctor: '', curator, stages: [newStage()] });
+// cc — робота чи етап у ClinicCards (lib/planSource.js); null — дописали в нас
+export const newWork = () => ({ key: key(), name: '', tooth: '', qty: '1', price: '', discount: '', cc: null });
+export const newStage = (state = 'next') => ({ key: key(), name: '', state, text: '', time: '', later: '', works: [], cc: null });
+export const emptyForm = (curator = '') => ({ title: '', doctor: '', curator, stages: [newStage()], skipped: [] });
+export const workForm = (w) => ({ name: w.name, tooth: w.tooth, qty: String(w.qty), price: priceText(w.price), discount: w.discount ? String(w.discount) : '' });
+
+// Порядок полів — завжди той самий: форму порівнюємо із збереженим як текст, а сервер віддає їх у своєму порядку
+export const sourceOf = ({ ids, name, tooth, qty, price, discount }) => ({ ids, name, tooth, qty, price, discount });
 
 export const toForm = (body) => ({
-  title: body.title, doctor: body.doctor, curator: body.curator,
+  title: body.title, doctor: body.doctor, curator: body.curator, skipped: body.skipped || [],
   stages: body.stages.map((s) => ({
-    key: key(), name: s.name, state: s.state, text: s.text, time: s.time, later: s.later,
-    works: s.works.map((w) => ({ key: key(), name: w.name, tooth: w.tooth, qty: String(w.qty), price: priceText(w.price), discount: w.discount ? String(w.discount) : '' })),
+    key: key(), name: s.name, state: s.state, text: s.text, time: s.time, later: s.later, cc: s.cc || null,
+    works: s.works.map((w) => ({ key: key(), ...workForm(w), cc: w.cc ? sourceOf(w.cc) : null })),
   })),
 });
 
@@ -52,15 +57,18 @@ export function workOf(w) {
   const price = parseMoney(w.price);
   const qty = whole(w.qty, 1, 99);
   const discount = String(w.discount).trim() === '' ? 0 : whole(w.discount, 0, 100);
-  return { name: w.name.trim(), tooth: w.tooth.trim(), qty, price, discount };
+  return { name: w.name.trim(), tooth: w.tooth.trim(), qty, price, discount, cc: w.cc };
 }
 
 export const toBody = (form) => ({
-  title: form.title.trim(), doctor: form.doctor.trim(), curator: form.curator.trim(),
+  title: form.title.trim(), doctor: form.doctor.trim(), curator: form.curator.trim(), skipped: form.skipped,
   stages: form.stages.map((s) => ({
-    name: s.name.trim(), state: s.state, text: s.text.trim(), time: s.time.trim(), later: s.later.trim(), works: s.works.map(workOf),
+    name: s.name.trim(), state: s.state, text: s.text.trim(), time: s.time.trim(), later: s.later.trim(), works: s.works.map(workOf), cc: s.cc,
   })),
 });
+
+// Те, що читає пацієнт і погоджує лікар: без зв'язку з ClinicCards (як visible() на сервері)
+export const visible = ({ skipped, ...body }) => ({ ...body, stages: body.stages.map(({ cc, ...s }) => ({ ...s, works: s.works.map(({ cc: _, ...w }) => w) })) });
 
 export const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -103,6 +111,7 @@ export function warningsOf(body) {
     if (looksInternal(s.name)) out.push(`${at}: назва «${s.name}» схожа на внутрішню нотатку`);
     s.works.forEach((w) => {
       if (looksInternal(w.name)) out.push(`${at}: робота «${w.name}» схожа на внутрішню нотатку`);
+      if (w.cc && workTotal(w) !== null && workTotal(w) !== workTotal(w.cc)) out.push(`${at}: «${w.name}» — ${money(workTotal(w))}, а в ClinicCards ${money(workTotal(w.cc))}`);
       if (w.price === 0) out.push(`${at}: робота «${w.name}» має ціну 0 грн`);
     });
     if (s.name && !s.text) out.push(`${at}: немає пояснення для пацієнта`);

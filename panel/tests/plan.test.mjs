@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createDemoServer } from '../src/api/demo.js';
 import {
-  careRow, changeText, errorsOf, looksInternal, money, move, newStage, newWork, notIncluded, parseMoney, planTotal, setStageState, stageTotal, toBody, toForm, warningsOf, workTotal,
+  careRow, changeText, errorsOf, looksInternal, money, move, newStage, newWork, notIncluded, parseMoney, planTotal, same, setStageState, stageTotal, toBody, toForm, warningsOf, workTotal,
 } from '../src/lib/plan.js';
 import { viewOf } from '../src/lib/patients.js';
 
@@ -32,8 +32,12 @@ test('суми рахуємо так само, як сервер', () => {
 });
 
 test('форма повертає той самий зміст, що прийшов із сервера', () => {
-  const body = { title: 'План', doctor: 'Л', curator: '', stages: [{ name: 'Е', state: 'now', text: '', time: '', later: '', works: [{ name: 'Р', tooth: '36', qty: 2, price: 12_050, discount: 5 }] }] };
+  const cc = { ids: ['1', '2'], name: 'Р', tooth: '36', qty: 2, price: 12_000, discount: 5 };
+  const body = { title: 'План', doctor: 'Л', curator: '', skipped: ['9'], stages: [{ name: 'Е', state: 'now', text: '', time: '', later: '', cc: '3', works: [{ name: 'Р', tooth: '36', qty: 2, price: 12_050, discount: 5, cc }] }] };
   assert.deepEqual(toBody(toForm(body)), body);
+  // сервер віддає поля в іншому порядку: це не «незбережені зміни»
+  const turned = JSON.parse(JSON.stringify(body), (_, v) => (v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).reverse()) : v));
+  assert.ok(same(toBody(toForm(turned)), toBody(toForm(body))));
 });
 
 test('без назви, ціни чи з чудернацькою кількістю не зберегти', () => {

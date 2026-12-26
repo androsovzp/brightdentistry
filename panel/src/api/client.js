@@ -50,6 +50,7 @@ const REASON = {
   render: 'цю людину додано на сервері (Render), тут прибрати не можна',
   not_linked: 'людина ще не підключила бота',
   plan: 'план не знайдено',
+  cliniccards: 'ClinicCards зараз не відповідає',
   approve: 'спершу потрібне погодження лікаря',
   empty: 'у плані немає жодного етапу',
   published: 'саме цей текст уже опубліковано',
@@ -343,6 +344,7 @@ export function createServer(me, { onAuthLost = () => {} } = {}) {
     setCare: (id, chat, open) => send(`/patients/${encodeURIComponent(id)}/care`, { chat, open }),
     // Плани лікування. Відповідь — details() у backend/app/services/plans.py; rev — версія чернетки на екрані
     plan: (id, plan) => get(`/patients/${encodeURIComponent(id)}/plans/${plan}`).catch((e) => { if (e.status === 401) onAuthLost(); throw e; }),
+    planSource: (id) => get(`/patients/${encodeURIComponent(id)}/plan-source`), // план із ClinicCards, лише читання: services/plan_source.py
     createPlan: (id, body) => send(`/patients/${encodeURIComponent(id)}/plans`, body),
     savePlan: (id, plan, rev, body) => send(`/patients/${encodeURIComponent(id)}/plans/${plan}`, { rev, body }),
     submitPlan: (id, plan, rev) => send(`/patients/${encodeURIComponent(id)}/plans/${plan}/submit`, { rev }),

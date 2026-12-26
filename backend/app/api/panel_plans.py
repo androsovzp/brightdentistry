@@ -1,20 +1,25 @@
 """API планів лікування у вебпанелі (картка пацієнта → «План лікування»). Правила — у services/plans.py."""
 from __future__ import annotations
 
+import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, StringConstraints
+from sqlalchemy import select
 
 from app.api.panel import enabled, same_site
 from app.api.panel_patients import OK, Me, PatientId
 from app.api.panel_patients import router as patients_router
-from app.db.models import Staff, TreatmentPlan
+from app.db.models import CcPatient, CcStaff, Staff, TreatmentPlan
 from app.db.session import session_scope
-from app.services import panel_audit, plans
+from app.services import panel_audit, plan_source, plans
+from app.services.cliniccards import ClinicCardsError, get_cc
 from app.tg.dispatcher import bot_or_none
+
+log = logging.getLogger("plans")
 
 
 def plans_on() -> None:
@@ -48,10 +53,25 @@ async def list_plans(patient_id: PatientId, me: Me) -> dict:
         return {"plans": await plans.for_panel(session, patient_id)}
 
 
+@router.get("/plan-source")
+async def source(patient_id: PatientId, me: Me) -> dict:
+    """План із ClinicCards: лише читання. Кілька секунд, тож з'єднання з базою на цей час не тримаємо."""
+    async with session_scope() as session:
+        if await session.get(CcPatient, patient_id) is None:
+            raise HTTPException(status_code=404, detail="patient")
+        await panel_audit.track_patient(session, me, patient_id, "plan_source")
+        staff = {s.doctor_id: (f"{s.lastname} {s.firstname}".strip(), s.role) for s in await session.scalars(select(CcStaff))}
+    try:
+        return await plan_source.load(get_cc(), patient_id, staff)
+    except ClinicCardsError as e:
+        log.warning("Plan source failed: %s", e)
+        raise HTTPException(status_code=424, detail="cliniccards") from None
+
+
 @router.post("/plans", **post)
 async def create(patient_id: PatientId, body: plans.Body, me: Me) -> dict:
     async with acting(me) as (session, staff):
-        return {"id": (await plans.create(session, patient_id, body, staff)).id}
+        return await plans.details(session, await plans.create(session, patient_id, body, staff))
 
 
 @router.get("/plans/{plan_id}")
