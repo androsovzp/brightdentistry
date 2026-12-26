@@ -134,7 +134,11 @@ class Card:
     id: str  # випадковий на вигляд і свій для кожної людини: номера ClinicCards в адресах немає
     link: PatientLink
     patient: CcPatient | None
-    closed: bool  # дитині виповнилося 18: доступ опікуна закрито
+    reason: str | None  # чому закрито: clinic — закрила команда, adult — дитині виповнилося 18; None — картка відкрита
+
+    @property
+    def closed(self) -> bool:
+        return self.reason is not None
 
     @property
     def patient_id(self) -> str:
@@ -166,12 +170,18 @@ def card_id(link: PatientLink) -> str:
     return _sha(f"card:{link.id}:{link.tg_user_id}:{link.patient_id}")[:16]
 
 
+def closed_reason(link: PatientLink, patient: CcPatient | None) -> str | None:
+    if link.cabinet_closed_at is not None:
+        return "clinic"
+    years = age(patient.birthday) if patient else None
+    return "adult" if link.relation == "guardian" and years is not None and years >= ADULT else None
+
+
 async def cards(session: AsyncSession, tg_user_id: int) -> list[Card]:
     """Картки людини: спершу власна, тоді решта. Закриті лишаються у списку з поясненням, але даних не дають."""
     out = []
     for link, patient in await confirmed_links(session, tg_user_id):
-        years = age(patient.birthday) if patient else None
-        out.append(Card(card_id(link), link, patient, closed=link.relation == "guardian" and years is not None and years >= ADULT))
+        out.append(Card(card_id(link), link, patient, closed_reason(link, patient)))
     return sorted(out, key=lambda c: (c.child, c.link.id))
 
 

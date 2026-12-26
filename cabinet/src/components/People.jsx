@@ -8,7 +8,7 @@ const years = (n) => {
   return `${n} ${d10 === 1 && d100 !== 11 ? 'рік' : d10 >= 2 && d10 <= 4 && (d100 < 12 || d100 > 14) ? 'роки' : 'років'}`;
 };
 export function cardNote(c) {
-  if (c.closed) return c.age ? years(c.age) : 'Доступ закрито';
+  if (c.closed) return c.reason !== 'clinic' && c.age ? years(c.age) : 'Доступ закрито';
   if (c.child) return c.age === null ? 'Дитина' : `Дитина · ${years(c.age)}`;
   return c.code ? `Ваша картка · ${c.code}` : 'Ваша картка';
 }

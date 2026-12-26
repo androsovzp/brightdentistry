@@ -402,6 +402,12 @@ export const DEMO_TAGS = [{ id: 1, name: 'Дитина' }, { id: 2, name: 'З а
 
 const demoPhone = (n) => `+380 00 000 ${String(10 + (n % 90)).padStart(2, '0')} ${String(n % 100).padStart(2, '0')}`;
 
+// Доступ до кабінету: хтось заходив, хтось ні; картку n = 7 команда закрила
+const demoCabinet = (n, now) => ({
+  chat: n, allowed: true, seenAt: n % 4 ? now - n * 5 * HOUR : null, devices: n % 4 ? 1 + (n % 2) : 0,
+  ...(n === 7 ? { reason: 'clinic', closedAt: now - 2 * DAY, closedBy: 'Ганна Тестова' } : { reason: null, closedAt: null, closedBy: null }),
+});
+
 export function buildPatients(now) {
   const list = [];
   for (let n = 1; n <= 34; n += 1) {
@@ -413,7 +419,7 @@ export function buildPatients(now) {
       phones: n % 4 === 0 ? [demoPhone(n), demoPhone(n + 50)] : [demoPhone(n)],
       birthday: `${1960 + (n * 3) % 55}-${String(1 + (n % 12)).padStart(2, '0')}-${String(1 + (n * 7) % 28).padStart(2, '0')}`,
       missing: n === 34,
-      chats: linked ? [{ tgId: 7000 + n, name: first, username: n % 2 ? `demo_${n}` : null, relation: n === 5 ? 'guardian' : 'self', blocked: n === 8, dialogId: null }] : [],
+      chats: linked ? [{ tgId: 7000 + n, name: first, username: n % 2 ? `demo_${n}` : null, relation: n === 5 ? 'guardian' : 'self', blocked: n === 8, dialogId: null, cabinet: demoCabinet(n, now) }] : [],
       consents: { service: linked, marketing: linked && n % 2 === 0 },
       tags: n % 6 === 0 ? [DEMO_TAGS[0]] : n % 7 === 0 ? [DEMO_TAGS[1]] : [],
       preferred: n % 5 === 0 ? { channel: 'call', time: 'будні після 18:00' } : { channel: null, time: null },
@@ -426,6 +432,11 @@ export function buildPatients(now) {
       ],
     });
   }
+  // Дитина, яку ведуть двоє: доступ до кабінету в кожного свій
+  list[9] = { ...list[9], birthday: '2016-04-11', chats: [
+    { ...list[9].chats[0], name: 'Вигадана мама', relation: 'guardian' },
+    { tgId: 7110, name: 'Вигаданий тато', username: null, relation: 'guardian', blocked: false, dialogId: null, cabinet: { ...demoCabinet(110, now), seenAt: null, devices: 0 } },
+  ] };
   // Ліна й Тарас Сидоренки — мати й син з одним номером: для запиту з двома картками
   list.push(
     { ...list[1], id: 'p40', name: 'Сидоренко Ліна', code: 'B-1040', phones: ['+380 00 000 77 77'], chats: [], consents: { service: false, marketing: false }, tags: [], notes: [] },

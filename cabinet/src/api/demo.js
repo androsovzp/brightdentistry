@@ -1,6 +1,6 @@
 // Демо: ?demo — вигадана родина, без сервера й без входу. Стани через кому: ?demo=today,stale
 //   today, two, far, none — найближчий візит; asked, confirmed — відповідь із бота; changed (час зміниться з наступним оновленням, до 30 с), stale (розклад застарів),
-//   night, quiet (порожня розмова), adult (доньці 18), one (одна картка), new (картку не підключено), new,sent (запит передано), fail (дії не проходять)
+//   night, quiet (порожня розмова), adult (доньці 18), locked (клініка закрила картку доньки; з one — єдину картку), one (одна картка), new (картку не підключено), new,sent (запит передано), fail (дії не проходять)
 import { ApiError } from './client.js';
 import { parts } from '../lib/time.js';
 
@@ -33,6 +33,11 @@ const visit = (id, card, start, min, [doctor, specialty], status = 'planned') =>
 
 export function createDemo() {
   const cards = on('new') ? [] : CARDS.slice(0, on('one') ? 1 : 3).map((c) => (on('adult') && c.id === 'b2' ? { id: c.id, name: c.name, first: c.first, initials: c.initials, child: true, age: 18, closed: true } : c));
+  if (on('locked')) {
+    const i = cards.length > 1 ? 1 : 0;
+    const { id, name, first, initials, child, age } = cards[i];
+    cards[i] = { id, name, first, initials, child, age, closed: true, reason: 'clinic' };
+  }
   const mine = on('none') ? [] : on('today') ? [visit('1', 'a1', Math.max(at(0, 17, 30), Date.now() + 40 * MIN), 60, ORTHO, 'confirmed')]
     : [visit('1', 'a1', on('far') ? at(22, 11) : at(1, 14, 30), 60, ORTHO, on('confirmed') ? 'confirmed' : 'planned'), ...(on('two') ? [visit('2', 'a1', at(1, 16), 30, SURGEON)] : [])];
   if (on('asked') && mine[0]) mine[0].asked = 'move';

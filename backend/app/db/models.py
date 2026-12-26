@@ -245,6 +245,9 @@ class PatientLink(Base):
     confirmed_at: Mapped[datetime | None]
     revoked_at: Mapped[datetime | None]
     history_at: Mapped[datetime | None]  # коли для кабінету дібрали давні візити цієї картки (services/cabinet_history.py)
+    # Команда закрила цій людині картку в кабінеті. Повторне підключення картки доступу не повертає, лише команда
+    cabinet_closed_at: Mapped[datetime | None]
+    cabinet_closed_by: Mapped[int | None] = mapped_column(Integer)  # staff.id
 
 
 class LinkRequest(Base):

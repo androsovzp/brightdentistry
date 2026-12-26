@@ -36,6 +36,7 @@ const REASON = {
   request: 'запит не знайдено',
   note: 'нотатку не знайдено',
   tag: 'тег не знайдено',
+  chat: 'цю людину вже від’єднано від картки',
   telegram: 'Telegram зараз не відповідає',
   label: 'джерело з такою назвою вже є',
   system: 'це службове джерело не можна прибрати в архів',
@@ -329,6 +330,8 @@ export function createServer(me, { onAuthLost = () => {} } = {}) {
     // { tag, on } — наявний тег; { name } — новий (лише головному)
     setTag: (id, change) => send(`/patients/${encodeURIComponent(id)}/tags`, change),
     setContact: (id, { channel, time }) => send(`/patients/${encodeURIComponent(id)}/contact`, { channel, time }),
+    // Доступ однієї людини (chat) до цієї картки в кабінеті пацієнта
+    setCabinet: (id, chat, open) => send(`/patients/${encodeURIComponent(id)}/cabinet`, { chat, open }),
     // Одноразове посилання в бот: { link, hours }
     invite: (id) => send(`/patients/${encodeURIComponent(id)}/invite`),
     linkRequests: () => cached('/patients/requests'),

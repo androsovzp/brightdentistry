@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useId, useState } from 'react';
 import {
-  AlertTriangle, ArrowLeft, Check, ChevronLeft, ChevronRight, Copy, FlaskConical, Link2, MessageCircle, Phone, Plus, RefreshCw, Search, Settings, Trash2, X,
+  AlertTriangle, ArrowLeft, Check, ChevronLeft, ChevronRight, Copy, FlaskConical, Link2, Lock, MessageCircle, Phone, Plus, RefreshCw, Search, Settings, Trash2, Unlock, X,
 } from 'lucide-react';
 import { Confirm, EmptyState, Modal, ReminderBadge } from '../components/ui.jsx';
+import { cabinetQuestion, cabinetRow } from '../lib/cabinet.js';
 import { useLoad } from '../lib/hooks.js';
 import { plural } from '../lib/plural.js';
 import { reminderReasons, TESTER_NOTE, testerAction } from '../lib/settings.js';
@@ -208,6 +209,7 @@ function CardView({ api, id, snap, navigate, notify, now }) {
         <div className="grid gap-4">
           <Contacts p={p} notify={notify} />
           <Reminders p={p} snap={snap} onTester={(on) => act(() => api.setTester(p.id, on), on ? 'Додано в тест' : 'Прибрано з тесту')} />
+          {p.chats.some((c) => c.cabinet) && <Cabinet p={p} now={now} onSwitch={(chat, open) => act(() => api.setCabinet(p.id, chat, open), open ? 'Доступ відкрито' : 'Доступ закрито')} />}
           {p.kind === 'card' && <Preferred key={`${p.preferred.channel}${p.preferred.time}`} p={p} onSave={(v) => act(() => api.setContact(p.id, v), 'Зручний зв\'язок збережено')} />}
           {p.kind === 'card' && <Tags p={p} head={snap.role === 'head'} onChange={(change, done) => act(() => api.setTag(p.id, change), done)} />}
         </div>
@@ -328,6 +330,36 @@ function Reminders({ p, snap, onTester }) {
           {snap.role === 'head' && p.reminders?.includes('auto_off') && <a className="btn-secondary btn-xs" href="#/settings"><Settings size={16} aria-hidden="true" />Налаштування</a>}
         </div>
       )}
+    </Card>
+  );
+}
+
+// Хто бачить цю картку в кабінеті «Мій Bright». Доступ у кожної людини свій
+function Cabinet({ p, now, onSwitch }) {
+  const [ask, setAsk] = useState(null); // { chat, open }
+  const q = ask && cabinetQuestion(ask.chat, ask.open);
+  return (
+    <Card title="Кабінет пацієнта">
+      <ul className="grid gap-1.5">
+        {p.chats.map((chat) => [chat, cabinetRow(chat, now)]).filter(([, row]) => row).map(([chat, row]) => (
+          <li key={chat.cabinet.chat} className="flex flex-wrap items-center gap-2 rounded-thumb bg-surface-app px-3 py-2 text-small">
+            <div className="grid min-w-[12rem] flex-1 gap-0.5">
+              <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                <span className="font-bold">{row.who}</span>
+                <span className={`status ${row.open && chat.cabinet.allowed ? 'status-success' : 'status-done'}`}>{row.open && chat.cabinet.allowed ? <Check aria-hidden="true" /> : <Lock aria-hidden="true" />}{row.status}</span>
+              </p>
+              {row.lines.map((line) => <p key={line} className="text-ink-soft">{line}</p>)}
+            </div>
+            {row.action && (
+              <button type="button" className="btn-secondary btn-xs" onClick={() => setAsk({ chat, open: row.action.open })}>
+                {row.action.open ? <Unlock size={16} aria-hidden="true" /> : <Lock size={16} aria-hidden="true" />}{row.action.label}
+                <span className="sr-only">: {chat.name}</span>
+              </button>
+            )}
+          </li>
+        ))}
+      </ul>
+      {ask && <Confirm title={q.title} action={q.action} danger={!ask.open} onClose={() => setAsk(null)} onConfirm={() => onSwitch(ask.chat.cabinet.chat, ask.open)}>{q.text}</Confirm>}
     </Card>
   );
 }

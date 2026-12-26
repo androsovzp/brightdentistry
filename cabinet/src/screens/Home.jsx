@@ -59,19 +59,23 @@ export function Home() {
   );
 }
 
-// Дитині виповнилося 18: доступ опікуна закрито, інших відкритих карток немає
+// Відкритих карток немає: дитині виповнилося 18 або доступ закрила команда
 export function ClosedOnly() {
   const { data } = useCab();
   return (
     <main className="cab-main">
       <h1 className="cab-title">Добрий день</h1>
-      {data.cards.map((c) => <AdultNote key={c.id} card={c} />)}
+      {data.cards.map((c) => <ClosedNote key={c.id} card={c} />)}
       <Contact />
     </main>
   );
 }
-export const AdultNote = ({ card }) => (
+export const ClosedNote = ({ card }) => (card.reason === 'clinic' ? (
+  <Note icon="lock" title={`${card.name}: доступ закрито`} action={<Write />}>
+    Клініка закрила цю картку в кабінеті. Якщо це помилка, напишіть нам.
+  </Note>
+) : (
   <Note icon="info" title={`${card.name}: уже 18 років`} action={<Write />}>
     Тепер цю картку бачить лише її власник. Якщо доступ потрібен і вам, зверніться разом у клініку.
   </Note>
-);
+));
