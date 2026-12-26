@@ -12,7 +12,15 @@ from typing import Any, Protocol
 
 import httpx
 
-from app.services.cliniccards.schemas import CcPatientIn, CcStaffIn, CcVisitIn, normalize_phone
+from app.services.cliniccards.schemas import (
+    CcInvoiceIn,
+    CcPatientIn,
+    CcPlanIn,
+    CcPlanItemIn,
+    CcStaffIn,
+    CcVisitIn,
+    normalize_phone,
+)
 
 log = logging.getLogger("cliniccards")
 
@@ -41,6 +49,9 @@ class ClinicCardsPort(Protocol):
     async def get_patients_by_ids(self, ids: Iterable[str]) -> list[CcPatientIn]: ...
     async def find_patients_by_phone(self, phone: str) -> list[CcPatientIn]: ...
     async def get_staff(self) -> list[CcStaffIn]: ...
+    async def get_plan_items(self, status: str, date_from: date, date_to: date, patient_id: str) -> list[CcPlanItemIn]: ...
+    async def get_plans(self, date_from: date, date_to: date, ids: set[str]) -> list[CcPlanIn]: ...
+    async def get_invoices(self, patient_id: str, date_from: date, date_to: date) -> list[CcInvoiceIn]: ...
     async def get_clinic_profile(self) -> dict[str, Any]: ...
     async def set_visit_status(self, visit_id: str, day: date, status: str, *, empty_note_text: str = "") -> CcVisitIn: ...
     async def aclose(self) -> None: ...
@@ -116,6 +127,20 @@ class ClinicCardsClient:
     async def get_staff(self) -> list[CcStaffIn]:
         return _parse_list(await self._request("GET", "staff"), CcStaffIn, "staff")
 
+    # Плани лікування — лише читання: ClinicCards тут джерело істини, наші правки туди не потрапляють (WRITE_ALLOWED)
+    async def get_plan_items(self, status: str, date_from: date, date_to: date, patient_id: str) -> list[CcPlanItemIn]:
+        """Заплановані позиції одного пацієнта. API віддає всю клініку: чужі рядки відкидаємо, не розбираючи."""
+        data = await self._request("GET", f"planItems/{status}", {"from": date_from.isoformat(), "to": date_to.isoformat()})
+        return _parse_each((x for x in data or [] if str(x.get("patient_id")) == patient_id), CcPlanItemIn.planned, "plan item")
+
+    async def get_plans(self, date_from: date, date_to: date, ids: set[str]) -> list[CcPlanIn]:
+        data = await self._request("GET", "plans", {"from": date_from.isoformat(), "to": date_to.isoformat()})
+        return _parse_each((x for x in data or [] if str(x.get("plan_id")) in ids), CcPlanIn.parse, "plan")
+
+    async def get_invoices(self, patient_id: str, date_from: date, date_to: date) -> list[CcInvoiceIn]:
+        data = await self._request("GET", "invoices", {"from": date_from.isoformat(), "to": date_to.isoformat(), "patient_id": patient_id})
+        return _parse_each((x for x in data or [] if str(x.get("patient_id")) == patient_id), CcInvoiceIn.parse, "invoice")
+
     async def get_clinic_profile(self) -> dict[str, Any]:
         data = await self._request("GET", "clinic-profile")
         return data if isinstance(data, dict) else {}
@@ -144,12 +169,14 @@ class ClinicCardsClient:
 
 
 def _parse_list(data: Any, model: type, what: str) -> list:
-    if not data:
-        return []
+    return _parse_each(data or [], model.model_validate, what)
+
+
+def _parse_each(rows: Iterable[Any], parse: Callable[[Any], Any], what: str) -> list:
     out = []
-    for raw in data:
+    for raw in rows:
         try:
-            out.append(model.model_validate(raw))
+            out.append(parse(raw))
         except Exception:  # один битий запис не зупиняє синхронізацію
             log.warning("Skip malformed %s record from ClinicCards", what)
     return out

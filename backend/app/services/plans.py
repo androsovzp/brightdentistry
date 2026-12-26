@@ -1,11 +1,14 @@
 """План лікування: чернетка куратора, погодження лікаря й опубліковані версії.
 
 Пацієнт бачить лише опубліковану версію: це незмінний знімок (treatment_plan_versions). Чернетку можна правити далі,
-на опубліковане це не впливає. Будь-яка правка скасовує погодження: лікар погоджує саме той текст, який піде пацієнтові.
+на опубліковане це не впливає.
+Основа чернетки — план із ClinicCards (services/plan_source.py): ClinicCards лишається джерелом істини, сюди роботи копіюємо
+й правимо тільки копію. Work.cc пам'ятає, що стояло в ClinicCards, тож видно, де ми відійшли від джерела й що там змінилося. Будь-яка правка скасовує погодження: лікар погоджує саме той текст, який піде пацієнтові.
 Вимкнено, доки немає рішення юриста щодо медичних даних (PLANS_ENABLED).
 """
 from __future__ import annotations
 
+from collections import Counter
 from typing import Annotated, Any, Literal
 
 from aiogram import Bot
@@ -21,7 +24,7 @@ from app.services.notify import send_to_patient
 from app.services.panel_state import _ms
 from app.tg import texts
 
-MAX_STAGES, MAX_WORKS, MAX_SUM = 20, 40, 100_000_000  # сума — у копійках, до 1 млн грн
+MAX_STAGES, MAX_WORKS, MAX_SUM = 20, 80, 100_000_000  # сума — у копійках, до 1 млн грн
 TEEN = 14
 
 
@@ -43,12 +46,24 @@ class _Strict(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
-class Work(_Strict):
+CcId = Annotated[str, StringConstraints(pattern=r"^\d{1,20}$")]
+
+
+class WorkFields(_Strict):
     name: _text(160, 1)
     tooth: _text(24) = ""
     qty: Annotated[int, Field(ge=1, le=99)] = 1
     price: Annotated[int, Field(ge=0, le=MAX_SUM)]  # за одиницю, у копійках
     discount: Annotated[int, Field(ge=0, le=100)] = 0  # відсотки
+
+
+class Source(WorkFields):
+    """Робота, як вона стояла в ClinicCards під час останньої звірки. ids — її позиції там."""
+    ids: Annotated[list[CcId], Field(min_length=1, max_length=500)]
+
+
+class Work(WorkFields):
+    cc: Source | None = None  # None — дописали в нас
 
     @property
     def total(self) -> int:
@@ -62,6 +77,7 @@ class Stage(_Strict):
     time: _text(80) = ""
     later: _text(200) = ""  # чому суми ще немає; діє, лише коли робіт немає
     works: Annotated[list[Work], Field(max_length=MAX_WORKS)] = []
+    cc: CcId | None = None  # етап у ClinicCards
 
     @property
     def total(self) -> int | None:
@@ -73,12 +89,18 @@ class Body(_Strict):
     doctor: _text(128) = ""
     curator: _text(128) = ""
     stages: Annotated[list[Stage], Field(max_length=MAX_STAGES)] = []
+    skipped: Annotated[list[CcId], Field(max_length=2000)] = []  # позиції ClinicCards, які вирішили не показувати пацієнтові
 
     @model_validator(mode="after")
     def one_current(self) -> Body:
         if sum(s.state == "now" for s in self.stages) > 1:
             raise ValueError("поточний етап може бути лише один")
         return self
+
+
+def visible(body: Body) -> dict[str, Any]:
+    """Те, що читає пацієнт: без зв'язку з ClinicCards. Лише це погоджує лікар і порівнюємо між версіями."""
+    return body.model_dump(exclude={"skipped": True, "stages": {"__all__": {"cc": True, "works": {"__all__": {"cc"}}}}})
 
 
 def summary(body: Body) -> dict[str, Any]:
@@ -88,22 +110,34 @@ def summary(body: Body) -> dict[str, Any]:
             "stages": totals, "without": [i + 1 for i, t in enumerate(totals) if t is None]}
 
 
+def _keyed(stages: list[Stage]) -> dict[tuple, Stage]:
+    """Той самий етап у двох версіях: за номером у ClinicCards, інакше за назвою. Номер у плані зсувається, коли додають новий,
+    а назви повторюються («Огляд», «Огляд»), тож рахуємо ще й котрий він із таких."""
+    seen: Counter = Counter()
+    out = {}
+    for s in stages:
+        key = s.cc or s.name
+        out[(key, seen[key])] = s
+        seen[key] += 1
+    return out
+
+
 def changes(old: Body, new: Body) -> list[dict[str, Any]]:
-    """Що змінилося проти попередньої версії. Етапи порівнюємо за назвою: номер зсувається, коли додають новий."""
-    before = {s.name: s for s in old.stages}
-    after = {s.name for s in new.stages}
+    """Що змінилося проти попередньої версії."""
+    before, after = _keyed(old.stages), _keyed(new.stages)
+    works = {id(s): row["works"] for b in (old, new) for s, row in zip(b.stages, visible(b)["stages"], strict=True)}
     out: list[dict[str, Any]] = []
-    for i, s in enumerate(new.stages, 1):
-        was = before.get(s.name)
+    for i, (key, s) in enumerate(after.items(), 1):
+        was = before.get(key)
         if was is None:
             out.append({"kind": "added", "stage": i, "name": s.name})
         elif was.total != s.total:
             out.append({"kind": "sum", "stage": i, "name": s.name, "was": was.total, "now": s.total})
-        elif was.works != s.works or was.text != s.text or was.time != s.time or was.later != s.later:
+        elif was.name != s.name or works[id(was)] != works[id(s)] or was.text != s.text or was.time != s.time or was.later != s.later:
             out.append({"kind": "text", "stage": i, "name": s.name})
         elif was.state != s.state:
             out.append({"kind": "state", "stage": i, "name": s.name, "state": s.state})
-    return out + [{"kind": "removed", "name": s.name} for s in old.stages if s.name not in after]
+    return out + [{"kind": "removed", "name": s.name} for key, s in before.items() if key not in after]
 
 
 # ---------------------------------------------------------------- панель
@@ -165,6 +199,10 @@ async def save(session: AsyncSession, plan: TreatmentPlan, rev: int, body: Body,
     _fresh(plan, rev)
     data = body.model_dump()
     if data == plan.body:
+        return
+    if visible(body) == visible(Body.model_validate(plan.body)):  # змінилася лише звірка з ClinicCards: погоджений текст той самий
+        plan.body = data
+        await panel_audit.track_patient(session, actor.id, plan.patient_id, "plan_save")
         return
     plan.body, plan.rev, plan.updated_at, plan.updated_by = data, plan.rev + 1, now_utc(), actor.id
     plan.submitted_at = plan.approved_at = plan.approved_doctor = plan.approved_by = None

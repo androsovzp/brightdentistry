@@ -4,6 +4,7 @@ import hashlib
 import html
 import re
 from datetime import datetime
+from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict, field_validator
@@ -114,11 +115,23 @@ class CcPatientIn(BaseModel):
     phone2: str | None = None
     birthday: str | None = None
     code: str | None = None
+    curator: str = ""  # лікар, який веде пацієнта
+    plans: list[str] = []  # номери планів лікування
 
     @field_validator("patient_id", mode="before")
     @classmethod
     def _id(cls, v: Any) -> str:
         return str(v)
+
+    @field_validator("curator", mode="before")
+    @classmethod
+    def _curator(cls, v: Any) -> str:
+        return (_s(_text(v)) or "")[:128]
+
+    @field_validator("plans", mode="before")
+    @classmethod
+    def _plans(cls, v: Any) -> list[str]:
+        return [str(x) for x in v] if isinstance(v, list) else []
 
     @field_validator("phone", "phone2", mode="before")
     @classmethod
@@ -148,6 +161,81 @@ class CcStaffIn(BaseModel):
     @classmethod
     def _unescape(cls, v: Any) -> Any:
         return _text(v)
+
+
+def _kop(value: Decimal) -> int:
+    return max(0, int((value * 100).to_integral_value(ROUND_HALF_UP)))
+
+
+def _money(price: Any, discount: Any) -> tuple[int, int]:
+    """Ціна за одиницю в копійках і знижка цілими відсотками. Знижку з дробом одразу враховуємо в ціні."""
+    full, off = Decimal(str(price or 0)), Decimal(str(discount or 0))
+    if off == off.to_integral_value() and 0 <= off <= 100:
+        return _kop(full), int(off)
+    return _kop(full * (100 - off) / 100), 0
+
+
+class CcPlanItemIn(BaseModel):
+    """Позиція плану лікування: запланована (GET /planItems) або вже з акта (GET /invoices). Довжини — як у services/plans.py."""
+
+    plan_item_id: str
+    plan_id: str = ""
+    stage_id: str = ""
+    name: str
+    tooth: str = ""
+    amount: int = 1
+    price: int
+    discount: int = 0
+    date_created: datetime | None = None
+
+    @classmethod
+    def planned(cls, raw: dict[str, Any]) -> CcPlanItemIn:
+        price, discount = _money(raw["price"], raw.get("discount"))
+        return cls(plan_item_id=str(raw["plan_item_id"]), plan_id=str(raw["plan_id"]), stage_id=str(raw["stage_id"]),
+                   name=_name(raw.get("name"), 160), tooth=_name(raw.get("zone"), 24, ""), amount=_amount(raw.get("amount")),
+                   price=price, discount=discount, date_created=raw["date_created"])
+
+    @classmethod
+    def invoiced(cls, raw: dict[str, Any]) -> CcPlanItemIn:
+        """В акті price — сума рядка: уже зі знижкою й помножена на кількість. Знижка поруч лише для довідки, вдруге не рахуємо."""
+        amount = _amount(raw.get("quantity"))
+        return cls(plan_item_id=str(raw["plan_item_id"]), name=_name(raw.get("plan_item_name"), 160),
+                   tooth=_name(raw.get("zone"), 24, ""), amount=amount, price=_kop(Decimal(str(raw["price"] or 0)) / amount))
+
+
+def _name(raw: Any, limit: int, empty: str = "Без назви") -> str:
+    return " ".join(str(_text(raw) or "").split())[:limit].strip() or empty
+
+
+def _amount(raw: Any) -> int:
+    return min(99, max(1, int(Decimal(str(raw or 1)))))
+
+
+class CcPlanIn(BaseModel):
+    """План лікування: назва, лікар і назви етапів за номером."""
+
+    plan_id: str
+    plan_name: str = ""
+    doctor_id: str | None = None
+    stages: dict[str, str] = {}
+
+    @classmethod
+    def parse(cls, raw: dict[str, Any]) -> CcPlanIn:
+        stages = raw.get("stages_list")
+        return cls(plan_id=str(raw["plan_id"]), plan_name=_name(raw.get("plan_name"), 120, ""), doctor_id=_s(raw.get("doctor_id")),
+                   stages={str(k): _name(v, 120, "") for k, v in stages.items()} if isinstance(stages, dict) else {})
+
+
+class CcInvoiceIn(BaseModel):
+    """Акт виконаних робіт: день і позиції плану."""
+
+    date_created: datetime
+    items: list[CcPlanItemIn] = []
+
+    @classmethod
+    def parse(cls, raw: dict[str, Any]) -> CcInvoiceIn:
+        return cls(date_created=raw["date_created"],
+                   items=[CcPlanItemIn.invoiced(i) for i in raw.get("invoice_items") or [] if i.get("plan_item_id")])
 
 
 def normalize_phone(raw: Any) -> str | None:

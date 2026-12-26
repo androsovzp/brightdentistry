@@ -5,9 +5,11 @@ import {
 import { ActionMenu, EmptyState, IconButton, Confirm, Modal } from '../components/ui.jsx';
 import {
   changeText, emptyForm, errorsOf, LATER, LIMITS, money, move, newStage, newWork, notIncluded, PLAN_STATUS, planTotal, same, setStageState, STAGE_STATE, STAGE_STATES,
-  stageTotal, toBody, toForm, versionText, warningsOf, workTotal,
+  stageTotal, toBody, toForm, versionText, visible, warningsOf, workTotal,
 } from '../lib/plan.js';
+import { autoPlan, compare, dayText, doneDay, dropStage, dropWork, formFrom, ownChanges, resetWork } from '../lib/planSource.js';
 import { formatMoment } from '../lib/time.js';
+import { PlanSource } from './PlanSource.jsx';
 
 const ICON = { draft: Pencil, waiting: Hourglass, approved: Stethoscope, published: Eye, changed: AlertTriangle, hidden: EyeOff };
 
@@ -54,6 +56,8 @@ export function PlanEditor({ api, p, planId, snap, navigate, notify, now, onChan
   const [ask, setAsk] = useState(null); // 'approve' | 'publish' | 'hide' | 'drop' | 'preview'
   const root = useRef(null);
   const [attempt, setAttempt] = useState(0);
+  const [source, setSource] = useState(null); // план у ClinicCards: { data } | { error }; null — читаємо
+  const [reading, setReading] = useState(0);
 
   useEffect(() => {
     if (plan && String(plan.id) === planId) return undefined; // щойно створили: усе вже на екрані
@@ -77,6 +81,26 @@ export function PlanEditor({ api, p, planId, snap, navigate, notify, now, onChan
   const body = useMemo(() => form && toBody(form), [form]);
   const saved = useMemo(() => (plan ? toBody(toForm(plan.body)) : toBody(emptyForm(me))), [plan, me]);
   const dirty = Boolean(body) && !same(body, saved);
+  const rewritten = dirty && !same(visible(body), visible(saved)); // змінилося те, що читає пацієнт
+  const diffs = useMemo(() => (body && source?.data ? compare(body, source.data) : []), [body, source]);
+
+  // Джерело істини — ClinicCards: звіряємо щоразу, коли відкрили план
+  useEffect(() => {
+    let gone = false;
+    setSource(null);
+    api.planSource(p.id).then((data) => { if (!gone) setSource({ data }); }, (e) => { if (!gone) setSource({ error: e }); });
+    return () => { gone = true; };
+  }, [api, p.id, reading]);
+
+  // Новий план починаємо з того, що вже є в ClinicCards, якщо людина ще нічого не вписала
+  useEffect(() => {
+    const auto = source?.data && autoPlan(source.data);
+    if (!auto || planId !== 'new' || plan || !form || dirty) return;
+    const next = formFrom(auto, me);
+    setForm(next);
+    drafts.set(slot, { form: next, rev: null });
+    setNotice('filled');
+  }, [source, planId, plan, Boolean(form)]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!dirty) return undefined;
@@ -116,7 +140,7 @@ export function PlanEditor({ api, p, planId, snap, navigate, notify, now, onChan
   const removeStage = (i) => {
     const before = form;
     const { name } = form.stages[i];
-    edit({ ...form, stages: form.stages.filter((_, n) => n !== i) });
+    edit(dropStage(form, i));
     notify({ text: name ? `Етап «${name}» прибрано` : 'Етап прибрано', action: 'Повернути', onAction: () => edit(before) });
   };
 
@@ -163,7 +187,10 @@ export function PlanEditor({ api, p, planId, snap, navigate, notify, now, onChan
   };
   const reload = () => { drafts.delete(slot); setPlan(null); setNotice(null); setAttempt(attempt + 1); };
 
-  const warnings = warningsOf(body);
+  const warnings = [
+    ...(diffs.length ? [`Відмінностей від ClinicCards, про які ще не вирішили: ${diffs.length}`] : []),
+    ...(source?.error ? ['План не звірено з ClinicCards'] : []), ...warningsOf(body),
+  ];
   const preview = <Preview body={body} />;
   return (
     <div className="contents" ref={root}>
@@ -201,8 +228,9 @@ export function PlanEditor({ api, p, planId, snap, navigate, notify, now, onChan
         </Note>
       )}
       {notice === 'restored' && dirty && <Note tone="info"><span>Тут ваші незбережені зміни. Збережіть чернетку, щоб їх побачили колеги.</span></Note>}
+      {notice === 'filled' && dirty && <Note tone="info"><span>План заповнено з ClinicCards. Приберіть зайве, поясніть етапи простими словами й збережіть чернетку.</span></Note>}
       <p className="text-small text-ink-soft">
-        {dirty && plan ? (status === 'approved' ? 'Є незбережені зміни. Після збереження план доведеться погодити знову.' : 'Є незбережені зміни.') : PLAN_STATUS[status].hint}
+        {dirty && plan ? (status === 'approved' && rewritten ? 'Є незбережені зміни. Після збереження план доведеться погодити знову.' : 'Є незбережені зміни.') : PLAN_STATUS[status].hint}
         {!dirty && plan?.approved && ` Погодження: ${plan.approved.doctor}, ${formatMoment(plan.approved.at, now)}.`}
       </p>
 
@@ -216,6 +244,8 @@ export function PlanEditor({ api, p, planId, snap, navigate, notify, now, onChan
             </div>
           </section>
 
+          <PlanSource source={source} diffs={diffs} form={form} body={body} edit={edit} onReload={() => setReading(reading + 1)} />
+
           <ol className="grid gap-3">
             {form.stages.map((s, i) => (
               <Stage
@@ -223,6 +253,7 @@ export function PlanEditor({ api, p, planId, snap, navigate, notify, now, onChan
                 onToggle={() => toggle(s.key)} onChange={(patch) => setStage(i, patch)} onWork={(j, patch) => setWork(i, j, patch)}
                 onState={(state) => edit({ ...form, stages: setStageState(form.stages, i, state) })}
                 onMove={(by) => edit({ ...form, stages: move(form.stages, i, by) })} onRemove={() => removeStage(i)}
+                source={source?.data} onDropWork={(j) => edit(dropWork(form, i, j))} onReset={(j) => edit(resetWork(form, i, j))}
               />
             ))}
           </ol>
@@ -290,7 +321,7 @@ function Field({ label, value, onChange, max, error, placeholder, className = ''
   );
 }
 
-function Stage({ stage: s, body, index: i, last, open, errors, onToggle, onChange, onWork, onState, onMove, onRemove }) {
+function Stage({ stage: s, body, index: i, last, open, errors, onToggle, onChange, onWork, onState, onMove, onRemove, source, onDropWork, onReset }) {
   const id = useId();
   const total = stageTotal(body);
   const n = i + 1;
@@ -329,15 +360,16 @@ function Stage({ stage: s, body, index: i, last, open, errors, onToggle, onChang
                 const at = `${i}.${j}`;
                 const sum = workTotal(body.works[j]);
                 return (
-                  <li key={w.key} className="grid grid-cols-4 items-start gap-2 rounded-thumb bg-surface-app p-2.5 xl:grid-cols-[minmax(0,1fr)_4.5rem_4rem_6.5rem_4.5rem]">
+                  <li key={w.key} className="grid grid-cols-[minmax(0,3fr)_minmax(0,3fr)_minmax(0,5fr)_minmax(0,4fr)] items-start gap-2 rounded-thumb bg-surface-app p-2.5 xl:grid-cols-[minmax(0,1fr)_4.5rem_4rem_6.5rem_4.5rem]">
                     <Field label="Робота" value={w.name} max={LIMITS.work} error={errors[`${at}.name`]} className="max-xl:col-span-4" onChange={(name) => onWork(j, { name })} />
                     <Field label="Зуб" value={w.tooth} max={LIMITS.tooth} onChange={(tooth) => onWork(j, { tooth })} />
                     <Field label="Кільк." value={w.qty} max={2} inputMode="numeric" error={errors[`${at}.qty`]} onChange={(qty) => onWork(j, { qty })} />
                     <Field label="Ціна, грн" value={w.price} max={12} inputMode="decimal" error={errors[`${at}.price`]} onChange={(price) => onWork(j, { price })} />
                     <Field label="Знижка, %" value={w.discount} max={3} inputMode="numeric" error={errors[`${at}.discount`]} onChange={(discount) => onWork(j, { discount })} />
+                    <Origin work={body.works[j]} source={source} onReset={() => onReset(j)} />
                     <div className="col-span-full flex items-center justify-between gap-2 text-small">
                       <span className="num font-extrabold">{sum === null ? '—' : money(sum)}</span>
-                      <button type="button" className="inline-flex min-h-control items-center gap-1 rounded-md px-1.5 font-bold text-ink-soft hover:text-status-error" onClick={() => onChange({ works: s.works.filter((_, k) => k !== j) })}>
+                      <button type="button" className="inline-flex min-h-control items-center gap-1 rounded-md px-1.5 font-bold text-ink-soft hover:text-status-error" onClick={() => onDropWork(j)}>
                         <X size={14} aria-hidden="true" />Прибрати<span className="sr-only"> роботу {w.name || j + 1}</span>
                       </button>
                     </div>
@@ -352,6 +384,21 @@ function Stage({ stage: s, body, index: i, last, open, errors, onToggle, onChang
         </div>
       )}
     </li>
+  );
+}
+
+// Звідки робота і чим відрізняється від ClinicCards
+function Origin({ work, source, onReset }) {
+  const own = ownChanges(work);
+  const day = doneDay(work, source);
+  return (
+    <div className="col-span-full flex flex-wrap items-center gap-x-2 text-micro text-ink-muted">
+      <span className="min-w-0 [overflow-wrap:anywhere]">
+        {!work.cc ? 'Лише в нашому плані' : own.length ? <>У ClinicCards: <b className="text-ink-soft">{own.map(([, text]) => text).join(', ')}</b></> : 'Як у ClinicCards'}
+        {day && ` · виконано ${dayText(day)}`}
+      </span>
+      {own.length > 0 && <button type="button" className="inline-flex min-h-control items-center rounded-md px-1.5 font-bold text-pink-700 underline" onClick={onReset}>Повернути<span className="sr-only"> значення з ClinicCards: {work.cc.name}</span></button>}
+    </div>
   );
 }
 

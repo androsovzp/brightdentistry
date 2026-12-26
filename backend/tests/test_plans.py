@@ -75,8 +75,9 @@ async def test_off_by_default(env, admin, monkeypatch):
 
 
 async def test_sums_are_counted_by_the_server(env, admin):
-    path = await new_plan(admin)
-    data = await ok(await admin.get(path))
+    created = await ok(await admin.post("patients/mom-1/plans", json=BODY))
+    data = await ok(await admin.get(f"patients/mom-1/plans/{created['id']}"))
+    assert created == data  # редактор після збереження показує відповідь сервера, не перечитуючи план
     assert data["summary"] == {"total": 150_000 + 450_000 + 90_000, "stages": [150_000, 540_000, None], "without": [3]}
     assert (data["status"], data["rev"], data["version"]) == ("draft", 1, None)
 

@@ -28,7 +28,7 @@ KINDS = {
     "settings": ("settings.change", "settings.tester"),
 }
 ACTIONS = ("open", "note", "note_delete", "tag", "contact", "invite", "link", "close", "reject", "cabinet_close", "cabinet_open",
-           "plan_open", "plan_save", "plan_submit", "plan_approve", "plan_publish", "plan_hide", "care_open", "care_close")
+           "plan_open", "plan_source", "plan_save", "plan_submit", "plan_approve", "plan_publish", "plan_hide", "care_open", "care_close")
 
 
 async def track_patient(session: AsyncSession, staff_id: int, patient_id: str | None, action: str,
@@ -37,10 +37,10 @@ async def track_patient(session: AsyncSession, staff_id: int, patient_id: str | 
     None — дія без картки (закрити запит на прив'язку)."""
     tg = bool(patient_id) and patient_id.startswith("t")
     pid = None if tg else patient_id
-    if action == "open" and not tg:
+    if action in ("open", "plan_source") and not tg:
         recent = await session.scalar(select(func.count()).select_from(Event).where(
             Event.name == "panel.patient", Event.staff_id == staff_id, Event.patient_id == pid,
-            Event.at > now_utc() - OPEN_AGAIN, Event.props["action"].as_string() == "open"))
+            Event.at > now_utc() - OPEN_AGAIN, Event.props["action"].as_string() == action))
         if recent:
             return
     events.track(session, "panel.patient", staff_id=staff_id, patient_id=pid, action=action, kind="tg" if tg else None,
