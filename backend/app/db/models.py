@@ -248,6 +248,47 @@ class PatientLink(Base):
     # Команда закрила цій людині картку в кабінеті. Повторне підключення картки доступу не повертає, лише команда
     cabinet_closed_at: Mapped[datetime | None]
     cabinet_closed_by: Mapped[int | None] = mapped_column(Integer)  # staff.id
+    # Лікування в кабінеті: команда перевірила особу за документом і отримала згоду. Повторне підключення — перевірити знову
+    care_at: Mapped[datetime | None]
+    care_by: Mapped[int | None] = mapped_column(Integer)  # staff.id
+
+
+class TreatmentPlan(Base):
+    """План лікування: чернетка, яку править команда. Пацієнт бачить лише версії (services/plans.py)."""
+
+    __tablename__ = "treatment_plans"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    patient_id: Mapped[str] = mapped_column(String(32), index=True)
+    body: Mapped[dict[str, Any]]
+    rev: Mapped[int] = mapped_column(Integer)  # росте з кожною правкою: двоє не перезапишуть одне одного
+    submitted_at: Mapped[datetime | None]
+    approved_at: Mapped[datetime | None]
+    approved_doctor: Mapped[str | None] = mapped_column(String(128))
+    approved_by: Mapped[int | None] = mapped_column(Integer)  # хто з команди записав погодження (staff.id)
+    published: Mapped[int | None] = mapped_column(Integer)  # номер останньої опублікованої версії
+    published_rev: Mapped[int | None] = mapped_column(Integer)
+    hidden_at: Mapped[datetime | None]
+    created_at: Mapped[datetime] = mapped_column(default=_now)
+    updated_at: Mapped[datetime] = mapped_column(default=_now)
+    updated_by: Mapped[int | None] = mapped_column(Integer)
+
+
+class TreatmentPlanVersion(Base):
+    """Опублікована версія плану. Не змінюється."""
+
+    __tablename__ = "treatment_plan_versions"
+    __table_args__ = (UniqueConstraint("plan_id", "number"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    plan_id: Mapped[int] = mapped_column(ForeignKey("treatment_plans.id"))
+    number: Mapped[int] = mapped_column(Integer)
+    body: Mapped[dict[str, Any]]
+    approved_doctor: Mapped[str] = mapped_column(String(128))
+    approved_at: Mapped[datetime]
+    approved_by: Mapped[int | None] = mapped_column(Integer)
+    published_at: Mapped[datetime] = mapped_column(default=_now)
+    published_by: Mapped[int | None] = mapped_column(Integer)
 
 
 class LinkRequest(Base):
@@ -328,7 +369,7 @@ class Consent(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     tg_user_id: Mapped[int] = mapped_column(BigInteger)
     patient_id: Mapped[str | None] = mapped_column(String(32))
-    kind: Mapped[str] = mapped_column(String(16))  # service | marketing
+    kind: Mapped[str] = mapped_column(String(16))  # service | marketing | medical
     granted: Mapped[bool] = mapped_column(Boolean)
     source: Mapped[str] = mapped_column(String(16))  # bot | reception
     actor_tg_id: Mapped[int | None] = mapped_column(BigInteger)

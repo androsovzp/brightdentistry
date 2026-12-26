@@ -18,7 +18,7 @@ from app.api.panel import etagged
 from app.config import get_settings
 from app.db.models import TgUser
 from app.db.session import session_scope
-from app.services import cabinet, cabinet_data, consents, events
+from app.services import cabinet, cabinet_data, consents, events, plans
 from app.services.panel import device_label
 from app.tg.dispatcher import bot_or_none
 
@@ -129,7 +129,7 @@ async def overview(me: Me, if_none_match: IfNoneMatch = "") -> Response:
 
 
 class ViewIn(BaseModel):
-    section: Literal["home", "visits", "messages", "profile"]
+    section: Literal["home", "visits", "care", "messages", "profile"]
 
 
 @router.post("/view", **post)
@@ -157,6 +157,20 @@ async def calendar(visit_id: str, me: Me) -> Response:
         body = cabinet_data.ics(found[0], f"{found[1].id}-{found[0].fingerprint}")
     return Response(body, media_type="text/calendar; charset=utf-8", headers={
         "Cache-Control": "no-store", "Content-Disposition": 'attachment; filename="bright.ics"', "X-Content-Type-Options": "nosniff"})
+
+
+# ---------------------------------------------------------------- лікування
+@router.get("/cards/{card}/plans")
+async def treatment(card: str, me: Me, if_none_match: IfNoneMatch = "") -> Response:
+    if not plans.enabled():
+        raise HTTPException(status_code=404)
+    async with session_scope() as session:
+        found = await cabinet.open_card(session, me, card)
+        if found is None:
+            raise HTTPException(status_code=404, detail="card")
+        if not plans.can_read(found.link, found.patient):
+            raise HTTPException(status_code=403, detail="level")
+        return etagged({"plans": await plans.for_patient(session, found.patient_id)}, if_none_match)
 
 
 # ---------------------------------------------------------------- профіль

@@ -14,7 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.clock import now_local, now_utc, to_local
 from app.db.models import CallTask, CcVisit, PastVisit, Reminder, SupportDialog, SupportMessage, SyncRun
-from app.services import cabinet, catalog, linking, media
+from app.services import cabinet, catalog, linking, media, plans
 from app.services.cabinet import Card
 from app.services.cc_status import CONFIRM_FROM
 
@@ -54,6 +54,8 @@ def card_json(c: Card) -> dict[str, Any]:
         "child": c.child, "age": cabinet.age(p.birthday) if p and c.child else None, "closed": c.closed, "reason": c.reason}
     if c.closed or p is None:
         return out
+    if plans.enabled():
+        out["care"] = "open" if plans.can_read(c.link, p) else "locked"
     return out | {"code": p.code, "phone": phone_text(p.phone), "birthday": born.strftime("%d.%m.%Y") if born else None,
                   "history": c.link.history_at is not None}
 

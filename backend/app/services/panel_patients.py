@@ -26,7 +26,7 @@ from app.db.models import (
     Tag,
     TgUser,
 )
-from app.services import app_settings, consents, linking, panel_cabinet, patients, visits
+from app.services import app_settings, consents, linking, panel_cabinet, patients, plans, visits
 from app.services.cliniccards.schemas import STATUS_LABELS
 from app.services.notify import send_to_patient
 from app.services.panel_state import _ms, _phone
@@ -138,6 +138,7 @@ async def card(session: AsyncSession, pid: str, me: Staff) -> dict[str, Any]:
         "preferred": {"channel": pref.preferred_channel if pref else None, "time": pref.preferred_time if pref else None},
         "notes": await _notes(session, pid, me),
         "visits": await _visits(session, pid),
+        "plans": await plans.for_panel(session, pid) if plans.enabled() else None,
         **await _reach(session, [link.tg_user_id for link, _ in links], linked=bool(links)),
     }
 

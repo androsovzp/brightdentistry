@@ -52,6 +52,7 @@ class Settings(BaseSettings):
     cabinet_url: str = ""
     cabinet_session_days: int = 30  # без активності
     cabinet_public: bool = False  # False — входять лише працівники й тестувальники; перемикач є в «⚙️ Налаштування»
+    plans_enabled: bool = False  # плани лікування в панелі й кабінеті. Медичні дані: лише після рішення юриста й клініки
 
     # База
     database_url: str = "sqlite+aiosqlite:///./bright_local.db"
