@@ -4,6 +4,7 @@ import {
 } from 'lucide-react';
 import { Confirm, EmptyState, Modal, ReminderBadge } from '../components/ui.jsx';
 import { cabinetQuestion, cabinetRow } from '../lib/cabinet.js';
+import { careQuestion, careRow } from '../lib/plan.js';
 import { useLoad } from '../lib/hooks.js';
 import { plural } from '../lib/plural.js';
 import { reminderReasons, TESTER_NOTE, testerAction } from '../lib/settings.js';
@@ -12,6 +13,7 @@ import {
   TIME_MAX, viewOf, visitDate,
 } from '../lib/patients.js';
 import { formatMoment } from '../lib/time.js';
+import { PlanEditor, PlansCard } from './PlanEditor.jsx';
 
 const tel = (phone) => `tel:${phone.replace(/\s/g, '')}`;
 const copy = (text) => navigator.clipboard?.writeText(text) ?? Promise.reject(new Error('браузер не дає копіювати'));
@@ -26,13 +28,14 @@ function Failed({ error, onRetry, title }) {
 
 // #/patients — пошук, #/patients/requests — запити на прив'язку, #/patients/<id> — картка
 export function PatientsScreen({ api, snap, route, navigate, notify, now }) {
-  const { view, id } = viewOf(route);
+  const { view, id, plan } = viewOf(route);
+  const card = view === 'card' || view === 'plan';
   // Пошук живе тут, а не в списку: повернувшись із картки, людина бачить ті самі результати
   const [search, setSearch] = useState({ q: '', tag: null, page: 0 });
   const requests = snap.linkRequests || 0;
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      {view !== 'card' && (
+      {!card && (
         <div className="tabs" role="tablist" aria-label="Пацієнти">
           <a className="tab" role="tab" href="#/patients" aria-selected={view === 'search'}><Search size={16} aria-hidden="true" />Пошук</a>
           <a className="tab" role="tab" href="#/patients/requests" aria-selected={view === 'requests'}>
@@ -44,7 +47,7 @@ export function PatientsScreen({ api, snap, route, navigate, notify, now }) {
         <div className="mx-auto grid max-w-content gap-4 p-4 max-md:p-3">
           {view === 'search' && <SearchView api={api} search={search} setSearch={setSearch} />}
           {view === 'requests' && <RequestsView api={api} snap={snap} notify={notify} now={now} />}
-          {view === 'card' && <CardView key={id} api={api} id={id} snap={snap} navigate={navigate} notify={notify} now={now} />}
+          {card && <CardView key={id} api={api} id={id} plan={plan} snap={snap} navigate={navigate} notify={notify} now={now} />}
         </div>
       </div>
     </div>
@@ -164,7 +167,7 @@ function ReachIcons({ p }) {
 }
 
 // ── Картка ─────────────────────────────────────────────────
-function CardView({ api, id, snap, navigate, notify, now }) {
+function CardView({ api, id, plan, snap, navigate, notify, now }) {
   const load = useCallback(() => api.patient(id), [api, id]);
   const [{ data: p, error }, reload] = useLoad(load);
   const [invite, setInvite] = useState(null);
@@ -185,6 +188,7 @@ function CardView({ api, id, snap, navigate, notify, now }) {
       ? <>{back}<Failed error={error} onRetry={reload} title={error.detail === 'patient' ? 'Картку не знайдено' : 'Не вдалося відкрити картку'} /></>
       : <Skeleton rows={4} />;
   }
+  if (plan && p.plans) return <PlanEditor api={api} p={p} planId={plan} snap={snap} navigate={navigate} notify={notify} now={now} onChanged={reload} />;
   const dialog = dialogOf(p);
   const makeInvite = async () => {
     try { setInvite(await api.invite(p.id)); } catch (e) { notify({ text: `Не вдалося створити посилання: ${e.message}` }); }
@@ -209,13 +213,15 @@ function CardView({ api, id, snap, navigate, notify, now }) {
         <div className="grid gap-4">
           <Contacts p={p} notify={notify} />
           <Reminders p={p} snap={snap} onTester={(on) => act(() => api.setTester(p.id, on), on ? 'Додано в тест' : 'Прибрано з тесту')} />
-          {p.chats.some((c) => c.cabinet) && <Cabinet p={p} now={now} onSwitch={(chat, open) => act(() => api.setCabinet(p.id, chat, open), open ? 'Доступ відкрито' : 'Доступ закрито')} />}
+          {p.chats.some((c) => c.cabinet) && <Cabinet p={p} now={now} onSwitch={(chat, open) => act(() => api.setCabinet(p.id, chat, open), open ? 'Доступ відкрито' : 'Доступ закрито')}
+            onCare={(chat, open) => act(() => api.setCare(p.id, chat, open), open ? 'Лікування відкрито' : 'Лікування закрито')} />}
           {p.kind === 'card' && <Preferred key={`${p.preferred.channel}${p.preferred.time}`} p={p} onSave={(v) => act(() => api.setContact(p.id, v), 'Зручний зв\'язок збережено')} />}
           {p.kind === 'card' && <Tags p={p} head={snap.role === 'head'} onChange={(change, done) => act(() => api.setTag(p.id, change), done)} />}
         </div>
         {p.kind === 'card' ? (
           <div className="grid gap-4">
             <Visits visits={p.visits} now={now} />
+            {p.plans && <PlansCard p={p} now={now} Card={Card} />}
             <Notes p={p} now={now} onAdd={(text) => act(() => api.addNote(p.id, text), 'Нотатку збережено')} onDelete={(noteId) => act(() => api.deleteNote(p.id, noteId), 'Нотатку видалено')} />
           </div>
         ) : (
@@ -335,13 +341,13 @@ function Reminders({ p, snap, onTester }) {
 }
 
 // Хто бачить цю картку в кабінеті «Мій Bright». Доступ у кожної людини свій
-function Cabinet({ p, now, onSwitch }) {
-  const [ask, setAsk] = useState(null); // { chat, open }
-  const q = ask && cabinetQuestion(ask.chat, ask.open);
+function Cabinet({ p, now, onSwitch, onCare }) {
+  const [ask, setAsk] = useState(null); // { chat, open, care } — care: лише лікування, а не весь кабінет
+  const q = ask && (ask.care ? careQuestion : cabinetQuestion)(ask.chat, ask.open);
   return (
     <Card title="Кабінет пацієнта">
       <ul className="grid gap-1.5">
-        {p.chats.map((chat) => [chat, cabinetRow(chat, now)]).filter(([, row]) => row).map(([chat, row]) => (
+        {p.chats.map((chat) => [chat, cabinetRow(chat, now), careRow(chat, now)]).filter(([, row]) => row).map(([chat, row, care]) => (
           <li key={chat.cabinet.chat} className="flex flex-wrap items-center gap-2 rounded-thumb bg-surface-app px-3 py-2 text-small">
             <div className="grid min-w-[12rem] flex-1 gap-0.5">
               <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -356,10 +362,24 @@ function Cabinet({ p, now, onSwitch }) {
                 <span className="sr-only">: {chat.name}</span>
               </button>
             )}
+            {care && (
+              <div className="flex w-full flex-wrap items-center gap-2 border-t border-ink-line pt-2">
+                <div className="min-w-[12rem] flex-1">
+                  <p className="font-bold">{care.text}</p>
+                  {care.note && <p className="text-ink-soft">{care.note}</p>}
+                </div>
+                {care.action && (
+                  <button type="button" className="btn-secondary btn-xs" onClick={() => setAsk({ chat, open: care.action.open, care: true })}>
+                    {care.action.open ? <Unlock size={16} aria-hidden="true" /> : <Lock size={16} aria-hidden="true" />}{care.action.label}
+                    <span className="sr-only">: {chat.name}</span>
+                  </button>
+                )}
+              </div>
+            )}
           </li>
         ))}
       </ul>
-      {ask && <Confirm title={q.title} action={q.action} danger={!ask.open} onClose={() => setAsk(null)} onConfirm={() => onSwitch(ask.chat.cabinet.chat, ask.open)}>{q.text}</Confirm>}
+      {ask && <Confirm title={q.title} action={q.action} danger={!ask.open} onClose={() => setAsk(null)} onConfirm={() => (ask.care ? onCare : onSwitch)(ask.chat.cabinet.chat, ask.open)}>{q.text}</Confirm>}
     </Card>
   );
 }

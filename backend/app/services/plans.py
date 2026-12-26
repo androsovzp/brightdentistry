@@ -108,12 +108,12 @@ def changes(old: Body, new: Body) -> list[dict[str, Any]]:
 
 # ---------------------------------------------------------------- панель
 def status(p: TreatmentPlan) -> str:
-    if p.hidden_at:
-        return "hidden"
     if p.approved_at:
         return "approved"
     if p.submitted_at:
         return "waiting"
+    if p.hidden_at:
+        return "hidden"
     if p.published:
         return "published" if p.published_rev == p.rev else "changed"
     return "draft"

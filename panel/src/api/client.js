@@ -49,6 +49,13 @@ const REASON = {
   tester: 'цю людину вже прибрали з тесту',
   render: 'цю людину додано на сервері (Render), тут прибрати не можна',
   not_linked: 'людина ще не підключила бота',
+  plan: 'план не знайдено',
+  approve: 'спершу потрібне погодження лікаря',
+  empty: 'у плані немає жодного етапу',
+  published: 'саме цей текст уже опубліковано',
+  teen: 'опікуну лікування відкрити не можна: пацієнтові вже 14 або дата народження невідома',
+  adult: 'дитині виповнилося 18, тож картку бачить лише вона сама',
+  clinic: 'спершу відкрийте доступ до картки в кабінеті',
 };
 
 export class ApiError extends Error {
@@ -332,6 +339,17 @@ export function createServer(me, { onAuthLost = () => {} } = {}) {
     setContact: (id, { channel, time }) => send(`/patients/${encodeURIComponent(id)}/contact`, { channel, time }),
     // Доступ однієї людини (chat) до цієї картки в кабінеті пацієнта
     setCabinet: (id, chat, open) => send(`/patients/${encodeURIComponent(id)}/cabinet`, { chat, open }),
+    // Доступ людини до планів лікування: медичні дані, окремий дозвіл
+    setCare: (id, chat, open) => send(`/patients/${encodeURIComponent(id)}/care`, { chat, open }),
+    // Плани лікування. Відповідь — details() у backend/app/services/plans.py; rev — версія чернетки на екрані
+    plan: (id, plan) => get(`/patients/${encodeURIComponent(id)}/plans/${plan}`).catch((e) => { if (e.status === 401) onAuthLost(); throw e; }),
+    createPlan: (id, body) => send(`/patients/${encodeURIComponent(id)}/plans`, body),
+    savePlan: (id, plan, rev, body) => send(`/patients/${encodeURIComponent(id)}/plans/${plan}`, { rev, body }),
+    submitPlan: (id, plan, rev) => send(`/patients/${encodeURIComponent(id)}/plans/${plan}/submit`, { rev }),
+    approvePlan: (id, plan, rev, doctor) => send(`/patients/${encodeURIComponent(id)}/plans/${plan}/approve`, { rev, doctor }),
+    // + sent: скільком людям пішло сповіщення
+    publishPlan: (id, plan, rev) => send(`/patients/${encodeURIComponent(id)}/plans/${plan}/publish`, { rev }),
+    hidePlan: (id, plan) => send(`/patients/${encodeURIComponent(id)}/plans/${plan}/hide`),
     // Одноразове посилання в бот: { link, hours }
     invite: (id) => send(`/patients/${encodeURIComponent(id)}/invite`),
     linkRequests: () => cached('/patients/requests'),

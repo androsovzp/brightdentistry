@@ -11,11 +11,13 @@ export const CHANNELS = [['telegram', 'Telegram'], ['call', 'Дзвінок'], [
 export const CHANNEL_LABEL = Object.fromEntries(CHANNELS);
 export const RELATION = { self: 'сам(а)', guardian: 'опікун' };
 
-// Адреса: #/patients — пошук, #/patients/requests — запити, #/patients/<id> — картка (t123 — людина з Telegram без картки)
+// Адреса: #/patients — пошук, #/patients/requests — запити, #/patients/<id> — картка (t123 — людина з Telegram без картки),
+// #/patients/<id>/plan/<номер або new> — план лікування
 export function viewOf(route) {
   if (!route[1]) return { view: 'search' };
   if (route[1] === 'requests') return { view: 'requests' };
-  return { view: 'card', id: decodeURIComponent(route[1]) };
+  const id = decodeURIComponent(route[1]);
+  return route[2] === 'plan' && route[3] ? { view: 'plan', id, plan: route[3] } : { view: 'card', id };
 }
 
 // 1990-05-17 → 17.05.1990

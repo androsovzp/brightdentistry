@@ -134,6 +134,8 @@ npm run build    # результат у panel/dist
 | `patient(id)` | Картка або людина з Telegram без картки (`t…`), з `allTags` |
 | `addNote(id, text)`, `deleteNote(id, noteId)` | Нотатки команди |
 | `setTag(id, { tag, on } \| { name })`, `setContact(id, { channel, time })` | Теги (новий — лише головному), зручний зв'язок |
+| `setCabinet(id, chat, open)`, `setCare(id, chat, open)` | Доступ людини до картки в кабінеті; доступ до планів лікування |
+| `plan(id, plan)`, `createPlan(id, body)`, `savePlan(id, plan, rev, body)`, `submitPlan`, `approvePlan(…, rev, doctor)`, `publishPlan`, `hidePlan` | План лікування. Кожен повертає весь план (`details()` у `backend/app/services/plans.py`). `rev` — номер правки на екрані; колега встиг зберегти — помилка `edited` |
 | `invite(id)` | Особисте посилання в бот: `{ link, hours }` |
 | `surveys({ days, doctor, only, page })` | Анкети після візиту: `{ summary, byDoctor, doctors, rows, total }`. `only` — `low` чи `comments`, звужує лише `rows` |
 | `feedback(page)` | Загальні відгуки, нові зверху |

@@ -124,6 +124,7 @@ async def test_patient_sees_published_version_only(env, admin):
         assert (await ok(await admin.post(f"{path}/hide")))["status"] == "hidden"
         assert await seen(client) == (200, [])
         assert await refused(await admin.post(f"{path}/publish", json={"rev": 2})) == (409, "approve")
+        assert (await ok(await admin.post(f"{path}/submit", json={"rev": 2})))["status"] == "waiting"  # прихований можна погодити знову
         assert (await release(admin, path, 2))["version"] == 3
         assert (await care(admin, False)).status_code == 200
         assert await seen(client) == (403, [])
