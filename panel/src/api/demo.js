@@ -5,6 +5,7 @@ import {
   buildAudit, buildCalls, buildCancels, buildDialogs, buildFeedback, buildLinkRequests, buildOrders, buildPatients, buildSettings, buildSources, buildStats, buildSurveys, buildTasks, buildTexts, buildTgOnly, DEMO_BOT, DEMO_TAGS,
   ME, nextId, SOURCES, sourceNumbers, STAFF,
 } from './demoData.js';
+import { createPlans } from './demoPlans.js';
 import { PAGE_SIZE } from '../lib/patients.js';
 import { rangeError } from '../lib/stats.js';
 import { isLow, PAGE_SIZE as SURVEY_PAGE, summarize } from '../lib/surveys.js';
@@ -90,6 +91,10 @@ export function createDemoServer({ now = () => Date.now(), latency = 600 } = {})
   const logged = (event, extra) => { audit = { ...audit, rows: [{ id: nextId(), at: now(), staffId: state.meId, event, via: 'panel', ...extra }, ...audit.rows] }; };
   const chatsOf = (id) => (id.startsWith('t') ? tgOnly.filter((u) => u.id === id).map(() => Number(id.slice(1)))
     : (people.find((p) => p.id === id)?.chats || []).map((c) => c.tgId));
+  const plans = createPlans({
+    now, nextId, logged, me: () => STAFF.find((x) => x.id === state.meId).name,
+    readers: (id) => (people.find((p) => p.id === id)?.chats || []).filter((c) => c.cabinet.care.at && !c.cabinet.reason).map((c) => c.name),
+  });
   const isTester = (tgId) => settings.testers.some((t) => t.tgId === tgId);
   // Чому не прийде нагадування і чи людина в тесті
   const reachOf = (id, chats, service) => {
@@ -365,6 +370,7 @@ export function createDemoServer({ now = () => Date.now(), latency = 600 } = {})
       return {
         ...p, telegram: p.chats.length > 0, linked: p.chats.length > 0, canWrite: p.chats.some((c) => !c.blocked),
         chats: p.chats.map(({ tgId, ...c }) => c), // Telegram ID, як і на сервері, панелі не віддаємо
+        plans: plans.list(id),
         notes: p.notes.map(({ authorId, ...n }) => ({ ...n, mine: authorId === state.meId })), allTags: tags,
         ...reachOf(id, p.chats, p.consents.service),
       };
@@ -425,6 +431,22 @@ export function createDemoServer({ now = () => Date.now(), latency = 600 } = {})
       logged('patient', { action: open ? 'cabinet_open' : 'cabinet_close', patientId: id });
       return { ok: true };
     },
+    async setCare(id, chat, open) {
+      guard();
+      await wait();
+      const p = people.find((x) => x.id === id);
+      const c = p?.chats.find((x) => x.cabinet.chat === chat);
+      if (!c) throw new ApiError(404, 'chat');
+      const { reason, care } = c.cabinet;
+      if (open && (reason || care.refusal)) throw new ApiError(409, reason || care.refusal);
+      const cabinet = { ...c.cabinet, care: { ...care, at: open ? now() : null } };
+      people = people.map((x) => (x === p ? { ...x, chats: x.chats.map((y) => (y === c ? { ...y, cabinet } : y)) } : x));
+      logged('patient', { action: open ? 'care_open' : 'care_close', patientId: id });
+      return { ok: true };
+    },
+    ...Object.fromEntries(Object.entries({
+      plan: 'get', createPlan: 'create', savePlan: 'save', submitPlan: 'submit', approvePlan: 'approve', publishPlan: 'publish', hidePlan: 'hide',
+    }).map(([method, action]) => [method, async (...args) => { guard(); await wait(); return plans[action](...args); }])),
     async invite(id) {
       guard();
       await wait();

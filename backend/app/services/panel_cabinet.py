@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.clock import now_utc
 from app.config import get_settings
 from app.db.models import CabinetSession, CcPatient, Event, PatientLink, Staff
-from app.services import cabinet, panel_audit
+from app.services import cabinet, panel_audit, plans
 from app.services.panel_state import _ms
 
 
@@ -31,12 +31,14 @@ async def access(session: AsyncSession, patient: CcPatient, links: list[PatientL
     names = {s.id: s.signature for s in await session.scalars(select(Staff).where(
         Staff.id.in_({link.cabinet_closed_by for link in links if link.cabinet_closed_by})))}
     out = {}
+    care = plans.enabled()
     for link in links:
         count, seen_at = live.get(link.tg_user_id, (0, None))
         out[link.id] = {
             "chat": link.id, "reason": cabinet.closed_reason(link, patient), "allowed": await cabinet.allowed(session, link.tg_user_id),
             "seenAt": _ms(max((t for t in (seen_at, logins.get(link.tg_user_id)) if t), default=None)), "devices": count,
-            "closedAt": _ms(link.cabinet_closed_at), "closedBy": names.get(link.cabinet_closed_by)}
+            "closedAt": _ms(link.cabinet_closed_at), "closedBy": names.get(link.cabinet_closed_by),
+            "care": {"at": _ms(link.care_at), "refusal": plans.refusal(link, patient)} if care else None}
     return out
 
 

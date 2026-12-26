@@ -55,6 +55,7 @@ export function createClient({ onAuthLost = () => {} } = {}) {
     overview: () => cached('/overview'),
     view: (section) => { post('/view', { section }).catch(() => {}); },
     past: (card, before) => get(`/cards/${card}/past${before ? `?before=${before}` : ''}`),
+    plans: (card) => cached(`/cards/${card}/plans`),
     calendarUrl: (visit) => `/api/cabinet/visits/${encodeURIComponent(visit.id)}/calendar.ics`,
     profile: () => get('/profile'),
     endSession: (id) => post(`/sessions/${id}/end`),

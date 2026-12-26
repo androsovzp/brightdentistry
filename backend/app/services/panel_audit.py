@@ -27,7 +27,8 @@ KINDS = {
     "patients": ("panel.patient",),
     "settings": ("settings.change", "settings.tester"),
 }
-ACTIONS = ("open", "note", "note_delete", "tag", "contact", "invite", "link", "close", "reject", "cabinet_close", "cabinet_open")
+ACTIONS = ("open", "note", "note_delete", "tag", "contact", "invite", "link", "close", "reject", "cabinet_close", "cabinet_open",
+           "plan_open", "plan_save", "plan_submit", "plan_approve", "plan_publish", "plan_hide", "care_open", "care_close")
 
 
 async def track_patient(session: AsyncSession, staff_id: int, patient_id: str | None, action: str,

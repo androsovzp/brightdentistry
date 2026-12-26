@@ -404,7 +404,7 @@ const demoPhone = (n) => `+380 00 000 ${String(10 + (n % 90)).padStart(2, '0')} 
 
 // Доступ до кабінету: хтось заходив, хтось ні; картку n = 7 команда закрила
 const demoCabinet = (n, now) => ({
-  chat: n, allowed: true, seenAt: n % 4 ? now - n * 5 * HOUR : null, devices: n % 4 ? 1 + (n % 2) : 0,
+  chat: n, allowed: true, care: { at: n === 1 || n === 4 ? now - 6 * DAY : null, refusal: n === 5 ? 'teen' : n === 7 ? 'clinic' : null }, seenAt: n % 4 ? now - n * 5 * HOUR : null, devices: n % 4 ? 1 + (n % 2) : 0,
   ...(n === 7 ? { reason: 'clinic', closedAt: now - 2 * DAY, closedBy: 'Ганна Тестова' } : { reason: null, closedAt: null, closedBy: null }),
 });
 

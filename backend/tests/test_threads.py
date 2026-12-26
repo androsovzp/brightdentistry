@@ -24,7 +24,7 @@ needs_pg = pytest.mark.skipif(not os.environ.get("TEST_DATABASE_URL"), reason="�
 def fast_albums(monkeypatch):
     from app.tg.routers import threads as router
 
-    monkeypatch.setattr(router, "ALBUM_WAIT", 0.05)
+    monkeypatch.setattr(router, "ALBUM_WAIT", 0.5)  # менше не можна: на Postgres між фото альбому буває понад 0,05 с
 
 
 async def go(env, update: dict) -> None:

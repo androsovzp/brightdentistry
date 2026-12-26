@@ -49,3 +49,10 @@
     }
   }
 }
+
+/* Друк плану лікування: на папері лише документ, без меню */
+@media print {
+  .cab-head, .cab-side, .cab-nav { display: none !important; }
+  .cab, .cab-shell, .cab-page { display: block !important; background: #fff !important; }
+}
+@page { size: A4; margin: 14mm 16mm; }

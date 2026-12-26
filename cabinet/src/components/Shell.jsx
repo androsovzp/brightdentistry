@@ -5,10 +5,11 @@ import { useRoute } from '../lib/hooks.js';
 import { PersonList, cardNote, personIndex } from './People.jsx';
 import { Icon, Sheet } from './ui.jsx';
 
-const NAV = [['home', 'home', 'Головна'], ['visits', 'calendar', 'Візити'], ['messages', 'message-circle', 'Повідомлення'], ['profile', 'user', 'Профіль']];
+// «Лікування» є, лише коли його ввімкнено на сервері (PLANS_ENABLED)
+const NAV = [['home', 'home', 'Головна'], ['visits', 'calendar', 'Візити'], ['care', 'clipboard-list', 'Лікування'], ['messages', 'message-circle', 'Повідомлення'], ['profile', 'user', 'Профіль']];
 
-function Links({ section, unread }) {
-  return NAV.map(([path, icon, label]) => (
+function Links({ section, unread, care }) {
+  return NAV.filter(([path]) => path !== 'care' || care).map(([path, icon, label]) => (
     <a key={path} href={`#/${path}`} aria-current={section === path ? 'page' : undefined}>
       <Icon name={icon} className="h-6 w-6" /><span>{label}</span>
       {path === 'messages' && unread > 0 && <span className="counter"><span aria-hidden="true">{unread > 99 ? '99+' : unread}</span><span className="sr-only">нових: {unread}</span></span>}
@@ -53,10 +54,10 @@ export function Shell({ children, onLogout }) {
         </div>
         <nav className="cab-side" aria-label="Розділи">
           <span className="logo-img mx-auto mb-4 h-9 w-20 shrink-0" role="img" aria-label="Bright Dentistry" />
-          <Links section={section} unread={unread} />
+          <Links section={section} unread={unread} care={card.care} />
           <a href="#/home" className="mt-auto" onClick={(e) => { e.preventDefault(); onLogout(); }}><Icon name="log-out" className="h-6 w-6" /><span>Вийти</span></a>
         </nav>
-        <nav className="cab-nav" aria-label="Розділи"><Links section={section} unread={unread} /></nav>
+        <nav className="cab-nav" aria-label="Розділи"><Links section={section} unread={unread} care={card.care} /></nav>
       </div>
       {choosing && (
         <Sheet title="Чию картку відкрити" onClose={() => setChoosing(false)}>

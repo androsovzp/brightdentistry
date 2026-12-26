@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef } from 'react';
 import {
-  Calendar, CalendarCheck, CalendarClock, CalendarOff, CalendarPlus, CalendarX, Check, ChevronLeft, ChevronRight, ChevronsUpDown, Clock, Download,
-  FileText, Home, Hourglass, Image, Info, Loader2, Lock, LogOut, MapPin, MessageCircle, Mic, Monitor, Music, Paperclip, Phone, RefreshCw, Send,
+  Calendar, CalendarCheck, CalendarClock, CalendarOff, CalendarPlus, CalendarX, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronsUpDown, CircleDashed,
+  CircleDot, ClipboardList, Clock, Download, FileText, Home, Hourglass, Image, Info, Loader2, Lock, LogOut, MapPin, MessageCircle, Mic, Monitor, Music, Paperclip, Phone, RefreshCw, Send,
   Smartphone, User, UserCheck, UserPlus, Video, WifiOff, X, XCircle,
 } from 'lucide-react';
 import { openOutside } from '../auth/telegram.js';
@@ -10,7 +10,7 @@ import { STATUS } from '../lib/visits.js';
 
 const ICONS = {
   calendar: Calendar, 'calendar-check': CalendarCheck, 'calendar-clock': CalendarClock, 'calendar-off': CalendarOff, 'calendar-plus': CalendarPlus,
-  'calendar-x': CalendarX, check: Check, 'chevron-left': ChevronLeft, 'chevron-right': ChevronRight, 'chevrons-up-down': ChevronsUpDown, clock: Clock,
+  'calendar-x': CalendarX, check: Check, 'chevron-down': ChevronDown, 'circle-dashed': CircleDashed, 'circle-dot': CircleDot, 'clipboard-list': ClipboardList, 'chevron-left': ChevronLeft, 'chevron-right': ChevronRight, 'chevrons-up-down': ChevronsUpDown, clock: Clock,
   download: Download, file: FileText, home: Home, hourglass: Hourglass, image: Image, info: Info, 'loader-2': Loader2, lock: Lock, 'log-out': LogOut,
   'map-pin': MapPin, 'message-circle': MessageCircle, mic: Mic, monitor: Monitor, music: Music, paperclip: Paperclip, phone: Phone, 'refresh-cw': RefreshCw,
   send: Send, smartphone: Smartphone, user: User, 'user-check': UserCheck, 'user-plus': UserPlus, video: Video, 'wifi-off': WifiOff, x: X, 'x-circle': XCircle,
