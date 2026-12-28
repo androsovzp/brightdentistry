@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useState } from 'react';
 import {
-  AlertTriangle, ArrowLeft, Check, ChevronLeft, ChevronRight, Copy, FlaskConical, Link2, Lock, MessageCircle, Phone, Plus, RefreshCw, Search, Settings, Trash2, Unlock, X,
+  AlertTriangle, ArrowLeft, Check, ChevronLeft, ChevronRight, Copy, FlaskConical, Link2, Lock, MessageCircle, Phone, Plus, RefreshCw, Search, Settings, Star, Trash2, Unlock, X,
 } from 'lucide-react';
 import { Confirm, EmptyState, Modal, ReminderBadge } from '../components/ui.jsx';
 import { cabinetQuestion, cabinetRow } from '../lib/cabinet.js';
@@ -9,8 +9,8 @@ import { useLoad } from '../lib/hooks.js';
 import { plural } from '../lib/plural.js';
 import { reminderReasons, TESTER_NOTE, testerAction } from '../lib/settings.js';
 import {
-  CHANNEL_LABEL, CHANNELS, dialogOf, formatBirthday, NOTE_MAX, pageCount, reach, RELATION, requestHint, sameTag, TAG_MAX, tagError,
-  TIME_MAX, viewOf, visitDate,
+  canAsk, CHANNEL_LABEL, CHANNELS, dialogOf, formatBirthday, NOTE_MAX, pageCount, reach, RELATION, requestHint, sameTag, TAG_MAX, tagError,
+  SURVEY_STATE, TIME_MAX, viewOf, visitDate,
 } from '../lib/patients.js';
 import { formatMoment } from '../lib/time.js';
 import { PlanEditor, PlansCard } from './PlanEditor.jsx';
@@ -220,7 +220,7 @@ function CardView({ api, id, plan, snap, navigate, notify, now }) {
         </div>
         {p.kind === 'card' ? (
           <div className="grid gap-4">
-            <Visits visits={p.visits} now={now} />
+            <Visits p={p} now={now} onSurvey={(v) => act(() => api.sendSurvey(p.id, v.id), 'Анкету надіслано')} />
             {p.plans && <PlansCard p={p} now={now} Card={Card} />}
             <Notes p={p} now={now} onAdd={(text) => act(() => api.addNote(p.id, text), 'Нотатку збережено')} onDelete={(noteId) => act(() => api.deleteNote(p.id, noteId), 'Нотатку видалено')} />
           </div>
@@ -452,7 +452,9 @@ function Tags({ p, head, onChange }) {
   );
 }
 
-function Visits({ visits, now }) {
+function Visits({ p, now, onSurvey }) {
+  const { visits } = p;
+  const [ask, setAsk] = useState(null); // візит, на який надсилаємо анкету
   const groups = [['Попереду', visits.filter((v) => v.ahead)], ['Минулі', visits.filter((v) => !v.ahead)]].filter(([, list]) => list.length);
   return (
     <Card title="Візити">
@@ -468,6 +470,12 @@ function Visits({ visits, now }) {
                 {v.reminder && <span className="ml-auto"><ReminderBadge status={v.reminder} /></span>}
               </span>
               <span className="text-small text-ink-soft">{v.doctor}{v.missing && ' · зник із ClinicCards'}</span>
+              {v.survey && <span className={`text-small ${v.survey === 'failed' ? 'font-bold text-status-attention-ink' : 'text-ink-soft'}`}>{SURVEY_STATE[v.survey]}</span>}
+              {canAsk(p, v) && (
+                <button type="button" className="btn-secondary btn-xs mt-1 justify-self-start" onClick={() => setAsk(v)}>
+                  <Star size={16} aria-hidden="true" />Надіслати анкету<span className="sr-only">: візит {visitDate(v.at, now)}</span>
+                </button>
+              )}
             </li>
           ))}
           </ul>
@@ -475,6 +483,11 @@ function Visits({ visits, now }) {
       ))}
       {!visits.length && <p className="text-small text-ink-muted">За останні 60 днів і наперед візитів немає.</p>}
       <p className="text-micro text-ink-muted">Попереду — від найближчого, до 10; минулі — за 60 днів, від останнього, до 10. Повна історія — у ClinicCards.</p>
+      {ask && (
+        <Confirm title="Надіслати анкету?" action="Надіслати" onClose={() => setAsk(null)} onConfirm={() => onSurvey(ask)}>
+          Бот попросить у Telegram оцінити візит {visitDate(ask.at, now)}. На один візит анкету можна надіслати лише раз.
+        </Confirm>
+      )}
     </Card>
   );
 }

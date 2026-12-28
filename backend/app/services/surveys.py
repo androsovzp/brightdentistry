@@ -22,7 +22,7 @@ def invite_kb(sid: int) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text=texts.BTN_SURVEY, callback_data=SurveyCb(s=sid, a="start").pack())]])
 
 
-async def _recipient(session: AsyncSession, patient_id: str) -> int | None:
+async def recipient(session: AsyncSession, patient_id: str) -> int | None:
     """Одне запрошення на візит: власник картки, інакше перший опікун."""
     links = (await session.scalars(select(PatientLink).where(
         PatientLink.patient_id == patient_id, PatientLink.status == "confirmed").order_by(PatientLink.id))).all()
@@ -32,7 +32,7 @@ async def _recipient(session: AsyncSession, patient_id: str) -> int | None:
 
 
 async def invite(session: AsyncSession, bot: Bot, visit: CcVisit) -> tuple[Survey | None, str | None]:
-    tg_id = await _recipient(session, visit.patient_id)
+    tg_id = await recipient(session, visit.patient_id)
     if tg_id is None:
         return None, "Пацієнт не підключив бота"
     if blocked := pilot_blocked(tg_id):  # без рядка в БД, щоб не зіпсувати статистику й не заблокувати анкету після пілоту

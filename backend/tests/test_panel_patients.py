@@ -7,7 +7,7 @@ from datetime import timedelta
 from sqlalchemy import select
 
 from app.clock import now_utc
-from app.db.models import CcVisit, LinkRequest, PatientLink, PatientNote, PatientTag, Tag, TgUser
+from app.db.models import CcVisit, Event, LinkRequest, PatientLink, PatientNote, PatientTag, Survey, Tag, TgUser
 from app.db.session import session_scope
 from app.services import consents, linking, patients
 from app.services.cliniccards.schemas import CcPatientIn
@@ -202,3 +202,47 @@ async def test_visits_nearest_first_then_latest_past(env, admin):
     # попереду — від найближчого (і той, що йде зараз), далі минулі — від останнього; старші за 60 днів не показуємо
     assert [(v["id"], v["ahead"]) for v in items] == [
         ("now", True), ("next", True), ("far", True), ("today", False), ("old", False)]
+
+
+async def test_survey_by_hand_once_per_finished_visit(env, admin):
+    """Анкета з картки: лише завершений візит цієї картки, один раз, з записом у журналі доступу."""
+    await seed()
+    start = now_utc() - timedelta(days=2)
+    async with session_scope() as s:
+        for vid, pid, status in (("done", "p1", "VISITED"), ("plan", "p1", "PLANNED"), ("alien", "p2", "VISITED")):
+            s.add(CcVisit(visit_id=vid, patient_id=pid, doctor_name="Тестова Ірина", status=status, start_at=start,
+                          end_at=start + timedelta(hours=1), fingerprint=f"f-{vid}"))
+
+    async def send(pid: str, vid: str):
+        res = await admin.post(f"patients/{pid}/visits/{vid}/survey")
+        return res.status_code, res.json().get("detail")
+
+    assert await send("p1", "plan") == (409, "unfinished")
+    assert await send("p1", "alien") == (404, "visit")  # візит іншої картки
+    assert await send("p1", "nope") == (404, "visit")
+    assert await send("p2", "alien") == (409, "not_linked")
+    assert env["tg"].sent(PATIENT) == []
+
+    assert await send("p1", "done") == (200, None)
+    [msg] = env["tg"].sent(PATIENT)
+    assert msg.reply_markup.inline_keyboard[0][0].text == texts.BTN_SURVEY
+    assert {v["id"]: v["survey"] for v in (await get(admin, "/p1"))["visits"]} == {"done": "sent", "plan": None}
+    assert await send("p1", "done") == (409, "asked")
+    assert len(env["tg"].sent(PATIENT)) == 1
+    async with session_scope() as s:
+        marks = [e.props["action"] for e in await s.scalars(select(Event).where(Event.name == "panel.patient"))]
+        assert marks.count("survey") == 1
+        (await s.scalar(select(Survey))).completed_at = now_utc()
+    assert next(v for v in (await get(admin, "/p1"))["visits"] if v["id"] == "done")["survey"] == "done"
+
+
+async def test_survey_by_hand_when_patient_blocked_the_bot(env, admin):
+    await seed()
+    start = now_utc() - timedelta(days=1)
+    async with session_scope() as s:
+        s.add(CcVisit(visit_id="done", patient_id="p1", doctor_name="Тестова Ірина", status="VISITED", start_at=start,
+                      end_at=start + timedelta(hours=1), fingerprint="f-done"))
+        (await s.get(TgUser, PATIENT)).blocked_at = now_utc()
+    res = await admin.post("patients/p1/visits/done/survey")
+    assert (res.status_code, res.json()["detail"]) == (409, {"code": "survey", "message": "Пацієнт заблокував бота"})
+    assert (await get(admin, "/p1"))["visits"][0]["survey"] == "failed"

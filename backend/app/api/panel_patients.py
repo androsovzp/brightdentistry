@@ -24,7 +24,7 @@ PatientId = Annotated[str, Path(max_length=32, pattern=r"^t?[\w-]+$")]
 router = APIRouter(prefix=f"{COOKIE_PATH}/patients", dependencies=[Depends(enabled)])
 post = {"dependencies": [Depends(same_site)]}
 OK = {"ok": True}
-NOT_FOUND = {"patient", "request", "note", "tag", "chat"}
+NOT_FOUND = {"patient", "request", "note", "tag", "chat", "visit"}
 
 
 @asynccontextmanager
@@ -35,7 +35,7 @@ async def acting(me: int) -> AsyncIterator[tuple]:
         except pp.Refused as e:
             detail = str(e)
             code = 404 if detail in NOT_FOUND else 403 if detail == "head" else 409
-            raise HTTPException(status_code=code, detail=detail) from None
+            raise HTTPException(status_code=code, detail=e.detail) from None
 
 
 # ---------------------------------------------------------------- пошук
@@ -169,6 +169,15 @@ async def contact(patient_id: PatientId, body: ContactIn, me: Me) -> dict:
     async with acting(me) as (session, staff):
         await pp.set_contact(session, patient_id, staff, channel=body.channel, time=body.time)
         await panel_audit.track_patient(session, me, patient_id, "contact")
+    return OK
+
+
+@router.post("/{patient_id}/visits/{visit_id}/survey", **post)
+async def survey(patient_id: PatientId, visit_id: Annotated[str, Path(max_length=64)], me: Me) -> dict:
+    """Попросити пацієнта оцінити завершений візит. Одне запрошення на візит."""
+    async with acting(me) as (session, _):
+        await pp.send_survey(session, bot_or_none(), patient_id, visit_id)
+        await panel_audit.track_patient(session, me, patient_id, "survey")
     return OK
 
 

@@ -252,6 +252,7 @@ ClinicCards — джерело істини, план у панелі — над
 | GET, POST | `/patients/{id}/plans/{план}` | План з усім потрібним для редактора; зберегти `{ rev, body }`. `rev` — номер правки на екрані: колега вже зберіг свою — 409 `edited` |
 | POST | `/patients/{id}/plans/{план}/submit`, `/approve`, `/publish`, `/hide` | Передати лікарю, записати погодження `{ rev, doctor }`, опублікувати (повертає `sent` — скільком пішло сповіщення), прибрати з кабінету. Без погодження — 409 `approve`, без етапів — 409 `empty` |
 | POST | `/patients/{id}/contact` | Зручний канал і час |
+| POST | `/patients/{id}/visits/{візит}/survey` | Надіслати анкету після завершеного візиту, одну на візит. 404 `visit`; 409 `unfinished` (візит не завершено), `asked` (уже надсилали), `not_linked`, `pilot` (тестовий режим), `telegram`; Telegram відмовив — 409 `{ code: "survey", message }` |
 | POST | `/patients/{id}/invite` | Особисте посилання в бот; бот недоступний — 409 `telegram` |
 | GET | `/patients/requests` | Відкриті запити на прив'язку з картками-кандидатами |
 | POST | `/patients/requests/{id}/link` | Підключити картку `{ patient, relation: self \| guardian }`; повертає `{ done }`. Запит уже закрито — 409 `closed` |
