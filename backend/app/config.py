@@ -99,6 +99,7 @@ class Settings(BaseSettings):
     reminder_deadline_hours: int = 2  # мінімальний час на відповідь, якщо візит записали пізно
     survey_delay_min: int = 120
     survey_send_until: str = "21:00"
+    survey_next_day_from: str = "10:00"  # за вчорашні візити, які закрили пізно, — з цієї години
     invite_ttl_hours: int = 72
 
     # Посилання
@@ -169,6 +170,10 @@ class Settings(BaseSettings):
     @property
     def survey_until(self) -> time:
         return _hhmm(self.survey_send_until)
+
+    @property
+    def survey_morning(self) -> time:
+        return _hhmm(self.survey_next_day_from)
 
     @property
     def async_database_url(self) -> str:

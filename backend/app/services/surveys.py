@@ -6,13 +6,13 @@ from datetime import datetime, timedelta
 
 from aiogram import Bot
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
-from sqlalchemy import and_, exists, select, update
+from sqlalchemy import and_, exists, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.clock import fmt_date, now_local, now_utc, to_local
 from app.config import get_settings
 from app.db.helpers import insert_ignore
-from app.db.models import CcVisit, PatientLink, Survey
+from app.db.models import AppSetting, CcVisit, PatientLink, Survey
 from app.services.notify import pilot_blocked, pilot_links, send_to_patient
 from app.tg import texts
 from app.tg.callbacks import SurveyCb
@@ -55,7 +55,8 @@ async def invite(session: AsyncSession, bot: Bot, visit: CcVisit) -> tuple[Surve
 
 
 async def due(session: AsyncSession) -> list[CcVisit]:
-    """VISITED, минула затримка, той самий день (за Києвом), анкети ще немає, картку прив'язано."""
+    """VISITED, минула затримка, анкети ще немає, картку прив'язано. Того ж дня (за Києвом), а якщо не встигли
+    (візит закінчився чи його закрили в ClinicCards пізно) — наступного дня зранку."""
     s = get_settings()
     now = now_utc()
     local_now = now_local()
@@ -64,9 +65,16 @@ async def due(session: AsyncSession) -> list[CcVisit]:
     day_start = local_now.replace(hour=0, minute=0, second=0, microsecond=0)
     has_survey = exists().where(Survey.visit_id == CcVisit.visit_id)
     linked = exists().where(and_(PatientLink.patient_id == CcVisit.patient_id, PatientLink.status == "confirmed", pilot_links()))
+    when = CcVisit.start_at >= day_start
+    if local_now.time() >= s.survey_morning:
+        yesterday = CcVisit.start_at >= day_start - timedelta(days=1)
+        # Анкети щойно ввімкнули чи бот щойно відкрили для всіх: за візити до цього нікому не пишемо
+        since = await session.scalar(select(func.max(AppSetting.updated_at)).where(
+            AppSetting.key.in_(("surveys_enabled", "patient_send_restricted"))))
+        when = or_(when, and_(yesterday, CcVisit.end_at >= since) if since else yesterday)
     rows = await session.scalars(select(CcVisit).where(
-        CcVisit.status == "VISITED", CcVisit.end_at <= now - timedelta(minutes=s.survey_delay_min),
-        CcVisit.start_at >= day_start, ~has_survey, linked))
+        CcVisit.status == "VISITED", CcVisit.missing_since.is_(None),
+        CcVisit.end_at <= now - timedelta(minutes=s.survey_delay_min), when, ~has_survey, linked))
     return list(rows)
 
 

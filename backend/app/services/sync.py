@@ -57,8 +57,8 @@ async def sync_visits(bot: Bot, d_from: date, d_to: date, kind: str = "visits") 
 
 
 async def sync_short(bot: Bot) -> SyncRun | None:
-    today = today_local()
-    return await sync_visits(bot, today, today + timedelta(days=2), "visits")
+    today = today_local()  # від учора: візит часто закривають наступного ранку, і на це чекає анкета
+    return await sync_visits(bot, today - timedelta(days=1), today + timedelta(days=2), "visits")
 
 
 CHUNK_DAYS = 31
