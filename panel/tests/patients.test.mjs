@@ -3,7 +3,7 @@ import test from 'node:test';
 import { createDemoServer } from '../src/api/demo.js';
 import { cabinetRow } from '../src/lib/cabinet.js';
 import {
-  dialogOf, formatBirthday, pageCount, PAGE_SIZE, reach, requestHint, sameTag, tagError, viewOf, visitDate,
+  canAsk, dialogOf, formatBirthday, pageCount, PAGE_SIZE, reach, requestHint, sameTag, tagError, viewOf, visitDate,
 } from '../src/lib/patients.js';
 
 test('адреса: пошук, запити, картка (і людина з Telegram без картки)', () => {
@@ -153,4 +153,21 @@ test('демо: закрити й відкрити доступ одному з 
   await api.setCabinet('p10', mom.cabinet.chat, true);
   assert.equal((await api.patient('p10')).chats[0].cabinet.reason, null);
   await assert.rejects(() => api.setCabinet('p11', mom.cabinet.chat, false), { status: 404 });
+});
+
+test('анкета вручну: лише завершений візит, один раз', async () => {
+  const api = createDemoServer({ latency: 0 });
+  const p = await api.patient('p1');
+  const done = p.visits.find((v) => v.status === 'VISITED');
+  const ahead = p.visits.find((v) => v.ahead);
+  assert.equal(canAsk(p, done), true);
+  assert.equal(canAsk(p, ahead), false);
+  assert.equal(canAsk({ ...p, canWrite: false }, done), false); // бота не підключено або заблоковано
+  assert.equal(canAsk(p, { ...done, missing: true }), false);
+  await assert.rejects(() => api.sendSurvey('p1', ahead.id), { status: 409, detail: 'unfinished' });
+  await api.sendSurvey('p1', done.id);
+  const after = await api.patient('p1');
+  assert.equal(after.visits.find((v) => v.id === done.id).survey, 'sent');
+  assert.equal(canAsk(after, after.visits.find((v) => v.id === done.id)), false);
+  await assert.rejects(() => api.sendSurvey('p1', done.id), { status: 409, detail: 'asked' });
 });

@@ -428,7 +428,7 @@ export function buildPatients(now) {
       visits: [
         { id: `v${n}a`, at: now + ((n % 9) + 1) * DAY, ahead: true, doctor: 'Прикладний Олексій Іванович', status: 'PLANNED', statusLabel: 'Заплановано', missing: false, reminder: n % 2 ? 'confirm' : null },
         ...(n % 4 === 1 ? [{ id: `v${n}c`, at: now + (140 + n) * DAY, ahead: true, doctor: 'Тестова Ірина Петрівна', status: 'PLANNED', statusLabel: 'Заплановано', missing: false, reminder: null }] : []),
-        { id: `v${n}b`, at: now - ((n % 20) + 5) * DAY, ahead: false, doctor: 'Тестова Ірина Петрівна', status: 'VISITED', statusLabel: 'Завершено', missing: false, reminder: 'sent' },
+        { id: `v${n}b`, at: now - ((n % 20) + 5) * DAY, ahead: false, doctor: 'Тестова Ірина Петрівна', status: 'VISITED', statusLabel: 'Завершено', missing: false, reminder: 'sent', survey: n % 5 === 0 ? 'done' : n % 7 === 0 ? 'failed' : null },
       ],
     });
   }

@@ -49,6 +49,9 @@ const REASON = {
   tester: 'цю людину вже прибрали з тесту',
   render: 'цю людину додано на сервері (Render), тут прибрати не можна',
   not_linked: 'людина ще не підключила бота',
+  unfinished: 'візит ще не завершено в ClinicCards',
+  pilot: 'бот у тестовому режимі, а ця людина не в тесті',
+  asked: 'анкету на цей візит уже надсилали',
   plan: 'план не знайдено',
   cliniccards: 'ClinicCards зараз не відповідає',
   approve: 'спершу потрібне погодження лікаря',
@@ -352,6 +355,8 @@ export function createServer(me, { onAuthLost = () => {} } = {}) {
     // + sent: скільком людям пішло сповіщення
     publishPlan: (id, plan, rev) => send(`/patients/${encodeURIComponent(id)}/plans/${plan}/publish`, { rev }),
     hidePlan: (id, plan) => send(`/patients/${encodeURIComponent(id)}/plans/${plan}/hide`),
+    // Попросити оцінити завершений візит. Одне запрошення на візит
+    sendSurvey: (id, visit) => send(`/patients/${encodeURIComponent(id)}/visits/${encodeURIComponent(visit)}/survey`),
     // Одноразове посилання в бот: { link, hours }
     invite: (id) => send(`/patients/${encodeURIComponent(id)}/invite`),
     linkRequests: () => cached('/patients/requests'),

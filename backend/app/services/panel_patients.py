@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.clock import now_utc
 from app.db.models import (
     CcPatient,
+    CcVisit,
     LinkRequest,
     PatientLink,
     PatientNote,
@@ -23,12 +24,13 @@ from app.db.models import (
     Reminder,
     Staff,
     SupportDialog,
+    Survey,
     Tag,
     TgUser,
 )
-from app.services import app_settings, consents, linking, panel_cabinet, patients, plans, visits
+from app.services import app_settings, consents, linking, panel_cabinet, patients, plans, surveys, visits
 from app.services.cliniccards.schemas import STATUS_LABELS
-from app.services.notify import send_to_patient
+from app.services.notify import pilot_blocked, send_to_patient
 from app.services.panel_state import _ms, _phone
 from app.services.support import esc
 from app.tg import texts
@@ -41,7 +43,11 @@ CHANNELS = ("telegram", "call", "sms")
 
 
 class Refused(Exception):
-    """Дію не виконано: причина — для панелі (detail)."""
+    """Дію не виконано: причина — для панелі (detail). message — готове пояснення, коли коду замало (відповідь Telegram)."""
+
+    def __init__(self, code: str, message: str | None = None) -> None:
+        super().__init__(code)
+        self.detail = {"code": code, "message": message} if message else code
 
 
 def _phones(*raw: str | None) -> list[str]:
@@ -179,13 +185,40 @@ async def _visits(session: AsyncSession, pid: str) -> list[dict]:
     answers: dict[str, Reminder] = {}
     for r in await session.scalars(select(Reminder).where(Reminder.visit_id.in_([v.visit_id for v in items])).order_by(Reminder.id)):
         answers[r.visit_id] = r  # останнє нагадування візиту
+    asked = {s.visit_id: s for s in await session.scalars(select(Survey).where(Survey.visit_id.in_([v.visit_id for v in items])))}
     out = []
     for v in items:
         r = answers.get(v.visit_id)
         out.append({"id": v.visit_id, "at": _ms(v.start_at), "ahead": v in ahead, "doctor": v.doctor_name, "status": v.status,
                     "statusLabel": STATUS_LABELS.get(v.status, v.status), "missing": v.missing_since is not None,
-                    "reminder": (r.response or r.status) if r and r.status != "sending" else None})
+                    "reminder": (r.response or r.status) if r and r.status != "sending" else None,
+                    "survey": _survey_state(asked.get(v.visit_id))})
     return out
+
+
+def _survey_state(s: Survey | None) -> str | None:
+    if s is None:
+        return None
+    return "done" if s.completed_at else "sent" if s.invited_at else "failed"
+
+
+async def send_survey(session: AsyncSession, bot: Bot | None, pid: str, visit_id: str) -> None:
+    """Анкета вручну: для завершеного візиту, на який її ще не надсилали. Те саме, що «⭐ Надіслати анкету» в боті."""
+    v = await session.get(CcVisit, visit_id)
+    if v is None or v.patient_id != pid or v.missing_since is not None:
+        raise Refused("visit")
+    if v.status != "VISITED":
+        raise Refused("unfinished")
+    if bot is None:  # BOT_RUN_MODE=off
+        raise Refused("telegram")
+    tg_id = await surveys.recipient(session, pid)
+    if tg_id is None:
+        raise Refused("not_linked")
+    if pilot_blocked(tg_id):
+        raise Refused("pilot")
+    survey, error = await surveys.invite(session, bot, v)
+    if error:
+        raise Refused("asked") if survey is None else Refused("survey", error)
 
 
 async def _patient(session: AsyncSession, pid: str) -> CcPatient:

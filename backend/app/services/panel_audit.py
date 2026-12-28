@@ -27,7 +27,7 @@ KINDS = {
     "patients": ("panel.patient",),
     "settings": ("settings.change", "settings.tester"),
 }
-ACTIONS = ("open", "note", "note_delete", "tag", "contact", "invite", "link", "close", "reject", "cabinet_close", "cabinet_open",
+ACTIONS = ("open", "note", "note_delete", "tag", "contact", "invite", "survey", "link", "close", "reject", "cabinet_close", "cabinet_open",
            "plan_open", "plan_source", "plan_save", "plan_submit", "plan_approve", "plan_publish", "plan_hide", "care_open", "care_close")
 
 

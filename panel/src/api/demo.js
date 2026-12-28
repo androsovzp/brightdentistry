@@ -419,6 +419,19 @@ export function createDemoServer({ now = () => Date.now(), latency = 600 } = {})
       people = people.map((x) => (x === p ? { ...x, preferred: { channel: channel || null, time: time?.trim() || null } } : x));
       return { ok: true };
     },
+    async sendSurvey(id, visit) {
+      guard();
+      await wait();
+      const p = people.find((x) => x.id === id);
+      const v = p?.visits.find((x) => x.id === visit);
+      if (!v) throw new ApiError(404, 'visit');
+      if (v.status !== 'VISITED') throw new ApiError(409, 'unfinished');
+      if (!p.chats.length) throw new ApiError(409, 'not_linked');
+      if (v.survey) throw new ApiError(409, 'asked');
+      people = people.map((x) => (x === p ? { ...x, visits: x.visits.map((y) => (y === v ? { ...y, survey: 'sent' } : y)) } : x));
+      logged('patient', { action: 'survey', patientId: id });
+      return { ok: true };
+    },
     async setCabinet(id, chat, open) {
       guard();
       await wait();

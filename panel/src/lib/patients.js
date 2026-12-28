@@ -32,6 +32,10 @@ export function visitDate(ts, now) {
   return year(ts) === year(now) ? formatVisit(ts) : `${formatVisit(ts).replace(',', ` ${year(ts)},`)}`;
 }
 
+// Анкета після візиту: стан словами і чи можна надіслати її вручну. Одне запрошення на візит, як у боті
+export const SURVEY_STATE = { sent: 'Анкету надіслано', done: 'Анкету заповнено', failed: 'Анкета не дійшла' };
+export const canAsk = (p, v) => v.status === 'VISITED' && !v.missing && !v.survey && p.canWrite;
+
 export const pageCount = (total) => Math.max(1, Math.ceil(total / PAGE_SIZE));
 
 // Що бачать у рядку і картці: три ознаки, як у боті (📱 🔗 ✉️), але словами
