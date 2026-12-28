@@ -5,9 +5,10 @@ from datetime import datetime, timedelta
 
 from sqlalchemy import func, select
 
-from app.db.models import CallTask, CcVisit, Reminder, StaffNotification, Survey
+from app.config import get_settings
+from app.db.models import AppSetting, CallTask, CcVisit, Reminder, StaffNotification, Survey
 from app.db.session import session_scope
-from app.services import reminders, surveys, sync
+from app.services import reminders, runtime, surveys, sync
 from app.services.cliniccards import get_cc
 from app.tg import texts
 from app.tg.callbacks import RemCb, SurveyCb
@@ -173,6 +174,58 @@ async def test_survey_due_after_visited_and_delay(env):
     await link_demo_patient()
     async with session_scope() as s:
         assert [v.visit_id for v in await surveys.due(s)] == ["demo-v2"]
+
+
+async def _due() -> list[str]:
+    async with session_scope() as s:
+        return [v.visit_id for v in await surveys.due(s)]
+
+
+async def test_survey_next_morning_when_visit_closed_late(env, frozen_time):
+    """Візит 7 грудня закрили лише наступного ранку: анкета — з 10:00 до 21:00 того дня і не пізніше."""
+    await link_demo_patient()
+    async with session_scope() as s:
+        (await s.get(CcVisit, "demo-v2")).status = "PLANNED"
+    assert await _due() == []
+
+    def at(day: int, hour: int, minute: int = 0) -> None:
+        frozen_time.move_to(datetime(2026, 12, day, hour, minute, tzinfo=get_settings().tz))
+
+    at(8, 11)
+    assert await _due() == []  # ще не закрито
+    # Закрили наступного ранку: дізнаємося про це з короткої синхронізації
+    start = datetime(2026, 12, 7, 8, 0)
+    env["cc"].overrides["demo-v2"] = {"status": "VISITED", "visit_start": start, "visit_end": start + timedelta(minutes=45)}
+    at(8, 9, 50)
+    await sync.sync_short(env["bot"])
+    assert await _due() == []  # зарано
+    at(8, 10)
+    assert await _due() == ["demo-v2"]
+    at(8, 21)
+    assert await _due() == []
+    at(9, 10)
+    assert await _due() == []  # позавчорашнє не наздоганяємо
+    at(8, 12)
+    await _invite(env)
+    assert await _due() == []  # одна анкета на візит
+
+
+async def test_late_surveys_skip_visits_before_switch_on(env, frozen_time):
+    """Анкети ввімкнули чи бот відкрили після візиту — за вчорашні візити нікому не пишемо."""
+    await link_demo_patient()
+    tz = get_settings().tz
+    for key, value in (("surveys_enabled", True), ("patient_send_restricted", False)):
+        async with session_scope() as s:
+            await runtime.put(s, key, value, 1001)
+        frozen_time.move_to(datetime(2026, 12, 8, 10, 0, tzinfo=tz))
+        assert await _due() == []
+        frozen_time.move_to(datetime(2026, 12, 7, 11, 0, tzinfo=tz))
+        assert await _due() == ["demo-v2"]  # того ж дня — як і раніше
+        async with session_scope() as s:  # увімкнено задовго до візиту
+            (await s.get(AppSetting, key)).updated_at -= timedelta(days=3)
+        frozen_time.move_to(datetime(2026, 12, 8, 10, 0, tzinfo=tz))
+        assert await _due() == ["demo-v2"]
+        frozen_time.move_to(datetime(2026, 12, 7, 11, 0, tzinfo=tz))
 
 
 async def test_survey_full_flow_and_single_invite(env):
