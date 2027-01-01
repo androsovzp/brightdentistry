@@ -4,7 +4,7 @@ import { Empty, Failed, Questions, Write } from '../components/Common.jsx';
 import { Icon, Skeleton } from '../components/ui.jsx';
 import { useCab } from '../lib/cab.js';
 import { useLive } from '../lib/hooks.js';
-import { changeText, laterText, money, notIncluded, progress, STATE, workNote } from '../lib/plan.js';
+import { basisText, changeText, costOf, laterText, money, noSum, noSumAhead, priceNote, progress, stageOf, stateText, workNote } from '../lib/plan.js';
 import { date } from '../lib/time.js';
 import { PlanPrint } from './PlanPrint.jsx';
 
@@ -16,7 +16,7 @@ function Mini({ stages, at }) {
       {stages.map((s, i) => (
         <li key={i} data-stage={s.state}>
           <span className="stage-mark" aria-hidden="true">{s.state === 'done' ? <Icon name="check" className="" /> : i + 1}</span>
-          <span className="sr-only">Етап {i + 1}: {STATE[s.state].toLowerCase()}</span>
+          <span className="sr-only">Етап {i + 1}: {stateText(s).toLowerCase()}</span>
         </li>
       ))}
     </ol>
@@ -24,12 +24,13 @@ function Mini({ stages, at }) {
 }
 
 function Estimate({ plan }) {
-  const without = notIncluded(plan.without);
+  const { label, sum, rows, note } = costOf(plan);
   return (
     <section className="cost cost-estimate">
-      <h3 className="cost-label">Орієнтовна вартість визначених етапів</h3>
-      {plan.total === null ? <p className="text-base font-bold">Вартість визначимо під час лікування</p> : <p className="cost-sum">{money(plan.total)}</p>}
-      {plan.total !== null && without && <p className="cost-not"><Icon name="info" className="" />{without}</p>}
+      <h3 className="cost-label">{label}</h3>
+      {sum === null ? <p className="text-base font-bold">{noSumAhead(plan)}</p> : <p className="cost-sum">{money(sum)}</p>}
+      {note && <p className="cost-not"><Icon name="info" className="" />{note}</p>}
+      {rows.length > 0 && <dl className="grid gap-1 border-t border-ink-line pt-3">{rows.map(([k, v]) => <div key={k} className="flex flex-wrap items-baseline justify-between gap-x-4"><dt>{k}</dt><dd className="sum">{money(v)}</dd></div>)}</dl>}
     </section>
   );
 }
@@ -40,19 +41,20 @@ function Stage({ s, i, open }) {
       <span className="stage-mark" aria-hidden="true">{s.state === 'done' ? <Icon name="check" className="" /> : i + 1}</span>
       <details className="stage-card" open={open}>
         <summary>
-          <span className="stage-name"><span className="stage-state"><Icon name={STATE_ICON[s.state]} className="h-3.5 w-3.5" />{STATE[s.state]}</span>{s.name}</span>
-          {s.total === null ? <span className="ml-auto text-small font-bold text-ink-soft">Вартість визначимо</span> : <span className="sum">{money(s.total)}</span>}
+          <span className="stage-name"><span className="stage-state"><Icon name={STATE_ICON[s.state]} className="h-3.5 w-3.5" />{stateText(s)}</span>{s.name}</span>
+          {s.total === null ? <span className="ml-auto text-small font-bold text-ink-soft">{noSum(s)}</span> : <span className="sum">{money(s.total)}</span>}
           <Icon name="chevron-down" className="" />
         </summary>
         <div className="stage-body">
           {s.text && <p className="whitespace-pre-line">{s.text}</p>}
           {s.time && <p className="stage-fact"><Icon name="clock" className="" />{s.time}</p>}
-          {s.total === null ? <p className="stage-fact"><Icon name="info" className="" />{laterText(s)}</p> : (
+          {s.total === null && laterText(s) && <p className="stage-fact"><Icon name="info" className="" />{laterText(s)}</p>}
+          {s.works.length > 0 && (
             <ul className="work-list">
               {s.works.map((w, n) => (
                 <li key={n}>
                   <span>{w.name}{w.tooth && <span className="tooth-tag">зуб {w.tooth}</span>}{workNote(w) && <small>{workNote(w)}</small>}</span>
-                  <span className="sum">{w.discount > 0 && <del className="mr-2 font-normal text-ink-soft">{money(w.price * w.qty)}</del>}{money(w.total)}</span>
+                  {w.total !== null && <span className="sum">{w.discount > 0 && <del className="mr-2 font-normal text-ink-soft">{money(w.price * w.qty)}</del>}{money(w.total)}</span>}
                 </li>
               ))}
             </ul>
@@ -66,7 +68,8 @@ function Stage({ s, i, open }) {
 function Plan({ plan, first }) {
   const { stages } = plan;
   const p = progress(stages);
-  const meta = [`Версія ${plan.version} від ${date(plan.at)}`, `Погоджено лікарем: ${plan.approvedBy}, ${date(plan.approvedAt)}`, plan.curator && `Куратор: ${plan.curator}`];
+  const basis = basisText(plan);
+  const meta = [basis && `Складено після ${basis}`, `Версія ${plan.version} від ${date(plan.at)}`, `Погоджено лікарем: ${plan.approvedBy}, ${date(plan.approvedAt)}`, plan.curator && `Куратор: ${plan.curator}`];
   const Title = first ? 'h1' : 'h2';
   return (
     <article className="cab-stack">
@@ -80,11 +83,11 @@ function Plan({ plan, first }) {
         <div className="cab-stack">
           <section className="cab-card">
             <div className="grid gap-0.5">
-              <p className="cost-label">{p.finished ? 'Усі етапи виконано' : `${p.going ? 'Зараз' : 'Наступний'} · етап ${p.at + 1} з ${stages.length}`}</p>
+              <p className="cost-label">{p.finished ? 'Усі етапи виконано' : `${p.going ? 'Зараз' : 'Наступний'} · ${stageOf(stages, p.at)}`}</p>
               {!p.finished && <h2 className="text-h3 font-extrabold">{stages[p.at].name}</h2>}
             </div>
             <Mini stages={stages} at={p.at} />
-            {p.next && <p><b>Далі:</b> {p.next.name}</p>}
+            {p.next && <p><b>Далі:</b> {p.next.name}{p.next.optional && ' (за потреби)'}</p>}
           </section>
           <div className="cab-only-m"><Estimate plan={plan} /></div>
           {plan.changes.length > 0 && (
@@ -103,7 +106,7 @@ function Plan({ plan, first }) {
         </div>
         <div className="cab-stack">
           <div className="cab-only-w"><Estimate plan={plan} /></div>
-          <p className="text-sm text-ink-soft">Ціни орієнтовні й можуть змінитися під час лікування.</p>
+          <p className="text-sm text-ink-soft">{priceNote(plan)}</p>
         </div>
       </div>
     </article>

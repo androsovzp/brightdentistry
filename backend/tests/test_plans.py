@@ -78,7 +78,8 @@ async def test_sums_are_counted_by_the_server(env, admin):
     created = await ok(await admin.post("patients/mom-1/plans", json=BODY))
     data = await ok(await admin.get(f"patients/mom-1/plans/{created['id']}"))
     assert created == data  # редактор після збереження показує відповідь сервера, не перечитуючи план
-    assert data["summary"] == {"total": 150_000 + 450_000 + 90_000, "stages": [150_000, 540_000, None], "without": [3]}
+    assert data["summary"] == {
+        "total": 150_000 + 450_000 + 90_000, "done": 150_000, "ahead": 540_000, "stages": [150_000, 540_000, None], "without": [3]}
     assert (data["status"], data["rev"], data["version"]) == ("draft", 1, None)
 
 
@@ -119,7 +120,7 @@ async def test_patient_sees_published_version_only(env, admin):
         assert (await release(admin, path, 2))["status"] == "published"
         _, [plan] = await seen(client)
         assert plan["version"] == 2 and plan["changes"] == [
-            {"kind": "sum", "stage": 2, "name": "Контрольні огляди", "was": 540_000, "now": 630_000},
+            {"kind": "sum", "stage": 2, "name": "Контрольні огляди", "was": 540_000, "now": 630_000, "cost": "shown"},
             {"kind": "added", "stage": 4, "name": "Зняття брекетів"}]
 
         assert (await ok(await admin.post(f"{path}/hide")))["status"] == "hidden"
@@ -129,6 +130,65 @@ async def test_patient_sees_published_version_only(env, admin):
         assert (await release(admin, path, 2))["version"] == 3
         assert (await care(admin, False)).status_code == 200
         assert await seen(client) == (403, [])
+
+
+async def test_hidden_prices_never_leave_the_panel(env, admin):
+    """Лікар не називає цін поза своєю роботою: пацієнт бачить, що зроблять, але не суму."""
+    body = copy.deepcopy(BODY) | {"basis": "consult", "basis_on": "2026-12-20"}
+    body["stages"][1] |= {"cost": "visits"}
+    body["stages"][2] |= {"cost": "later", "optional": True, "works": [{"name": "Видалення", "tooth": "18"}]}
+    path = f"patients/mom-1/plans/{(await ok(await admin.post('patients/mom-1/plans', json=body)))['id']}"
+    await release(admin, path, 1)
+    await care(admin)
+    async with await signed() as client:
+        _, [plan] = await seen(client)
+        assert (plan["total"], plan["done"], plan["ahead"], plan["without"]) == (150_000, 150_000, None, [2, 3])
+        assert (plan["basis"], plan["basisOn"], plan["cap"]) == ("consult", "2026-12-20", False)
+        assert plan["stages"][1]["works"][1] == {"name": "Гігієна", "tooth": "36", "qty": 1, "price": None, "discount": 0, "total": None}
+        assert plan["stages"][2]["optional"] and plan["stages"][2]["cost"] == "later"
+
+        # Прихована ціна — не зміна для пацієнта: погоджений текст той самий
+        body["stages"][1]["works"][0]["price"] = 95_000
+        assert (await ok(await admin.post(path, json={"rev": 1, "body": body})))["status"] == "published"
+        # «За потреби» підтвердили
+        body["stages"][2]["optional"] = False
+        draft = await ok(await admin.post(path, json={"rev": 1, "body": body}))
+        assert draft["changes"] == [{"kind": "optional", "stage": 3, "name": "Імплант", "optional": False}]
+
+    no_price = copy.deepcopy(body)
+    no_price["stages"][2]["cost"] = "shown"
+    for bad in (no_price, body | {"basis_on": "2026-02-30"}, body | {"basis": "phone"}):
+        assert (await admin.post("patients/mom-1/plans", json=bad)).status_code == 422
+
+
+async def test_price_ceiling_is_kept(env, admin):
+    """Лікування в наркозі: сума не зростає. Дешевше можна, і тоді межею стає нова сума."""
+    async def publishable(rev: int):
+        return await refused(await admin.post(f"{path}/approve", json={"rev": rev, "doctor": "Зразкова О. І."}))
+
+    async def edit(rev: int, **more) -> dict:
+        return await ok(await admin.post(path, json={"rev": rev, "body": body | more}))
+
+    body = copy.deepcopy(BODY) | {"cap": True}
+    path = f"patients/mom-1/plans/{(await ok(await admin.post('patients/mom-1/plans', json=body)))['id']}"
+    assert await publishable(1) == (409, "cap_open")  # етап без суми
+    assert await refused(await admin.post(f"{path}/submit", json={"rev": 1})) == (409, "cap_open")
+    del body["stages"][2]
+    assert (await edit(1))["ceiling"] is None
+    assert (await release(admin, path, 2))["ceiling"] == 690_000
+    work = body["stages"][1]["works"][0]
+    work["price"] = 90_001
+    await edit(2)
+    assert await publishable(3) == (409, "cap_over")
+    await edit(3, cap=False)
+    assert await publishable(4) == (409, "cap_off")  # зняти позначку — теж забрати обіцянку
+    work["price"] = 80_000
+    await edit(4)
+    assert (await release(admin, path, 5))["ceiling"] == 640_000
+    await ok(await admin.post(f"{path}/hide"))
+    work["price"] = 90_000
+    await edit(5)
+    assert await publishable(6) == (409, "cap_over")  # прихований план обіцянки не скасовує
 
 
 async def test_notice_goes_only_to_readers_and_without_details(env, admin):

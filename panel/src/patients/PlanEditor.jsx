@@ -4,10 +4,10 @@ import {
 } from 'lucide-react';
 import { ActionMenu, EmptyState, IconButton, Confirm, Modal } from '../components/ui.jsx';
 import {
-  changeText, emptyForm, errorsOf, LATER, LIMITS, money, move, newStage, newWork, notIncluded, PLAN_STATUS, planTotal, same, setStageState, STAGE_STATE, STAGE_STATES,
+  BASES, capProblem, changeText, COSTS, emptyForm, errorsOf, LATER, laterText, LIMITS, maybe, money, move, newStage, newWork, notIncluded, PER_VISIT, PLAN_STATUS, planTotal, same, setStageState, STAGE_STATE, STAGE_STATES,
   stageTotal, toBody, toForm, versionText, visible, warningsOf, workTotal,
 } from '../lib/plan.js';
-import { autoPlan, compare, dayText, doneDay, dropStage, dropWork, formFrom, ownChanges, resetWork } from '../lib/planSource.js';
+import { autoPlan, compare, dayText, doneDay, dropStage, dropWork, formFrom, notActed, ownChanges, resetWork } from '../lib/planSource.js';
 import { formatMoment } from '../lib/time.js';
 import { PlanSource } from './PlanSource.jsx';
 
@@ -189,8 +189,9 @@ export function PlanEditor({ api, p, planId, snap, navigate, notify, now, onChan
 
   const warnings = [
     ...(diffs.length ? [`Відмінностей від ClinicCards, про які ще не вирішили: ${diffs.length}`] : []),
-    ...(source?.error ? ['План не звірено з ClinicCards'] : []), ...warningsOf(body),
+    ...(source?.error ? ['План не звірено з ClinicCards'] : []), ...warningsOf(body), ...(source?.data ? notActed(body, source.data) : []),
   ];
+  const capped = capProblem(body, plan?.ceiling ?? null); // сервер із цим не погодить
   const preview = <Preview body={body} />;
   return (
     <div className="contents" ref={root}>
@@ -210,11 +211,11 @@ export function PlanEditor({ api, p, planId, snap, navigate, notify, now, onChan
           <>
             {['draft', 'changed', 'hidden'].includes(status) && (
               <>
-                <button type="button" className="btn-secondary btn-xs" disabled={busy || !body.stages.length} onClick={() => setAsk('approve')}><Stethoscope size={16} aria-hidden="true" />Записати погодження</button>
-                <button type="button" className="btn-primary btn-xs" disabled={busy || !body.stages.length} onClick={() => run(() => api.submitPlan(p.id, plan.id, plan.rev), 'План чекає на погодження лікаря')}>Передати лікарю</button>
+                <button type="button" className="btn-secondary btn-xs" disabled={busy || !body.stages.length || Boolean(capped)} onClick={() => setAsk('approve')}><Stethoscope size={16} aria-hidden="true" />Записати погодження</button>
+                <button type="button" className="btn-primary btn-xs" disabled={busy || !body.stages.length || Boolean(capped)} onClick={() => run(() => api.submitPlan(p.id, plan.id, plan.rev), 'План чекає на погодження лікаря')}>Передати лікарю</button>
               </>
             )}
-            {status === 'waiting' && <button type="button" className="btn-primary btn-xs" disabled={busy} onClick={() => setAsk('approve')}><Stethoscope size={16} aria-hidden="true" />Записати погодження</button>}
+            {status === 'waiting' && <button type="button" className="btn-primary btn-xs" disabled={busy || Boolean(capped)} onClick={() => setAsk('approve')}><Stethoscope size={16} aria-hidden="true" />Записати погодження</button>}
             {status === 'approved' && <button type="button" className="btn-primary btn-xs" disabled={busy} onClick={() => setAsk('publish')}><Send size={16} aria-hidden="true" />Опублікувати</button>}
           </>
         )}
@@ -227,6 +228,7 @@ export function PlanEditor({ api, p, planId, snap, navigate, notify, now, onChan
           <button type="button" className="btn-secondary btn-xs" onClick={reload}><RefreshCw size={16} aria-hidden="true" />Відкрити нову версію</button>
         </Note>
       )}
+      {capped && <Note tone="error"><span>{capped}</span></Note>}
       {notice === 'restored' && dirty && <Note tone="info"><span>Тут ваші незбережені зміни. Збережіть чернетку, щоб їх побачили колеги.</span></Note>}
       {notice === 'filled' && dirty && <Note tone="info"><span>План заповнено з ClinicCards. Приберіть зайве, поясніть етапи простими словами й збережіть чернетку.</span></Note>}
       <p className="text-small text-ink-soft">
@@ -241,7 +243,12 @@ export function PlanEditor({ api, p, planId, snap, navigate, notify, now, onChan
             <div className="grid gap-3 sm:grid-cols-2">
               <Field label="Лікар" value={form.doctor} max={LIMITS.doctor} placeholder="Хто веде лікування" onChange={(doctor) => edit({ ...form, doctor })} />
               <Field label="Куратор" value={form.curator} max={LIMITS.curator} placeholder="До кого звертатися із запитаннями" onChange={(curator) => edit({ ...form, curator })} />
+              <Select label="Складено після" value={form.basis} options={BASES} onChange={(basis) => edit({ ...form, basis })} />
+              {form.basis && <Field label="Дата" type="date" value={form.basis_on} onChange={(basis_on) => edit({ ...form, basis_on })} />}
             </div>
+            <Tick checked={form.cap} onChange={(cap) => edit({ ...form, cap })} label="Ціна не зросте (лікування в наркозі)">
+              Пацієнт побачить «не більше ніж». Чого не знаєте напевно, рахуйте за найскладнішим варіантом: після публікації суму можна лише зменшити.
+            </Tick>
           </section>
 
           <PlanSource source={source} diffs={diffs} form={form} body={body} edit={edit} onReload={() => setReading(reading + 1)} />
@@ -305,11 +312,32 @@ function Note({ tone, children }) {
   );
 }
 
-function Field({ label, value, onChange, max, error, placeholder, className = '', inputMode, id, rows }) {
+function Select({ label, value, options, onChange }) {
+  const id = useId();
+  return (
+    <div className="min-w-0">
+      <label className="field-label !mb-1 !text-small" htmlFor={id}>{label}</label>
+      <select id={id} className="select-btn w-full" value={value} onChange={(e) => onChange(e.target.value)}>
+        {options.map(([key, text]) => <option key={key} value={key}>{text}</option>)}
+      </select>
+    </div>
+  );
+}
+
+function Tick({ label, checked, onChange, children }) {
+  return (
+    <label className="flex min-h-control cursor-pointer items-start gap-2 py-1.5 text-small">
+      <input type="checkbox" className="mt-0.5 h-5 w-5 shrink-0 accent-pink-600" checked={checked} onChange={(e) => onChange(e.target.checked)} />
+      <span><b>{label}</b>{children && <span className="block text-ink-soft">{children}</span>}</span>
+    </label>
+  );
+}
+
+function Field({ label, value, onChange, max, error, placeholder, className = '', inputMode, id, rows, type }) {
   const own = useId();
   const fieldId = id || own;
   const props = {
-    id: fieldId, value, maxLength: max, placeholder, inputMode, autoComplete: 'off', 'aria-invalid': Boolean(error), 'aria-describedby': error ? `${fieldId}-e` : undefined,
+    id: fieldId, type, value, maxLength: max, placeholder, inputMode, autoComplete: 'off', 'aria-invalid': Boolean(error), 'aria-describedby': error ? `${fieldId}-e` : undefined,
     onChange: (e) => onChange(e.target.value),
   };
   return (
@@ -325,6 +353,7 @@ function Stage({ stage: s, body, index: i, last, open, errors, onToggle, onChang
   const id = useId();
   const total = stageTotal(body);
   const n = i + 1;
+  const priced = s.cost === 'shown';
   const broken = Object.keys(errors).some((k) => k.startsWith(`${i}.`));
   return (
     <li className={`grid gap-3 rounded-card border bg-surface-panel p-3 ${broken ? 'border-status-error' : open ? 'border-pink-600' : 'border-ink-line'}`}>
@@ -332,9 +361,9 @@ function Stage({ stage: s, body, index: i, last, open, errors, onToggle, onChang
         <button type="button" className="flex min-h-control min-w-[10rem] flex-1 items-center gap-2 rounded-field text-left" aria-expanded={open} aria-controls={id} onClick={onToggle}>
           {open ? <ChevronDown size={18} aria-hidden="true" className="shrink-0" /> : <ChevronRight size={18} aria-hidden="true" className="shrink-0" />}
           <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-surface-app text-micro font-extrabold"><span className="sr-only">Етап </span>{n}</span>
-          <span className="min-w-0 text-row-strong [overflow-wrap:anywhere]">{s.name || 'Без назви'}<span className="block text-micro font-medium text-ink-muted">{STAGE_STATE[s.state]}</span></span>
+          <span className="min-w-0 text-row-strong [overflow-wrap:anywhere]">{s.name || 'Без назви'}<span className="block text-micro font-medium text-ink-muted">{maybe(s) ? 'За потреби' : STAGE_STATE[s.state]}</span></span>
         </button>
-        <span className={total === null ? 'text-small font-bold text-ink-soft' : 'num font-extrabold'}>{total === null ? 'Без вартості' : money(total)}</span>
+        <span className={total === null ? 'text-small font-bold text-ink-soft' : 'num font-extrabold'}>{total !== null ? money(total) : s.cost === 'visits' ? 'За візит' : 'Без вартості'}</span>
         <span className="flex">
           <IconButton icon={ArrowUp} label={`Етап ${n}: вище`} className="btn-ghost disabled:bg-transparent" disabled={i === 0} onClick={() => onMove(-1)} />
           <IconButton icon={ArrowDown} label={`Етап ${n}: нижче`} className="btn-ghost disabled:bg-transparent" disabled={last} onClick={() => onMove(1)} />
@@ -347,14 +376,14 @@ function Stage({ stage: s, body, index: i, last, open, errors, onToggle, onChang
           <Field label="Пояснення для пацієнта" value={s.text} max={LIMITS.text} rows={3} placeholder="Що робитимуть і навіщо, 1–3 прості речення" onChange={(text) => onChange({ text })} />
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label="Орієнтовний час" value={s.time} max={LIMITS.time} placeholder="Лише якщо вказав лікар" onChange={(time) => onChange({ time })} />
-            <div>
-              <label className="field-label !mb-1 !text-small" htmlFor={`${id}-state`}>Стан</label>
-              <select id={`${id}-state`} className="select-btn w-full" value={s.state} onChange={(e) => onState(e.target.value)}>
-                {STAGE_STATES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-              </select>
-            </div>
+            <Select label="Стан" value={s.state} options={STAGE_STATES} onChange={onState} />
+            <Select label="Вартість для пацієнта" value={s.cost} options={COSTS} onChange={(cost) => onChange({ cost })} />
+            {s.state === 'next' && <Tick checked={s.optional} onChange={(optional) => onChange({ optional })} label="За потреби">Чи потрібен етап, вирішать під час лікування</Tick>}
           </div>
-          {s.works.length > 0 ? (
+          {(!priced || !s.works.length) && (
+            <Field label={s.cost === 'visits' ? 'Пояснення про оплату' : 'Чому вартості ще немає'} value={s.later} max={LIMITS.later} placeholder={s.cost === 'visits' ? PER_VISIT : LATER} onChange={(later) => onChange({ later })} />
+          )}
+          {s.works.length > 0 && (
             <ul className="grid gap-2" aria-label={`Роботи етапу ${n}`}>
               {s.works.map((w, j) => {
                 const at = `${i}.${j}`;
@@ -364,11 +393,11 @@ function Stage({ stage: s, body, index: i, last, open, errors, onToggle, onChang
                     <Field label="Робота" value={w.name} max={LIMITS.work} error={errors[`${at}.name`]} className="max-xl:col-span-4" onChange={(name) => onWork(j, { name })} />
                     <Field label="Зуб" value={w.tooth} max={LIMITS.tooth} onChange={(tooth) => onWork(j, { tooth })} />
                     <Field label="Кільк." value={w.qty} max={2} inputMode="numeric" error={errors[`${at}.qty`]} onChange={(qty) => onWork(j, { qty })} />
-                    <Field label="Ціна, грн" value={w.price} max={12} inputMode="decimal" error={errors[`${at}.price`]} onChange={(price) => onWork(j, { price })} />
-                    <Field label="Знижка, %" value={w.discount} max={3} inputMode="numeric" error={errors[`${at}.discount`]} onChange={(discount) => onWork(j, { discount })} />
+                    {priced && <Field label="Ціна, грн" value={w.price} max={12} inputMode="decimal" error={errors[`${at}.price`]} onChange={(price) => onWork(j, { price })} />}
+                    {priced && <Field label="Знижка, %" value={w.discount} max={3} inputMode="numeric" error={errors[`${at}.discount`]} onChange={(discount) => onWork(j, { discount })} />}
                     <Origin work={body.works[j]} source={source} onReset={() => onReset(j)} />
                     <div className="col-span-full flex items-center justify-between gap-2 text-small">
-                      <span className="num font-extrabold">{sum === null ? '—' : money(sum)}</span>
+                      <span className="num font-extrabold">{!priced ? '' : sum === null ? '—' : money(sum)}</span>
                       <button type="button" className="inline-flex min-h-control items-center gap-1 rounded-md px-1.5 font-bold text-ink-soft hover:text-status-error" onClick={() => onDropWork(j)}>
                         <X size={14} aria-hidden="true" />Прибрати<span className="sr-only"> роботу {w.name || j + 1}</span>
                       </button>
@@ -377,8 +406,6 @@ function Stage({ stage: s, body, index: i, last, open, errors, onToggle, onChang
                 );
               })}
             </ul>
-          ) : (
-            <Field label="Чому вартості ще немає" value={s.later} max={LIMITS.later} placeholder={LATER} onChange={(later) => onChange({ later })} />
           )}
           <button type="button" className="btn-secondary btn-xs justify-self-start" disabled={s.works.length >= LIMITS.works} onClick={() => onChange({ works: [...s.works, newWork()] })}><Plus size={16} aria-hidden="true" />Додати роботу</button>
         </div>
@@ -413,7 +440,7 @@ function Changes({ list }) {
 
 // Той самий зміст і порядок, що й на екрані «Лікування» в кабінеті, але у вигляді панелі
 function Preview({ body }) {
-  const { total, without } = planTotal(body);
+  const { total, done, ahead, without } = planTotal(body);
   return (
     <div className="grid gap-3 text-row">
       <div>
@@ -421,10 +448,11 @@ function Preview({ body }) {
         <p className="text-small text-ink-soft">{[body.doctor && `Лікар: ${body.doctor}`, body.curator && `Куратор: ${body.curator}`].filter(Boolean).join(' · ')}</p>
       </div>
       {total !== null && (
-        <div className="rounded-thumb bg-surface-app px-3 py-2">
-          <p className="text-micro text-ink-muted">Орієнтовна вартість визначених етапів</p>
-          <p className="num text-h3 font-extrabold">{money(total)}</p>
-          {without.length > 0 && <p className="text-micro text-ink-soft">{notIncluded(without)}</p>}
+        <div className="grid gap-1 rounded-thumb bg-surface-app px-3 py-2">
+          {(body.cap ? [['Уся вартість — не більше ніж', total]] : [['Вже виконано', done], ['Орієнтовно попереду', ahead]]).filter(([, v]) => v !== null).map(([k, v]) => (
+            <p key={k}><span className="block text-micro text-ink-muted">{k}</span><span className="num text-h3 font-extrabold">{money(v)}</span></p>
+          ))}
+          {!body.cap && without.length > 0 && <p className="text-micro text-ink-soft">{notIncluded(without)}</p>}
         </div>
       )}
       {!body.stages.length && <p className="text-small text-ink-muted">Етапів ще немає.</p>}
@@ -434,18 +462,19 @@ function Preview({ body }) {
           return (
             <li key={i} className="grid gap-1 border-t border-ink-line pt-2.5">
               <p className="flex items-baseline justify-between gap-2"><span className="min-w-0 text-row-strong [overflow-wrap:anywhere]">{i + 1}. {s.name || 'Без назви'}</span>{sum !== null && <span className="num font-extrabold">{money(sum)}</span>}</p>
-              <p className="text-micro font-bold text-ink-muted">{[STAGE_STATE[s.state], s.time].filter(Boolean).join(' · ')}</p>
+              <p className="text-micro font-bold text-ink-muted">{[maybe(s) ? 'За потреби' : STAGE_STATE[s.state], s.time].filter(Boolean).join(' · ')}</p>
               {s.text && <p className="whitespace-pre-line text-small text-ink-soft [overflow-wrap:anywhere]">{s.text}</p>}
-              {s.works.length > 0 ? (
+              {sum === null && <p className="text-small text-ink-soft">{laterText(s)}</p>}
+              {s.works.length > 0 && (
                 <ul className="grid gap-0.5 text-small">
                   {s.works.map((w, j) => (
                     <li key={j} className="flex items-baseline justify-between gap-2">
-                      <span className="min-w-0 [overflow-wrap:anywhere]">{w.name || 'Без назви'}<span className="text-ink-muted">{[w.tooth && `зуб ${w.tooth}`, w.qty > 1 && w.price !== null && `${w.qty} × ${money(w.price)}`, w.discount > 0 && `знижка ${w.discount}%`].filter(Boolean).map((x) => ` · ${x}`).join('')}</span></span>
-                      <span className="num">{workTotal(w) === null ? '—' : money(workTotal(w))}</span>
+                      <span className="min-w-0 [overflow-wrap:anywhere]">{w.name || 'Без назви'}<span className="text-ink-muted">{[w.tooth && `зуб ${w.tooth}`, w.qty > 1 && (sum === null || w.price === null ? `${w.qty} ×` : `${w.qty} × ${money(w.price)}`), sum !== null && w.discount > 0 && `знижка ${w.discount}%`].filter(Boolean).map((x) => ` · ${x}`).join('')}</span></span>
+                      {s.cost === 'shown' && <span className="num">{workTotal(w) === null ? '—' : money(workTotal(w))}</span>}
                     </li>
                   ))}
                 </ul>
-              ) : <p className="text-small text-ink-soft">{s.later || LATER}</p>}
+              )}
             </li>
           );
         })}

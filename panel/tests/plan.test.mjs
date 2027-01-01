@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createDemoServer } from '../src/api/demo.js';
 import {
-  careRow, changeText, errorsOf, looksInternal, money, move, newStage, newWork, notIncluded, parseMoney, planTotal, same, setStageState, stageTotal, toBody, toForm, warningsOf, workTotal,
+  capProblem, careRow, changeText, errorsOf, looksInternal, money, move, newStage, newWork, notIncluded, parseMoney, planTotal, same, setStageState, stageTotal, toBody, toForm, visible, warningsOf, workTotal,
 } from '../src/lib/plan.js';
 import { viewOf } from '../src/lib/patients.js';
 
@@ -25,7 +25,7 @@ test('суми рахуємо так само, як сервер', () => {
     { ...newStage(), name: 'Імплант' },
   ] });
   assert.equal(stageTotal(body.stages[0]), 540_000);
-  assert.deepEqual(planTotal(body), { total: 540_000, without: [2] });
+  assert.deepEqual(planTotal(body), { total: 540_000, done: null, ahead: 540_000, without: [2] });
   assert.equal(workTotal({ price: 333, qty: 1, discount: 50 }), 167); // пів копійки — догори, як у services/plans.py
   assert.equal(workTotal({ price: null, qty: 1, discount: 0 }), null);
   assert.equal(planTotal({ stages: [] }).total, null);
@@ -33,7 +33,7 @@ test('суми рахуємо так само, як сервер', () => {
 
 test('форма повертає той самий зміст, що прийшов із сервера', () => {
   const cc = { ids: ['1', '2'], name: 'Р', tooth: '36', qty: 2, price: 12_000, discount: 5 };
-  const body = { title: 'План', doctor: 'Л', curator: '', skipped: ['9'], stages: [{ name: 'Е', state: 'now', text: '', time: '', later: '', cc: '3', works: [{ name: 'Р', tooth: '36', qty: 2, price: 12_050, discount: 5, cc }] }] };
+  const body = { title: 'План', doctor: 'Л', curator: '', skipped: ['9'], cap: true, basis: 'council', basis_on: '2026-12-20', stages: [{ name: 'Е', state: 'now', text: '', time: '', optional: false, cost: 'visits', later: '', cc: '3', works: [{ name: 'Р', tooth: '36', qty: 2, price: 12_050, discount: 5, cc }] }] };
   assert.deepEqual(toBody(toForm(body)), body);
   // сервер віддає поля в іншому порядку: це не «незбережені зміни»
   const turned = JSON.parse(JSON.stringify(body), (_, v) => (v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).reverse()) : v));
@@ -48,7 +48,7 @@ test('без назви, ціни чи з чудернацькою кількі�
 test('назви для себе помічаємо, звичайні — ні', () => {
   for (const x of ['імпл 36?? після КТ, уточн.', 'Коронка, узгодити', 'конс. ортодонта']) assert.ok(looksInternal(x), x);
   for (const x of ['Імплант на місці зуба 36', 'Зняття брекетів і закріплення результату', 'Консультація ортодонта', 'КТ двох щелеп', 'Видалення зуба', 'Вирівнювання зубів']) assert.ok(!looksInternal(x), x);
-  const [first] = warningsOf({ stages: [{ name: 'Огляд', text: 'є', works: [{ name: 'Огляд', price: 0 }] }] });
+  const [first] = warningsOf({ stages: [{ name: 'Огляд', text: 'є', cost: 'shown', works: [{ name: 'Огляд', price: 0 }] }] });
   assert.match(first, /ціну 0 грн/);
 });
 
@@ -100,4 +100,43 @@ test('демо: чернетка → погодження → публікаці
   assert.equal((await api.hidePlan('p1', p.id)).status, 'hidden');
   assert.equal((await api.submitPlan('p1', p.id, 2)).status, 'waiting');
   assert.equal((await api.patient('p1')).plans[0].title, 'Новий план');
+});
+
+test('етап без цін: роботи лишаються, суми й помилок у цінах немає', () => {
+  const form = { title: 'П', doctor: '', curator: '', stages: [{ ...newStage(), name: 'Видалення', cost: 'later', works: [{ ...newWork(), name: 'Видалення', tooth: '18', discount: 'абв' }] }] };
+  const body = toBody(form);
+  assert.deepEqual(errorsOf(body), {});
+  assert.equal(stageTotal(body.stages[0]), null);
+  const priced = toBody({ ...form, stages: [{ ...form.stages[0], works: [{ ...newWork(), name: 'Видалення', tooth: '18', price: '900', discount: '10' }] }] });
+  assert.deepEqual(visible(priced), visible(body)); // пацієнт прихованої ціни не бачить, погодження вона не скасовує
+});
+
+test('розпочатий етап уже не «за потреби», виконаний показує ціну', () => {
+  const stages = [{ state: 'next', optional: true, cost: 'visits', works: [{ price: '900' }] }, { state: 'next', optional: true, cost: 'later', works: [] }];
+  const done = setStageState(stages, 0, 'done');
+  assert.deepEqual([done[0].optional, done[0].cost, done[1]], [false, 'shown', stages[1]]);
+  assert.equal(setStageState(stages, 1, 'done')[1].cost, 'later'); // робіт немає, показувати нічого
+});
+
+test('ціна не зросте: сума в кожному етапі й не більша за пообіцяну', () => {
+  const body = (price, more = {}) => toBody({ title: 'Наркоз', doctor: '', curator: '', cap: true, stages: [{ ...newStage(), name: 'Е', works: [{ ...newWork(), name: 'Р', price }] }], ...more });
+  assert.equal(capProblem(body('1000'), null), null);
+  assert.equal(capProblem(body('900'), 100_000), null);
+  assert.match(plain(capProblem(body('1001'), 100_000)), /1 001 грн більша за пообіцяну/);
+  assert.match(capProblem(body('900', { cap: false }), 100_000), /поверніть позначку/);
+  assert.match(capProblem(body('900', { stages: [{ ...newStage(), name: 'Е' }] }), null), /Без суми: 1/);
+  assert.equal(capProblem(body('900', { cap: false }), null), null);
+});
+
+test('демо: межу ціни не перевищити й не зняти після публікації', async () => {
+  const api = createDemoServer({ now: () => now, latency: 0 });
+  const body = { ...toBody(toForm((await api.plan('p1', 1)).body)), cap: true };
+  const p = await api.createPlan('p1', body);
+  await assert.rejects(api.submitPlan('p1', p.id, 1), (e) => e.detail === 'cap_open');
+  const full = { ...body, stages: body.stages.filter((s) => s.works.length) };
+  await api.savePlan('p1', p.id, 1, full);
+  await api.approvePlan('p1', p.id, 2, 'Зразкова О. І.');
+  assert.equal((await api.publishPlan('p1', p.id, 2)).ceiling, planTotal(full).total);
+  await api.savePlan('p1', p.id, 2, { ...full, cap: false });
+  await assert.rejects(api.approvePlan('p1', p.id, 3, 'Зразкова О. І.'), (e) => e.detail === 'cap_off');
 });
