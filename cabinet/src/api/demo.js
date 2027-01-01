@@ -34,7 +34,8 @@ const visit = (id, card, start, min, [doctor, specialty], status = 'planned') =>
 const work = (name, price, extra = {}) => { const w = { name, tooth: null, qty: 1, price: price * 100, discount: 0, ...extra }; return { ...w, total: Math.round((w.price * w.qty * (100 - w.discount)) / 100) }; };
 const stage = (name, state, text, works = [], extra = {}) => ({ name, state, text, time: null, later: null, works, total: works.length ? works.reduce((n, w) => n + w.total, 0) : null, ...extra });
 
-// Вигаданий план Марії. plan2 — друга версія зі змінами, plan10 — десять етапів, planfree — жодної ціни, plandone — завершено
+// Вигаданий план Марії. plan2 — друга версія зі змінами, plan10 — десять етапів, planfree — жодної ціни, plandone — завершено,
+// plancap — наркоз: не більше ніж; planorto — ціна лише на фіксацію, решта за візит чи за потреби
 function demoPlans() {
   if (on('noplan')) return [];
   let stages = [
@@ -47,11 +48,18 @@ function demoPlans() {
   if (on('plan10')) stages = [...stages, ...stages.map((s) => ({ ...s, state: 'next', name: `${s.name}, друга щелепа` }))];
   if (on('planfree')) stages = stages.map((s) => ({ ...s, works: [], total: null }));
   if (on('plandone')) stages = stages.slice(0, 3).map((s) => ({ ...s, state: 'done' }));
-  const known = stages.filter((s) => s.total !== null);
+  if (on('plancap')) stages = stages.slice(0, 3);
+  if (on('planorto')) {
+    stages = [...stages.slice(0, 2), { ...stages[2], cost: 'visits', total: null, works: stages[2].works.map((w) => ({ ...w, price: null, discount: 0, total: null })) },
+      { ...stages[3], name: 'Консультація гнатолога', text: 'Лікар перевірить, як працює щелепний суглоб.', later: null, optional: true }, stages[4]];
+  }
+  stages = stages.map((s) => ({ cost: 'shown', optional: false, ...s }));
+  const sum = (list) => { const known = list.filter((s) => s.total !== null); return known.length ? known.reduce((n, s) => n + s.total, 0) : null; };
   return [{
     id: 1, version: on('plan2') ? 2 : 1, at: at(-7, 12), title: 'Вирівнювання зубів та імплант', doctor: ORTHO[0], curator: 'Прикладна Анна',
-    approvedBy: ORTHO[0], approvedAt: at(-8, 12), stages, total: known.length ? known.reduce((n, s) => n + s.total, 0) : null,
-    without: stages.flatMap((s, i) => (s.total === null ? [i + 1] : [])),
+    approvedBy: ORTHO[0], approvedAt: at(-8, 12), stages, cap: on('plancap'), basis: on('plancap') ? 'council' : 'consult', basisOn: '2026-12-20',
+    total: sum(stages), done: sum(stages.filter((s) => s.state === 'done')), ahead: sum(stages.filter((s) => s.state !== 'done')),
+    without: stages.flatMap((s, i) => (s.total === null && s.state !== 'done' ? [i + 1] : [])),
     changes: on('plan2') ? [{ kind: 'sum', stage: 3, name: 'Контрольні огляди', was: 558000, now: 648000 }, { kind: 'added', stage: 4, name: 'Імплант на місці зуба 36' }] : [],
   }];
 }

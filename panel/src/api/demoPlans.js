@@ -1,16 +1,16 @@
 // Плани лікування для демо: ті самі правила, що й у backend/app/services/plans.py. Пацієнти й плани вигадані.
-import { planTotal, stageTotal, visible } from '../lib/plan.js';
+import { capProblem, maybe, planTotal, stageTotal, visible } from '../lib/plan.js';
 import { ApiError } from './client.js';
 
 const DAY = 86_400_000;
 const work = (name, price, more = {}) => ({ name, tooth: '', qty: 1, price: price * 100, discount: 0, ...more });
-const stage = (name, state, more = {}) => ({ name, state, text: '', time: '', later: '', works: [], cc: null, ...more });
+const stage = (name, state, more = {}) => ({ name, state, text: '', time: '', optional: false, cost: 'shown', later: '', works: [], cc: null, ...more });
 // Робота з ClinicCards: patch — що команда змінила в нашій копії
 const linked = (ids, name, price, more = {}, patch = {}) => { const w = work(name, price, more); return { ...w, ...patch, cc: { ids, ...w } }; };
 const row = (ids, name, price, more = {}) => ({ ids, ...work(name, price, more) });
 
 const BRACES = {
-  title: 'Вирівнювання зубів та імплант', doctor: 'Прикладний Олексій Іванович', curator: 'Ганна Тестова',
+  title: 'Вирівнювання зубів та імплант', doctor: 'Прикладний Олексій Іванович', curator: 'Ганна Тестова', cap: false, basis: 'consult', basis_on: '2026-11-12',
   stages: [
     stage('Обстеження', 'done', { text: 'Лікар оглянув зуби, а знімок показав, як вони розташовані.', works: [linked(['701'], 'Консультація', 500), linked(['702'], 'КТ 2 щелепи', 1000, {}, { name: 'КТ двох щелеп' })] }),
     stage('Брекет-система на верхній щелепі', 'now', { text: "Брекети поступово переміщують зуби. Дуга з'єднує їх, а лігатури тримають дугу на місці.", time: '10–12 місяців', works: [work('Брекет-система', 26000), work('Дуга', 400), work('Лігатури', 200)] }),
@@ -62,15 +62,16 @@ function keyed(stages) {
 }
 function changes(old, body) {
   const [before, after] = [keyed(old.stages), keyed(body.stages)];
-  const rest = ({ state, cc, ...s }) => JSON.stringify({ ...s, works: s.works.map(({ cc: _, ...w }) => w) });
+  const rest = (s) => { const [{ state, optional, ...shown }] = visible({ stages: [s] }).stages; return JSON.stringify(shown); };
   return [
     ...[...after].flatMap(([key, s], i) => {
       const was = before.get(key);
       const row = { stage: i + 1, name: s.name };
       if (!was) return [{ kind: 'added', ...row }];
-      if (stageTotal(was) !== stageTotal(s)) return [{ kind: 'sum', ...row, was: stageTotal(was), now: stageTotal(s) }];
+      if (stageTotal(was) !== stageTotal(s)) return [{ kind: 'sum', ...row, was: stageTotal(was), now: stageTotal(s), cost: s.cost }];
       if (rest(was) !== rest(s)) return [{ kind: 'text', ...row }];
-      return was.state === s.state ? [] : [{ kind: 'state', ...row, state: s.state }];
+      if (was.state !== s.state) return [{ kind: 'state', ...row, state: s.state }];
+      return maybe(was) === maybe(s) ? [] : [{ kind: 'optional', ...row, optional: maybe(s) }];
     }),
     ...[...before].filter(([key]) => !after.has(key)).map(([, s]) => ({ kind: 'removed', name: s.name })),
   ];
@@ -91,6 +92,7 @@ export function createPlans({ now, nextId, me, readers, logged }) {
     { ...base, id: 2, patient: 'p2', body: { ...BRACES, title: 'Брекет-система' }, updatedAt: now() - 2 * DAY, submitted: true },
     { ...base, id: 3, patient: 'p4', body: BRACES, version: 1, publishedRev: 1, published: BRACES, publishedAt: now() - 5 * DAY, updatedAt: now() - 5 * DAY },
   ];
+  const ceiling = (p) => (p.published?.cap ? planTotal(p.published).total : null);
   const find = (patient, id) => {
     const p = plans.find((x) => x.id === Number(id) && x.patient === patient);
     if (!p) throw new ApiError(404, 'plan');
@@ -103,9 +105,8 @@ export function createPlans({ now, nextId, me, readers, logged }) {
   };
   const row = (p) => ({ id: p.id, title: p.body.title, status: statusOf(p), version: p.version, updatedAt: p.updatedAt });
   const details = (p) => {
-    const { total, without } = planTotal(p.body);
     return structuredClone({
-      ...row(p), rev: p.rev, body: p.body, summary: { total, without, stages: p.body.stages.map(stageTotal) }, updatedBy: p.updatedBy,
+      ...row(p), rev: p.rev, body: p.body, ceiling: ceiling(p), summary: { ...planTotal(p.body), stages: p.body.stages.map(stageTotal) }, updatedBy: p.updatedBy,
       approved: p.approved, changes: p.published ? changes(p.published, p.body) : [], publishedAt: p.publishedAt, readers: readers(p.patient),
     });
   };
@@ -115,7 +116,10 @@ export function createPlans({ now, nextId, me, readers, logged }) {
     logged('patient', { action, patientId: p.patient });
     return details(next);
   };
-  const filled = (p) => { if (!p.body.stages.length) throw new ApiError(409, 'empty'); };
+  const filled = (p) => {
+    if (!p.body.stages.length) throw new ApiError(409, 'empty');
+    if (capProblem(p.body, ceiling(p))) throw new ApiError(409, !p.body.cap ? 'cap_off' : planTotal(p.body).total > ceiling(p) && ceiling(p) !== null ? 'cap_over' : 'cap_open');
+  };
   return {
     list: (patient) => plans.filter((p) => p.patient === patient).map(row),
     get: (patient, id) => details(find(patient, id)),

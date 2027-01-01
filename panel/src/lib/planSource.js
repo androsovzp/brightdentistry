@@ -21,7 +21,7 @@ export const doneStage = (d) => ({ id: null, name: `Прийом ${dayText(d.day
 // ── Чернетка з ClinicCards ──
 export const workFrom = (w) => ({ ...newWork(), ...workForm(w), cc: sourceOf(w) });
 export const stageFrom = (s) => ({ ...newStage(), name: s.name, cc: s.id, works: s.works.map(workFrom) });
-export const formFrom = (plan, curator) => ({ title: plan.title, doctor: plan.doctor, curator, stages: plan.stages.map(stageFrom), skipped: [] });
+export const formFrom = (plan, curator) => ({ title: plan.title, doctor: plan.doctor, curator, cap: false, basis: '', basis_on: '', stages: plan.stages.map(stageFrom), skipped: [] });
 
 // Один план розумного розміру беремо одразу; з кількох вибирає людина
 export const autoPlan = (source) => {
@@ -66,6 +66,10 @@ export function doneDay(work, source) {
   const days = work.cc.ids.map((id) => done.get(id)?.day);
   return days.every(Boolean) ? days.sort().at(-1) : null;
 }
+
+// Виконаний етап показує ціну як факт, тож усе в ньому має бути закрито актом
+export const notActed = (body, source) => body.stages.flatMap((s, i) => (s.state === 'done' && s.cost === 'shown' && s.works.length
+  && !s.works.every((w) => doneDay(w, source)) ? [`Етап ${i + 1}: позначено виконаним, але в ClinicCards не на всі роботи є акт`] : []));
 
 /* Різниця між планом і ClinicCards. body — зміст плану (toBody), i та j — номер етапу й роботи:
    changed — у ClinicCards змінили; gone — там цієї роботи більше немає; done — усі роботи етапу вже в актах; added — нові етапи й роботи */

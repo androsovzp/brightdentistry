@@ -4,15 +4,18 @@
 на опубліковане це не впливає.
 Основа чернетки — план із ClinicCards (services/plan_source.py): ClinicCards лишається джерелом істини, сюди роботи копіюємо
 й правимо тільки копію. Work.cc пам'ятає, що стояло в ClinicCards, тож видно, де ми відійшли від джерела й що там змінилося. Будь-яка правка скасовує погодження: лікар погоджує саме той текст, який піде пацієнтові.
+Ціни — лише там, де лікар може їх назвати: у решті етапів роботи є, а сум немає (Stage.cost), і вони нікуди звідси не йдуть.
+План із межею (Body.cap, лікування в наркозі) — обіцянка «не більше ніж»: нова версія дорожчою за опубліковану не буває.
 Вимкнено, доки немає рішення юриста щодо медичних даних (PLANS_ENABLED).
 """
 from __future__ import annotations
 
 from collections import Counter
+from datetime import date
 from typing import Annotated, Any, Literal
 
 from aiogram import Bot
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstraints, model_validator
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -47,13 +50,14 @@ class _Strict(BaseModel):
 
 
 CcId = Annotated[str, StringConstraints(pattern=r"^\d{1,20}$")]
+Price = Annotated[int, Field(ge=0, le=MAX_SUM)]
 
 
 class WorkFields(_Strict):
     name: _text(160, 1)
     tooth: _text(24) = ""
     qty: Annotated[int, Field(ge=1, le=99)] = 1
-    price: Annotated[int, Field(ge=0, le=MAX_SUM)]  # за одиницю, у копійках
+    price: Price  # за одиницю, у копійках
     discount: Annotated[int, Field(ge=0, le=100)] = 0  # відсотки
 
 
@@ -63,10 +67,12 @@ class Source(WorkFields):
 
 
 class Work(WorkFields):
+    price: Price | None = None  # None — лише в етапі, де вартості не показуємо
     cc: Source | None = None  # None — дописали в нас
 
     @property
     def total(self) -> int:
+        assert self.price is not None
         return (self.price * self.qty * (100 - self.discount) + 50) // 100
 
 
@@ -75,19 +81,41 @@ class Stage(_Strict):
     state: Literal["done", "now", "next"] = "next"
     text: _text(600) = ""
     time: _text(80) = ""
-    later: _text(200) = ""  # чому суми ще немає; діє, лише коли робіт немає
+    optional: bool = False  # «за потреби»: діє, доки етап попереду
+    cost: Literal["shown", "later", "visits"] = "shown"  # later — визначимо пізніше, visits — кожен візит оплачують окремо
+    later: _text(200) = ""  # чому суми ще немає; діє, лише коли її не показуємо
     works: Annotated[list[Work], Field(max_length=MAX_WORKS)] = []
     cc: CcId | None = None  # етап у ClinicCards
 
+    @model_validator(mode="after")
+    def priced(self) -> Stage:
+        if self.cost == "shown" and any(w.price is None for w in self.works):
+            raise ValueError("у роботи немає ціни")
+        return self
+
     @property
     def total(self) -> int | None:
-        return sum(w.total for w in self.works) if self.works else None
+        return sum(w.total for w in self.works) if self.works and self.cost == "shown" else None
+
+    @property
+    def maybe(self) -> bool:
+        return self.optional and self.state == "next"
+
+
+def _day(value: str) -> str:
+    return date.fromisoformat(value).isoformat()
+
+
+Day = Annotated[str, StringConstraints(pattern=r"^\d{4}-\d{2}-\d{2}$"), AfterValidator(_day)]  # рядком: зміст лежить у JSON
 
 
 class Body(_Strict):
     title: _text(120, 1)
     doctor: _text(128) = ""
     curator: _text(128) = ""
+    cap: bool = False  # «не більше ніж»: сума всього плану для пацієнта не зросте
+    basis: Literal["consult", "council"] | None = None  # план складено після консультації чи консиліуму
+    basis_on: Day | None = None
     stages: Annotated[list[Stage], Field(max_length=MAX_STAGES)] = []
     skipped: Annotated[list[CcId], Field(max_length=2000)] = []  # позиції ClinicCards, які вирішили не показувати пацієнтові
 
@@ -99,15 +127,25 @@ class Body(_Strict):
 
 
 def visible(body: Body) -> dict[str, Any]:
-    """Те, що читає пацієнт: без зв'язку з ClinicCards. Лише це погоджує лікар і порівнюємо між версіями."""
-    return body.model_dump(exclude={"skipped": True, "stages": {"__all__": {"cc": True, "works": {"__all__": {"cc"}}}}})
+    """Те, що читає пацієнт: без зв'язку з ClinicCards і без цін, яких не показуємо. Лише це погоджує лікар і порівнюємо між версіями."""
+    out = body.model_dump(exclude={"skipped": True, "stages": {"__all__": {"cc": True, "works": {"__all__": {"cc"}}}}})
+    for stage, row in zip(body.stages, out["stages"], strict=True):
+        row["optional"] = stage.maybe
+        if stage.cost != "shown":
+            for work in row["works"]:
+                work["price"], work["discount"] = None, 0
+    return out
 
 
 def summary(body: Body) -> dict[str, Any]:
-    """Суми рахує сервер: на екрані, у PDF і в панелі вони однакові."""
-    totals = [s.total for s in body.stages]
-    return {"total": sum(t for t in totals if t is not None) if any(t is not None for t in totals) else None,
-            "stages": totals, "without": [i + 1 for i, t in enumerate(totals) if t is None]}
+    """Суми рахує сервер: на екрані, у PDF і в панелі вони однакові. done — вже виконане, ahead — орієнтовно попереду."""
+    def add(stages: list[Stage]) -> int | None:
+        totals = [s.total for s in stages if s.total is not None]
+        return sum(totals) if totals else None
+
+    return {"total": add(body.stages), "done": add([s for s in body.stages if s.state == "done"]),
+            "ahead": add([s for s in body.stages if s.state != "done"]), "stages": [s.total for s in body.stages],
+            "without": [i for i, s in enumerate(body.stages, 1) if s.total is None and s.state != "done"]}
 
 
 def _keyed(stages: list[Stage]) -> dict[tuple, Stage]:
@@ -132,11 +170,13 @@ def changes(old: Body, new: Body) -> list[dict[str, Any]]:
         if was is None:
             out.append({"kind": "added", "stage": i, "name": s.name})
         elif was.total != s.total:
-            out.append({"kind": "sum", "stage": i, "name": s.name, "was": was.total, "now": s.total})
-        elif was.name != s.name or works[id(was)] != works[id(s)] or was.text != s.text or was.time != s.time or was.later != s.later:
+            out.append({"kind": "sum", "stage": i, "name": s.name, "was": was.total, "now": s.total, "cost": s.cost})
+        elif (was.name, was.text, was.time, was.later, was.cost) != (s.name, s.text, s.time, s.later, s.cost) or works[id(was)] != works[id(s)]:
             out.append({"kind": "text", "stage": i, "name": s.name})
         elif was.state != s.state:
             out.append({"kind": "state", "stage": i, "name": s.name, "state": s.state})
+        elif was.maybe != s.maybe:
+            out.append({"kind": "optional", "stage": i, "name": s.name, "optional": s.maybe})
     return out + [{"kind": "removed", "name": s.name} for key, s in before.items() if key not in after]
 
 
@@ -176,7 +216,7 @@ async def details(session: AsyncSession, p: TreatmentPlan) -> dict[str, Any]:
     return _row(p) | {
         "rev": p.rev, "body": body.model_dump(), "summary": summary(body), "updatedBy": names.get(p.updated_by),
         "approved": {"doctor": p.approved_doctor, "at": _ms(p.approved_at), "by": names.get(p.approved_by)} if p.approved_at else None,
-        "changes": changes(Body.model_validate(last.body), body) if last else [],
+        "changes": changes(Body.model_validate(last.body), body) if last else [], "ceiling": ceiling(last),
         "publishedAt": _ms(last.published_at) if last else None, "readers": await readers(session, p.patient_id)}
 
 
@@ -209,16 +249,30 @@ async def save(session: AsyncSession, plan: TreatmentPlan, rev: int, body: Body,
     await panel_audit.track_patient(session, actor.id, plan.patient_id, "plan_save")
 
 
-def _complete(plan: TreatmentPlan) -> Body:
+def ceiling(last: TreatmentPlanVersion | None) -> int | None:
+    """Сума, дорожчою за яку нова версія бути не може: її вже пообіцяли пацієнтові."""
+    body = Body.model_validate(last.body) if last else None
+    return summary(body)["total"] if body and body.cap else None
+
+
+async def _complete(session: AsyncSession, plan: TreatmentPlan) -> None:
     body = Body.model_validate(plan.body)
     if not body.stages:
         raise Refused("empty")
-    return body
+    if body.cap and any(s.total is None for s in body.stages):  # етап без суми зробив би обіцянку порожньою
+        raise Refused("cap_open")
+    limit = ceiling(await _version(session, plan))
+    if limit is None:
+        return
+    if not body.cap:
+        raise Refused("cap_off")
+    if (summary(body)["total"] or 0) > limit:
+        raise Refused("cap_over")
 
 
 async def submit(session: AsyncSession, plan: TreatmentPlan, rev: int, actor: Staff) -> None:
     _fresh(plan, rev)
-    _complete(plan)
+    await _complete(session, plan)
     plan.submitted_at = plan.submitted_at or now_utc()
     await panel_audit.track_patient(session, actor.id, plan.patient_id, "plan_submit")
 
@@ -226,7 +280,7 @@ async def submit(session: AsyncSession, plan: TreatmentPlan, rev: int, actor: St
 async def approve(session: AsyncSession, plan: TreatmentPlan, rev: int, doctor: str, actor: Staff) -> None:
     """Лікар погоджує, куратор записує це: ім'я лікаря побачить і пацієнт."""
     _fresh(plan, rev)
-    _complete(plan)
+    await _complete(session, plan)
     if plan.published_rev == plan.rev and not plan.hidden_at:
         raise Refused("published")
     plan.approved_at, plan.approved_doctor, plan.approved_by = now_utc(), doctor, actor.id
@@ -236,7 +290,7 @@ async def approve(session: AsyncSession, plan: TreatmentPlan, rev: int, doctor: 
 async def publish(session: AsyncSession, bot: Bot | None, plan: TreatmentPlan, rev: int, actor: Staff) -> int:
     """Повертає, скільком людям пішло сповіщення: без подробиць, лише що план оновлено."""
     _fresh(plan, rev)
-    _complete(plan)
+    await _complete(session, plan)
     if plan.approved_at is None:
         raise Refused("approve")
     number = (plan.published or 0) + 1
@@ -328,13 +382,16 @@ async def for_patient(session: AsyncSession, patient_id: str) -> list[dict[str, 
             TreatmentPlanVersion.plan_id == plan.id, TreatmentPlanVersion.number >= plan.published - 1)
             .order_by(TreatmentPlanVersion.number)))
         last, body = versions[-1], Body.model_validate(versions[-1].body)
-        sums = summary(body)
+        shown, sums = visible(body), summary(body)
         out.append({
             "id": plan.id, "version": last.number, "at": _ms(last.published_at), "title": body.title,
-            "doctor": body.doctor or None, "curator": body.curator or None,
-            "approvedBy": last.approved_doctor, "approvedAt": _ms(last.approved_at), "total": sums["total"], "without": sums["without"],
-            "stages": [{"name": s.name, "state": s.state, "text": s.text or None, "time": s.time or None, "later": s.later or None,
-                        "total": s.total, "works": [{"name": w.name, "tooth": w.tooth or None, "qty": w.qty, "price": w.price,
-                                                     "discount": w.discount, "total": w.total} for w in s.works]} for s in body.stages],
+            "doctor": body.doctor or None, "curator": body.curator or None, "cap": body.cap, "basis": body.basis, "basisOn": body.basis_on,
+            "approvedBy": last.approved_doctor, "approvedAt": _ms(last.approved_at),
+            **{k: sums[k] for k in ("total", "done", "ahead", "without")},
+            "stages": [{"name": s.name, "state": s.state, "optional": s.maybe, "cost": s.cost,
+                        "text": s.text or None, "time": s.time or None, "later": s.later or None, "total": s.total,
+                        "works": [{"name": w["name"], "tooth": w["tooth"] or None, "qty": w["qty"], "price": w["price"], "discount": w["discount"],
+                                   "total": x.total if s.cost == "shown" else None} for w, x in zip(row["works"], s.works, strict=True)]}
+                       for s, row in zip(body.stages, shown["stages"], strict=True)],
             "changes": changes(Body.model_validate(versions[0].body), body) if len(versions) > 1 else []})
     return out
